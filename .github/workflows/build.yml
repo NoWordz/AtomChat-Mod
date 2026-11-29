@@ -53,7 +53,7 @@ jobs:
         env:
           CONTRACT_PR_BASE: ${{ github.event.pull_request.base.sha }}
           CONTRACT_REVIEWED: ${{ vars.ATOMCHAT_FRONTEND_REVIEWED_REVISION }}
-        run: python3 tools/frontend_contract_ci.py matrix "$RUNNER_TEMP/matrix.json"
+        run: python3 tools/frontend_contract_ci.py matrix "$RUNNER_TEMP/matrix.json" --include-server-candidates
 
   build:
     name: 构建 ${{ matrix.target }} / ${{ matrix.mode }}
@@ -91,6 +91,7 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: 获取并认证固定 AtomLib 输入
+        if: matrix.mode != 'server-candidate'
         shell: bash
         env:
           ATOMLIB_INPUT_URL: ${{ inputs.atomlib_input_url || vars.ATOMLIB_INPUT_URL }}
@@ -106,7 +107,7 @@ jobs:
         run: xvfb-run -a python tools/frontend_contract_ci.py build "$PROJECT" "$RUNNER_TEMP/maven" --mode linux-verify
 
       - name: 构建并检验分发包
-        if: matrix.mode != 'linux-verify'
+        if: matrix.mode != 'linux-verify' && matrix.mode != 'server-candidate'
         shell: bash
         env:
           PROJECT: ${{ matrix.project }}
@@ -114,8 +115,21 @@ jobs:
           CONTRACT_REVIEWED: ${{ matrix.reviewed }}
         run: python tools/frontend_contract_ci.py build "$PROJECT" "$RUNNER_TEMP/maven" --mode "$CONTRACT_MODE" --reviewed="$CONTRACT_REVIEWED" --dist dist
 
+      - name: 构建专服候选
+        if: matrix.mode == 'server-candidate'
+        working-directory: ${{ matrix.project }}
+        run: bash ./gradlew --no-daemon build
+
+      - name: 上传专服候选
+        if: matrix.mode == 'server-candidate'
+        uses: actions/upload-artifact@v7
+        with:
+          name: atomchat-server-candidate-${{ matrix.target }}
+          path: ${{ matrix.project }}/build/atomlib-consumer/libs/*.jar
+          if-no-files-found: error
+
       - name: 上传分发包
-        if: matrix.mode != 'linux-verify'
+        if: matrix.mode != 'linux-verify' && matrix.mode != 'server-candidate'
         uses: actions/upload-artifact@v7
         with:
           name: atomchat-pair-${{ matrix.target }}${{ matrix.suffix }}

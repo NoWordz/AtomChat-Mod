@@ -1,5 +1,47 @@
 # AtomChat 当前状态
 
+## 2026-11-29 · Fabric 1.21.11 成就头像与主题动画
+
+- 用户在整合包里复测确认所有主题的开关动画正常。Fabric 1.21.11 的客户端和专服代码已收口，各平台目录提供配套可安装 JAR。本地完整包沿用已验证的 AtomLib 构建输入和设置契约，常规 CI 构建专服候选。
+- 成就等系统消息、聊天历史和引用改为通过统一的富文本显示路径略过原版玩家头像对象，保留原组件、文字、颜色和交互。核对了 Chat Heads 在 1.21.1 与 1.21.11 的两种画法。
+- 搭配 AtomLib 的纹理回传修复，Photon 下的青柠主题开关动画通过。固定场景把宿主 Alpha 设为 0 时，开关中段和稳态共六张与不透明宿主参照的 RGB 像素差为零。隔离客户端还通过默认主题和当帧关闭绿宝石卡片。两仓 JAR 已同步平台产物和报告问题的整合包。 [验收记录](D:/AtomChat-Backups/2026-11-29-fabric-1.21.11-theme-avatar/validation.md) · [部署回执](D:/AtomChat-Backups/2026-11-29-fabric-1.21.11-theme-avatar/deployment.json)
+- 后续按 Fabric 26.1.2、26.2、26.3 的顺序移植。每版验证 Iris 和实际画面回传，再交付配套 JAR。性能调优继续后置。 [移植方案](superpowers/plans/2026-11-29-fabric-26x-port.md)
+
+## 2026-11-29 · Fabric 1.21.11 整合包聊天兼容
+
+- 修复 No Chat Reports 与 Chat Heads 同时启用时物品分享卡变成普通消息。原版放行并把消息交给 HUD 时接续已配对的卡片，正文被遮盖时保留遮盖结果。AtomChat 的玩家名去掉重复的原版头像占位符，保留姓名颜色和原版聊天组件。
+- 使用整合包内的相关模组和正式两仓 JAR，在隔离世界验证了雨伞卡的面板与 HUD、Fabric 消息事件装饰及遮盖、玩家名和模拟 TPA 卡。47 项测试和四连接专服回环通过。修复版已同步到平台产物和用户报告的整合包。真实插件的 TPA 操作仍待联机。 [验收记录](D:/AtomChat-Backups/2026-11-29-fabric-1.21.11-item-share/validation.md) · [部署回执](D:/AtomChat-Backups/2026-11-29-fabric-1.21.11-item-share/deployment.json)
+
+## 2026-11-29 · Fabric 1.21.11 本机测试实例
+
+- 完整客户端默认走原版分层。补齐消息与表情回执、转换分享卡的客户端配对，恢复公开 `AtomChatCards.shareFromClient`，并带入已发布的设置契约。实机回放以公开 API 发送钻石和绿宝石，验证表情回传并打开设置页。原场景与即时关闭边界合计 13 处固定全帧零像素差。 [画面与功能验收](D:/AtomChat-Backups/2026-11-29-fabric-1.21.11-default-layers-delivery/full-port-validation.md)
+- 同一完整 AtomChat JAR 在无 AtomLib 的 Fabric 专服通过四连接回环。私聊及表情状态只送双方，第三者操作被拒绝，分享卡先于原版聊天包，无配套能力的连接只收到一条原版聊天。 [后端实测](D:/AtomChat-Backups/2026-11-29-fabric-1.21.11-default-layers-delivery/full-port-server-api/run.log)
+- 两仓已交付到 D 盘平台和独立的 `1.21.11-AtomChat-Fabric` 测试实例，已读回摘要。性能调优按用户要求后置。 [部署回执](D:/AtomChat-Backups/2026-11-29-fabric-1.21.11-default-layers-delivery/full-port-deployment.json)
+
+## 2026-11-29 · Fabric 1.21.11 默认分层候选
+
+- 客户端省略渲染模式 JVM 参数时实测走原版分层。首次收到绿宝石就按 Escape 时，退出画面会保留图标。公屏切去设置时关闭，图集被 HUD 更新后旧页仍显示钻石。原场景及新增边界合计 13 处固定检查点与发布版 1.21.1 零像素差。 [画面与真实启动](D:/AtomChat-Backups/2026-11-29-fabric-1.21.11-default-layers-delivery/validation.md)
+- 热开 p95 为 3.94–3.98 ms，参照 6.08–6.28 ms。即时关闭首帧为 11.88–14.16 ms，参照 8.93–9.16 ms。客户端与默认专服候选构建通过，各 44 项测试。两仓实测候选已核对并归档，正式 D 盘平台交付待首帧达标。 [候选回执](D:/AtomChat-Backups/2026-11-29-fabric-1.21.11-default-layers-delivery/candidate-receipt.json)
+
+## 2026-11-29 · Fabric 1.21.11 修复后复测
+
+- 两条接法的 10 个固定检查点都和发布版 1.21.1 全帧零像素差，包括 HUD、暗化、原版补全、模糊、关闭的钻石图标和 GUI 缩放。另测了副手钻石的快捷栏遮挡。慢点集中在 1.21.11 移植的模糊状态保护和物品准备，分别改用窄范围状态保护和静态原版物品纹理复用。 [复测记录](D:/AtomChat-Backups/2026-11-29-fabric-1.21.11-render-comparison/retake.md)
+- 1.21.11 选用原版分层作为后续方向。热开整帧 p95 4.91–5.16 ms，参照 7.53–7.69 ms。分层冷首帧 154.76–170.50 ms，参照 162.85–174.26 ms。比较 JAR 保留两路参数，启动分层用 `-Datomchat.renderComparison=layers`。双仓测试通过并交付同批 JAR，覆盖范围限隔离的 1.21.11 Fabric 场景。 [配套安装包](D:/AtomChat-Backups/2026-11-29-fabric-1.21.11-render-comparison/retake-delivery.json)
+
+## 2026-11-29 · Fabric 1.21.11 首轮聊天渲染对比
+
+- `platforms/1.21.11-fabric` 接入本地客户端比较构建，使用 `-PatomlibComparisonJar=<同版本 AtomLib JAR>`。同一个比较包可用 `-Datomchat.renderComparison=tail` 或 `layers` 启动。44 项构建测试通过，比较包使用已通过回环验证的专服源码。
+- 以发布版 1.21.1 为参照，在隔离世界跑通 HUD、原版命令补全、模糊、钻石分享卡、开关过渡和 GUI 缩放。保留原始截图，再用相同底图固定画面输入。两种接法的热态帧耗均高于参照，渲染方案待定。 [实测对比](D:/AtomChat-Backups/2026-11-29-fabric-1.21.11-render-comparison/comparison.md) · [构建日志](D:/AtomChat-Backups/2026-11-29-fabric-1.21.11-render-comparison/workspace-client-build.log)
+
+## 2026-11-28 · Fabric 1.21.11 移植检查点
+
+按 1.21.11 → 26.1.2 → 26.2 → 26.3 推进。新平台代码从发布提交 `f100dbe6` 开本地分支 `codex/fabric-1.21.11`，入口是 `platforms/1.21.11-fabric`。目标表已登记四个 Fabric 版本。每一站需要 AtomChat 和同版本 AtomLib 的可安装 JAR、协议验证和客户端验收。
+
+- 专服候选用 Java 21、Fabric Loader 0.20.1 与 Fabric API 0.141.6+1.21.11 构建。44 项测试通过。实装候选的隔离专服只装 Fabric API 和 AtomChat，四个回环连接中，私聊原版包、回执、反应快照仅到双方，第三个连接即便持有消息 ID 也无法反应。公屏位置卡片在声明能力的连接先于原版聊天包，无能力连接只收到一条原版聊天。 [构建日志](D:/AtomChat-Backups/2026-11-28-fabric-1.21.11/server/build-delivery.log) · [四连接实测](D:/AtomChat-Backups/2026-11-28-fabric-1.21.11/server/verified-delivery.log)
+- 原版 ACK 校验仍在原处。服务端把随后要执行的聊天任务与 Fabric 卡片意图放进同一包队列，再沿原版验签、过滤和广播路径执行。本地 RSA 签名及正文篡改两项用例通过。Mojang 认证会话、在线 secure profile、实服过滤和 signed command 尚未实测。 [签名测试](D:/AtomChat-Backups/2026-11-28-fabric-1.21.11/server/TEST-com.atom.chat.net.SignedShareTest.xml)
+- 首轮客户端编译探针确认旧物品渲染、模糊、输入事件和字体接缝仍需移植。专服候选面向回环及专服验证，客户端入口和调试命令随客户端移植接回。 [客户端编译探针](D:/AtomChat-Backups/2026-11-28-fabric-1.21.11/client-compile-probe.log)
+- 本地专服 JAR 位于 D 盘平台交付目录。正常构建工作流已接入独立候选构建，发行矩阵保持原有三个正式目标，远程 CI 尚未运行。 [专服候选](D:/AtomChat-Main/platforms/1.21.11-fabric/build/atomlib-consumer/libs/atomchat-Fabric-1.21.11-server-candidate-v1.0.0-Preview.jar)
+
 ## 2026-11-28 · 1.0.0-Preview 收尾
 
 - Fabric、Forge、NeoForge 客户端要求同端 AtomLib 0.8.0 或更新版本。Fabric 保留客户端启动校验，Forge 与 NeoForge 用各自加载器的客户端必需依赖声明。候选三端本地试装均使用完整 0.8.0

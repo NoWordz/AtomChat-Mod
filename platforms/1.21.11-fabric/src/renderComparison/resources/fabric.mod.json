@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "atomchat",
+  "version": "${version}",
+  "name": "AtomChat",
+  "description": "${mod_description}",
+  "authors": ["${mod_authors}"],
+  "license": "MIT",
+  "environment": "*",
+  "icon": "assets/atomchat/mod_logo.png",
+  "contact": {
+    "homepage": "${mod_repository_url}",
+    "issues": "${mod_issues_url}",
+    "sources": "${mod_repository_url}"
+  },
+  "entrypoints": {
+    "main": [
+      "com.atom.chat.AtomChat"
+    ],
+    "client": [
+      "com.atom.chat.AtomChatClient"
+    ]
+  },
+  "mixins": [
+    "atomchat.reactions.mixins.json",
+    {
+      "config": "atomchat.client.mixins.json",
+      "environment": "client"
+    },
+    {
+      "config": "atomchat.screen.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "java": ">=21",
+    "minecraft": "=1.21.11",
+    "fabricloader": ">=0.17.3",
+    "fabric-api": ">=0.141.6"
+  },
+  "accessWidener": "atomchat-client-port.accesswidener",
+  "suggests": {
+    "atomlib": ">=0.8.0"
+  },
+  "custom": {
+    "atomlib:client-required": ">=0.8.0"
+  }
+}

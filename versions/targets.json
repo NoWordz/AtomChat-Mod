@@ -5,7 +5,7 @@
     "【矩阵是规则，不是清单】每个 Minecraft 版本都要有 Fabric / NeoForge / Forge 三个条目。缺了哪个",
     "应该在这里看得见（buildable: false + note 写明卡在哪儿或为什么不做），而不是想不起来。这条由 CI 校验。",
     "",
-    "【mappings：本仓刻意保留两个家族】Fabric 用 Yarn，NeoForge / Forge 用 Mojang 官方名。",
+    "【mappings：本仓保留两个家族】Fabric 1.21.1 用 Yarn，Forge / NeoForge 以及新 Fabric 移植用 Mojang 官方名。",
     "mcphone 那边要求全目标一致（换一套映射，shared/ 里那一批 net.minecraft.* 名字就全灭）；",
     "我们选择不迁，代价是那批「只差名字」的文件在 Fabric 侧永久多一份平行副本。",
     "为了让这份副本不是手抄，模型里多了一条轴：满足条件的文件进 layers/mapping/official/，",
@@ -17,8 +17,8 @@
     "层名是「这套 API 从哪个 Minecraft 版本开始有」或「哪套映射」，所以 1.21.1 与将来的更高版本都挂",
     "1.21+，而 1.20.1 在它之前，不挂任何版本层。",
     "",
-    "【buildable 管的是「发不发」，不是「编不编」】工程目录存在 = CI 就编它。代码进了仓库却没有任何地方编，",
-    "等于躺着一份没人验证的源码 —— 正是这套结构要消掉的静默。buildable: true 另外表示产物进 Release。",
+    "【buildable 管的是「发不发」，不是「编不编」】工程目录存在 = CI 就编它。server_candidate 走专服验证构建。",
+    "buildable: true 表示产物进入正式分发。计划中的版本在对应工程建立后开始构建。",
     "",
     "【java / gradle 各目标可以不同】它们是硬约束（1.20.1 要 Java 17 与 Gradle 8.8，NeoForge 要 Gradle 9.2.1），",
     "所以不强行统一；各目标在自己的工程目录里各建各的。",
@@ -109,5 +109,219 @@
     "layers": ["official", "neoforge"],
     "unverified": ["loader_version", "java", "gradle"],
     "note": "没做，也先不做。1.20.1 的 NeoForge 是 20.4 线，与 1.21.1 的 NeoForge 不是一批 API；要做时先把这个目标的 layers 重新量一遍。"
+  },
+
+  "1.21.11-fabric": {
+    "minecraft": "1.21.11",
+    "loader": "Fabric",
+    "loader_version": "0.20.1",
+    "server_config_sync": true,
+    "mappings": "official",
+    "java": 21,
+    "gradle": "9.2.1",
+    "project": "platforms/1.21.11-fabric",
+    "buildable": false,
+    "layers": [],
+    "server_candidate": true,
+    "note": "CI 构建专服候选。使用 atomlibComparisonJar 和 atomchatSettingsContractJar 构建已通过整合包验收的完整客户端和专服安装包。"
+  },
+  "1.21.11-neoforge": {
+    "minecraft": "1.21.11",
+    "loader": "NeoForge",
+    "loader_version": null,
+    "server_config_sync": true,
+    "mappings": "official",
+    "java": 21,
+    "gradle": "9.2.1",
+    "project": "platforms/1.21.11-neoforge",
+    "buildable": false,
+    "layers": [
+      "official",
+      "neoforge"
+    ],
+    "unverified": [
+      "loader_version",
+      "gradle"
+    ],
+    "note": "这轮只移植 Fabric。"
+  },
+  "1.21.11-forge": {
+    "minecraft": "1.21.11",
+    "loader": "Forge",
+    "loader_version": null,
+    "server_config_sync": true,
+    "mappings": "official",
+    "java": 21,
+    "gradle": "9.2.1",
+    "project": "platforms/1.21.11-forge",
+    "buildable": false,
+    "layers": [
+      "official",
+      "forge"
+    ],
+    "unverified": [
+      "loader_version",
+      "gradle"
+    ],
+    "note": "这轮只移植 Fabric。"
+  },
+  "26.1.2-fabric": {
+    "minecraft": "26.1.2",
+    "loader": "Fabric",
+    "loader_version": "0.20.1",
+    "server_config_sync": true,
+    "mappings": "official",
+    "java": 25,
+    "gradle": "9.4.0",
+    "project": "platforms/26.1.2-fabric",
+    "buildable": false,
+    "layers": [],
+    "note": "计划移植，前一版本验收后开始。"
+  },
+  "26.1.2-neoforge": {
+    "minecraft": "26.1.2",
+    "loader": "NeoForge",
+    "loader_version": null,
+    "server_config_sync": true,
+    "mappings": "official",
+    "java": 25,
+    "gradle": "9.4.0",
+    "project": "platforms/26.1.2-neoforge",
+    "buildable": false,
+    "layers": [
+      "official",
+      "neoforge"
+    ],
+    "unverified": [
+      "loader_version",
+      "gradle"
+    ],
+    "note": "这轮只移植 Fabric。"
+  },
+  "26.1.2-forge": {
+    "minecraft": "26.1.2",
+    "loader": "Forge",
+    "loader_version": null,
+    "server_config_sync": true,
+    "mappings": "official",
+    "java": 25,
+    "gradle": "9.4.0",
+    "project": "platforms/26.1.2-forge",
+    "buildable": false,
+    "layers": [
+      "official",
+      "forge"
+    ],
+    "unverified": [
+      "loader_version",
+      "gradle"
+    ],
+    "note": "这轮只移植 Fabric。"
+  },
+  "26.2-fabric": {
+    "minecraft": "26.2",
+    "loader": "Fabric",
+    "loader_version": "0.20.1",
+    "server_config_sync": true,
+    "mappings": "official",
+    "java": 25,
+    "gradle": "9.5.1",
+    "project": "platforms/26.2-fabric",
+    "buildable": false,
+    "layers": [],
+    "note": "计划移植，前一版本验收后开始。"
+  },
+  "26.2-neoforge": {
+    "minecraft": "26.2",
+    "loader": "NeoForge",
+    "loader_version": null,
+    "server_config_sync": true,
+    "mappings": "official",
+    "java": 25,
+    "gradle": "9.5.1",
+    "project": "platforms/26.2-neoforge",
+    "buildable": false,
+    "layers": [
+      "official",
+      "neoforge"
+    ],
+    "unverified": [
+      "loader_version",
+      "gradle"
+    ],
+    "note": "这轮只移植 Fabric。"
+  },
+  "26.2-forge": {
+    "minecraft": "26.2",
+    "loader": "Forge",
+    "loader_version": null,
+    "server_config_sync": true,
+    "mappings": "official",
+    "java": 25,
+    "gradle": "9.5.1",
+    "project": "platforms/26.2-forge",
+    "buildable": false,
+    "layers": [
+      "official",
+      "forge"
+    ],
+    "unverified": [
+      "loader_version",
+      "gradle"
+    ],
+    "note": "这轮只移植 Fabric。"
+  },
+  "26.3-fabric": {
+    "minecraft": "26.3",
+    "loader": "Fabric",
+    "loader_version": "0.20.1",
+    "server_config_sync": true,
+    "mappings": "official",
+    "java": 25,
+    "gradle": "9.6.0",
+    "project": "platforms/26.3-fabric",
+    "buildable": false,
+    "layers": [],
+    "note": "计划移植，前一版本验收后开始。"
+  },
+  "26.3-neoforge": {
+    "minecraft": "26.3",
+    "loader": "NeoForge",
+    "loader_version": null,
+    "server_config_sync": true,
+    "mappings": "official",
+    "java": 25,
+    "gradle": "9.6.0",
+    "project": "platforms/26.3-neoforge",
+    "buildable": false,
+    "layers": [
+      "official",
+      "neoforge"
+    ],
+    "unverified": [
+      "loader_version",
+      "gradle"
+    ],
+    "note": "这轮只移植 Fabric。"
+  },
+  "26.3-forge": {
+    "minecraft": "26.3",
+    "loader": "Forge",
+    "loader_version": null,
+    "server_config_sync": true,
+    "mappings": "official",
+    "java": 25,
+    "gradle": "9.6.0",
+    "project": "platforms/26.3-forge",
+    "buildable": false,
+    "layers": [
+      "official",
+      "forge"
+    ],
+    "unverified": [
+      "loader_version",
+      "gradle"
+    ],
+    "note": "这轮只移植 Fabric。"
   }
 }

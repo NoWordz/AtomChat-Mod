@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "atomchat",
+  "version": "${version}",
+  "name": "AtomChat (Fabric server candidate)",
+  "license": "MIT",
+  "environment": "server",
+  "entrypoints": {
+    "main": ["com.atom.chat.AtomChat"]
+  },
+  "mixins": ["atomchat.reactions.mixins.json"],
+  "depends": {
+    "java": ">=21",
+    "minecraft": "=1.21.11",
+    "fabricloader": ">=0.17.3",
+    "fabric-api": ">=0.141.6"
+  }
+}

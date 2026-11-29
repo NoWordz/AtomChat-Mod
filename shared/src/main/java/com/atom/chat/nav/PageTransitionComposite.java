@@ -20,6 +20,9 @@ public final class PageTransitionComposite implements AutoCloseable {
         default int bodyVariant() { return 0; }
         default float bodyClipTop(UiLayout layout) { return layout.header.bottom(); }
         void drawArrivingBody(Canvas canvas, UiLayout layout, int mouseX, int mouseY);
+        default void recordArrivingBody(Canvas canvas, UiLayout layout, int mouseX, int mouseY) {
+            drawArrivingBody(canvas, layout, mouseX, mouseY);
+        }
         void drawArrivingHeader(Canvas canvas, UiLayout layout, int mouseX, int mouseY, float vmx, float vmy);
         /** Reports item motion; the envelope still owns entry and exit for the entire body. */
         boolean arrivalStaggersSurfaces();
@@ -124,7 +127,7 @@ public final class PageTransitionComposite implements AutoCloseable {
         Picture mask = null;
         try (PictureRecorder recorder = new PictureRecorder()) {
             Canvas recording = recorder.beginRecording(cull);
-            Runnable body = () -> UiStagger.atFrame(nowMs, () -> host.drawArrivingBody(recording, layout, mouseX, mouseY));
+            Runnable body = () -> UiStagger.atFrame(nowMs, () -> host.recordArrivingBody(recording, layout, mouseX, mouseY));
             Runnable draw = settledPanel && settledBody ? () -> EdgePixelGrid.record(recording, canvas, body) : body;
             boolean snapTitles = settledPanel && settledBody && settingsBody && UiStagger.itemsSettled(entrance, nowMs);
             mask = CardBackdrop.recordMasks(cull, snapTitles

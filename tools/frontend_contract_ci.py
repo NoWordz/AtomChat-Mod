@@ -36,13 +36,17 @@ def in_revision(root, ref, path):
     return bool(ref) and git(root, "cat-file", "-e", f"{ref}:{path}").returncode == 0
 
 
-def route_jobs(root, targets, pr_base, reviewed, tag):
+def route_jobs(root, targets, pr_base, reviewed, tag, *, include_server_candidates=False):
     base = resolve(root, pr_base)
     approved = resolve(root, reviewed)
     historically_before_approval = (tag and approved and resolve(root, "HEAD") != approved and
                                     git(root, "merge-base", "--is-ancestor", "HEAD", approved).returncode == 0)
     builds, distributors = [], []
     for target in targets:
+        if target.get("server_candidate"):
+            if include_server_candidates:
+                builds.append(dict(target, mode="server-candidate", runner="ubuntu-latest", reviewed=""))
+            continue
         config = f"versions/frontend-contract/{target['target']}/contract.properties"
         candidate = (root / config).is_file()
         base_enrolled = in_revision(root, base, config)
@@ -162,7 +166,9 @@ def build_local(root, maven, reviewed, delivery_root, java_homes, offline, *, ta
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="operation", required=True)
-    sub.add_parser("matrix").add_argument("targets", type=Path)
+    matrix = sub.add_parser("matrix")
+    matrix.add_argument("targets", type=Path)
+    matrix.add_argument("--include-server-candidates", action="store_true")
     for operation in ("build", "publish"):
         job = sub.add_parser(operation)
         job.add_argument("project", type=Path)
@@ -190,7 +196,8 @@ def main():
         builds, distributors = route_jobs(ROOT, json.loads(args.targets.read_text(encoding="utf-8")),
                                           os.environ.get("CONTRACT_PR_BASE", ""),
                                           os.environ.get("CONTRACT_REVIEWED", ""),
-                                          os.environ.get("GITHUB_REF", "").startswith("refs/tags/"))
+                                          os.environ.get("GITHUB_REF", "").startswith("refs/tags/"),
+                                          include_server_candidates=args.include_server_candidates)
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8", newline="\n") as output:
             print(f"build={json.dumps(builds, separators=(',', ':'))}", file=output)
             print(f"distribution={json.dumps(distributors, separators=(',', ':'))}", file=output)

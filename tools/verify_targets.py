@@ -108,6 +108,9 @@ def check_targets(targets: dict, layers: dict, aliases: dict) -> None:
         project = ROOT / t["project"]
         exists = project.is_dir()
 
+        if t.get("server_candidate") and (t["buildable"] or not exists):
+            fail(f"服务端候选 {name} 需要独立构建工程，并且不能进入正式分发")
+
         if t["buildable"] and not exists:
             fail(f"目标 {name} 声明 buildable: true，但工程目录 {t['project']} 不存在")
         if t["buildable"] and t.get("unverified"):
@@ -140,6 +143,8 @@ def check_targets(targets: dict, layers: dict, aliases: dict) -> None:
     # 反方向：某一家族已经有映射层了，同家族的目标就必须挂它 —— 否则它会留一份私藏副本，
     # 而那份副本与层里的内容本应逐字相同，没有任何东西会告诉你它慢慢不一样了。
     for name, t in targets.items():
+        if t.get("server_candidate") or not (ROOT / t["project"]).is_dir():
+            continue
         for layer_name, d in layers.items():
             if layer_axes(d) != ["mappings"] or d.get("mappings") != t.get("mappings"):
                 continue
@@ -255,7 +260,7 @@ def check_mapping_twins(layer_name: str, d: dict, targets: dict, family: str, al
             continue
         twin_rel = aliases.get(rel, rel)
         for name, t in targets.items():
-            if t.get("mappings") == family:
+            if t.get("mappings") == family or t.get("server_candidate"):
                 continue
             project = ROOT / t["project"]
             if not project.is_dir():
@@ -623,6 +628,7 @@ def main() -> int:
                 "project": t["project"],
                 "java": t["java"],
                 "buildable": bool(t["buildable"]),
+                **({"server_candidate": True} if t.get("server_candidate") else {}),
                 "suffix": "" if t["buildable"] else "-未验证",
             }
             for name, t in targets.items()

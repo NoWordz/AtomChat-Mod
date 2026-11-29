@@ -4,6 +4,7 @@ import com.atom.chat.api.card.ShareCard;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -24,6 +25,42 @@ class ConvertedSharePairingTest {
             assertNull(pairing.takeVisible(component));
         });
         pairing.deliver(packet, component, 3, () -> assertNull(pairing.takeVisible(component)));
+    }
+
+    @Test void decoratedHudComponentClaimsOnlyTheCurrentVerifiedDelivery() {
+        var incoming = new String("player chat");
+        var unrelated = new String("player chat");
+        var decorated = "<[VIP] Steve> [装备] Sword";
+        pairing.arm(packet, share, 1);
+        pairing.deliverDecoratable(packet, incoming, 2, UnaryOperator.identity(), () -> {
+            assertNull(pairing.takeVisible(incoming));
+            pairing.deliverListener(unrelated, () -> {
+                pairing.bindVisible(decorated, () -> decorated);
+                assertNull(pairing.takeVisible(decorated));
+            });
+            pairing.deliverListener(incoming, () -> {
+                pairing.deliverListener(incoming, () -> {
+                    pairing.bindVisible(decorated, () -> decorated);
+                    assertNull(pairing.takeVisible(decorated));
+                });
+                pairing.bindVisible(decorated, () -> decorated);
+                assertSame(share, pairing.takeVisible(decorated));
+                assertNull(pairing.takeVisible(decorated));
+            });
+            assertNull(pairing.takeVisible(decorated));
+        });
+        assertNull(pairing.takeVisible(decorated));
+    }
+
+    @Test void replacementThatHidesTheBodyCannotExposeTheCard() {
+        pairing.arm(packet, share, 1);
+        pairing.deliverDecoratable(packet, component, 2, UnaryOperator.identity(), () ->
+                pairing.deliverListener(component, () -> {
+                    pairing.bindVisible(component, () -> "[hidden by chat filter]");
+                    assertNull(pairing.takeVisible(component));
+                    pairing.bindVisible(component, share::body);
+                    assertNull(pairing.takeVisible(component));
+                }));
     }
 
     @Test void mismatchSuppressionTimeoutAndReconnectNeverAttachToLaterChat() {

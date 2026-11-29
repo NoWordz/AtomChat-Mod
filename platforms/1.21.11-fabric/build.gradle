@@ -1,0 +1,168 @@
+plugins {
+    id 'net.fabricmc.fabric-loom-remap' version '1.14.10'
+}
+
+def identity = new Properties()
+file('../../gradle.properties').withReader('UTF-8') { identity.load(it) }
+version = identity.getProperty('mod_version')
+group = identity.getProperty('maven_group', 'com.atom.chat')
+
+base {
+    archivesName = 'atomchat-Fabric-1.21.11-server-candidate'
+}
+
+dependencies {
+    minecraft 'com.mojang:minecraft:1.21.11'
+    mappings loom.officialMojangMappings()
+    modImplementation 'net.fabricmc:fabric-loader:0.20.1'
+    modImplementation 'net.fabricmc.fabric-api:fabric-api:0.141.6+1.21.11'
+}
+
+def sharedJava = file('../../shared/src/main/java')
+def comparisonLib = providers.gradleProperty('atomlibComparisonJar')
+
+if (comparisonLib.isPresent()) {
+    base.archivesName = 'atomchat-Fabric-1.21.11-render-comparison'
+    def lib = file(comparisonLib.get())
+    def requirement = new groovy.json.JsonSlurper().parse(file('../../versions/atomlib.json'))
+    def comparisonSources = file('src/renderComparison/java')
+    def platformSources = file('src/main/java')
+    repositories {
+        mavenCentral()
+        maven {
+            url = file('../../third_party/maven').toURI()
+            content { includeGroup('com.atom.chat.bundled') }
+        }
+    }
+    dependencies {
+        modCompileOnly files(lib)
+        compileOnly "io.github.humbleui:skija-shared:${identity.getProperty('skija_version')}"
+        compileOnly 'io.github.humbleui:types:0.2.0'
+        compileOnly 'org.lwjgl:lwjgl-yoga:3.3.3'
+        include(implementation("com.atom.chat.bundled:flatlaf-atomchat:${flatlaf_version}"))
+    }
+    loom.accessWidenerPath = file('src/renderComparison/resources/atomchat-client-port.accesswidener')
+    sourceSets.main.java.srcDir(comparisonSources)
+    sourceSets.main.resources.setSrcDirs(['src/renderComparison/resources', '../../shared/src/main/resources'])
+    tasks.named('compileJava', JavaCompile) {
+        // Platform-native adapters override shared source files with the same name.
+        source(fileTree(sharedJava) {
+            exclude { entry -> new File(platformSources, entry.path).isFile()
+                    || new File(comparisonSources, entry.path).isFile() }
+        })
+    }
+    tasks.named('processResources', ProcessResources) {
+        from('../1.21.1-fabric/src/main/resources') {
+            include 'assets/**'
+            exclude 'assets/atomchat/lang/**'
+            exclude 'assets/minecraft/shaders/core/atomchat_panel_blur.fsh'
+        }
+        inputs.property 'atomlibVersion', requirement.version
+        filesMatching('atomchat-atomlib.properties') { expand atomlibVersion: requirement.version }
+
+        // The released Fabric contract is loader-neutral admission data for the shared settings design.
+        def contractJar = providers.gradleProperty('atomchatSettingsContractJar')
+        if (contractJar.isPresent()) {
+            def source = file(contractJar.get())
+            def resources = ['design.fcl', 'manifest.fcl'].collect {
+                "META-INF/atomlib/frontend/atomchat-settings/3/${it}"
+            }
+            inputs.file(source)
+            doFirst {
+                new java.util.zip.ZipFile(source).withCloseable { archive ->
+                    if (resources.any { archive.getEntry(it) == null }) {
+                        throw new GradleException('Incomplete settings contract in ' + source)
+                    }
+                }
+            }
+            from(zipTree(source)) { include(resources) }
+        }
+    }
+}
+
+tasks.named('compileJava', JavaCompile) {
+    // Compile the server's dependency closure from the same sources as the released platforms.
+    inputs.dir(sharedJava).withPathSensitivity(PathSensitivity.RELATIVE)
+    options.sourcepath = files(sharedJava)
+    options.incremental = false
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 21
+    options.encoding = 'UTF-8'
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+loom {
+    runs {
+        server {
+            runDir 'build/run-server'
+        }
+    }
+}
+
+tasks.named('processResources', ProcessResources) {
+    filteringCharset = 'UTF-8'
+    def jsonContents = { String value ->
+        String quoted = groovy.json.JsonOutput.toJson(value)
+        quoted.substring(1, quoted.length() - 1)
+    }
+    def repository = identity.getProperty('mod_repository_url')
+    def metadata = [
+            version: project.version,
+            mod_description: jsonContents(identity.getProperty('mod_description') + '\n\nCredits: ' +
+                    identity.getProperty('mod_credits')),
+            mod_authors: identity.getProperty('mod_authors').split(' & ').collect(jsonContents).join('","'),
+            mod_repository_url: jsonContents(repository),
+            mod_issues_url: jsonContents(repository + '/issues')
+    ]
+    inputs.properties metadata
+    filesMatching('fabric.mod.json') {
+        expand metadata
+    }
+}
+
+
+dependencies {
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+sourceSets.test {
+    java.srcDir '../../shared/src/test/java'
+    java.include(
+        '**/WireTest.java',
+        '**/PlayerCardPairingTest.java',
+        '**/ConvertedSharePairingTest.java',
+        '**/ReactionDeliveryRegistryTest.java',
+        '**/ReactionLedgerTest.java',
+        '**/ReactionTransportTest.java',
+        '**/ReactionWireTest.java',
+        '**/SignedShareTest.java'
+    )
+    if (comparisonLib.isPresent()) {
+        java.include('**/SenderAvatarPresentationTest.java')
+    }
+    resources.srcDir '../../shared/src/test/resources'
+    resources.include 'wire-goldens.txt'
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    testLogging { events 'failed' }
+}
+
+tasks.named('jar', Jar) {
+    from('../../LICENSE') { into 'META-INF' }
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+tasks.named('remapJar') {
+    destinationDirectory = layout.buildDirectory.dir('atomlib-consumer/libs')
+    archiveFileName = "${base.archivesName.get()}-v${project.version}.jar"
+}

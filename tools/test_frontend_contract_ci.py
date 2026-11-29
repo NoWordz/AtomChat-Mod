@@ -41,6 +41,16 @@ class FrontendContractCiTest(unittest.TestCase):
         self.assertEqual(distributors, [builds[0]])
         self.assertEqual(self.reviewed, distributors[0]["reviewed"])
 
+    def test_server_candidate_build_is_opt_in_and_never_distributes(self):
+        candidate = dict(self.target, target="1.21.11-fabric", server_candidate=True, buildable=False)
+        builds, distributors = route_jobs(self.root, [candidate], "", "", True)
+        self.assertEqual((builds, distributors), ([], []))
+        builds, distributors = route_jobs(
+            self.root, [candidate], "", "", False, include_server_candidates=True
+        )
+        self.assertEqual([entry["mode"] for entry in builds], ["server-candidate"])
+        self.assertEqual(distributors, [])
+
     def test_reviewed_pr_base_takes_precedence(self):
         _, distributors = route_jobs(self.root, [self.target], self.reviewed, "", False)
         self.assertEqual(self.reviewed, distributors[0]["reviewed"])

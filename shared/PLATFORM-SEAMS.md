@@ -13,145 +13,150 @@
 分组是编译期事实：甲组少一个类型，那个目标当场编不过。判据用简单名的词边界匹配
 （覆盖 import 全限定名与同包简单名两种写法），偏保守 —— 注释里的提及也算，宁可多列。
 
-当前：甲组 **189** 个，乙组 **129** 个。
+当前：甲组 **280** 个，乙组 **181** 个。
 
 ## 甲：共用代码引用了的（接缝）
 
 | 类型 | 出现的目标 |
 |---|---|
-| `com.atom.chat.AtomChat` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.AtomChatClient` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.api.card.ItemCardItems` | 1.21.1-fabric |
-| `com.atom.chat.audio.FeedbackSoundController` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.avatar.ColorPickerOverlay` | 1.21.1-fabric |
-| `com.atom.chat.avatar.ImageCropper` | 1.21.1-fabric |
-| `com.atom.chat.card.BuiltInCardAdapter` | 1.21.1-fabric |
-| `com.atom.chat.card.BuiltInCardRenderer` | 1.21.1-fabric |
-| `com.atom.chat.card.CardActionExecutor` | 1.21.1-fabric |
-| `com.atom.chat.card.CardHitRegion` | 1.21.1-fabric |
-| `com.atom.chat.card.CardHudBridge` | 1.21.1-fabric |
-| `com.atom.chat.card.ComponentCardAdapter` | 1.21.1-fabric |
-| `com.atom.chat.card.MinimapPreviewSampler` | 1.21.1-fabric |
-| `com.atom.chat.card.MinimapTerrainSampler` | 1.21.1-fabric |
+| `com.atom.chat.AtomChat` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
+| `com.atom.chat.AtomChatClient` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
+| `com.atom.chat.api.card.BuiltInCardParsers` | 1.21.11-fabric |
+| `com.atom.chat.api.card.ItemCardItems` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.audio.FeedbackSoundController` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
+| `com.atom.chat.avatar.ColorPickerOverlay` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.avatar.ImageCropper` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.card.BuiltInCardAdapter` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.card.BuiltInCardRenderer` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.card.CardActionExecutor` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.card.CardHitRegion` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.card.CardHudBridge` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.card.ComponentCardAdapter` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.card.MinimapPreviewSampler` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.card.MinimapTerrainSampler` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.card.ShareCardClientPolicyTest` | 1.21.1-fabric |
-| `com.atom.chat.chat.ChatClassifier` | 1.21.1-fabric |
+| `com.atom.chat.chat.ChatClassifier` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.chat.ChatClassifierTest` | 1.21.1-fabric |
-| `com.atom.chat.chat.ChatMessage` | 1.21.1-fabric |
+| `com.atom.chat.chat.ChatMessage` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.chat.ChatMessageTest` | 1.21.1-fabric |
-| `com.atom.chat.chat.ChatPipeline` | 1.21.1-fabric |
-| `com.atom.chat.chat.Cicodes` | 1.21.1-fabric |
-| `com.atom.chat.chat.ComponentIdentity` | 1.21.1-fabric |
+| `com.atom.chat.chat.ChatPipeline` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.chat.Cicodes` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.chat.ComponentIdentity` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.chat.ComponentIdentityTest` | 1.21.1-fabric |
-| `com.atom.chat.chat.EasyBotParser` | 1.21.1-fabric |
-| `com.atom.chat.chat.LocalEcho` | 1.21.1-fabric |
+| `com.atom.chat.chat.EasyBotParser` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.chat.LocalEcho` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.chat.MentionHighlighterTest` | 1.21.1-fabric |
 | `com.atom.chat.chat.MessageFilterTest` | 1.21.1-fabric |
 | `com.atom.chat.chat.MessageGroupingTest` | 1.21.1-fabric |
 | `com.atom.chat.chat.MessageMergeTest` | 1.21.1-fabric |
 | `com.atom.chat.chat.NativeDeletionHookTest` | 1.21.1-fabric |
 | `com.atom.chat.chat.NativeMessageBehaviorTest` | 1.21.1-fabric |
-| `com.atom.chat.chat.NativeMessageBridge` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
+| `com.atom.chat.chat.NativeMessageBridge` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
 | `com.atom.chat.chat.OutgoingMessagesTest` | 1.21.1-fabric |
-| `com.atom.chat.chat.OwnIdentity` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.chat.PrivateChatParser` | 1.21.1-fabric |
+| `com.atom.chat.chat.OwnIdentity` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
+| `com.atom.chat.chat.PrivateChatParser` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.chat.PrivateChatStoreTest` | 1.21.1-fabric |
-| `com.atom.chat.chat.PrivateMessageRecognition` | 1.21.1-fabric |
+| `com.atom.chat.chat.PrivateMessageRecognition` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.chat.PrivateMessageRecognitionTest` | 1.21.1-fabric |
 | `com.atom.chat.chat.RichChatPartsTest` | 1.21.1-fabric |
-| `com.atom.chat.chat.SendPipeline` | 1.21.1-fabric |
+| `com.atom.chat.chat.SendPipeline` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.chat.SendPipelineTest` | 1.21.1-fabric |
-| `com.atom.chat.chat.SenderMeta` | 1.21.1-fabric |
+| `com.atom.chat.chat.SenderMeta` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.chat.SenderMetaTest` | 1.21.1-fabric |
 | `com.atom.chat.chat.SenderNamePresentationTest` | 1.21.1-fabric |
-| `com.atom.chat.chat.ServerTemplateRecognition` | 1.21.1-fabric |
+| `com.atom.chat.chat.ServerTemplateRecognition` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.chat.ServerTemplateRecognitionTest` | 1.21.1-fabric |
 | `com.atom.chat.chat.StructuredPlayerMessageTest` | 1.21.1-fabric |
-| `com.atom.chat.chat.TeleportCommands` | 1.21.1-fabric |
-| `com.atom.chat.chat.TellClickDetector` | 1.21.1-fabric |
+| `com.atom.chat.chat.TeleportCommands` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.chat.TellClickDetector` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.fun.ChatEffectEventsTest` | 1.21.1-fabric |
-| `com.atom.chat.history.ChatHistory` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.image.AvatarRenderer` | 1.21.1-fabric |
-| `com.atom.chat.image.DragDropPasteUpload` | 1.21.1-fabric |
+| `com.atom.chat.history.ChatHistory` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
+| `com.atom.chat.image.AvatarRenderer` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.image.DragDropPasteUpload` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.image.DragDropPasteUploadTest` | 1.21.1-fabric |
-| `com.atom.chat.image.ImageUploadPipeline` | 1.21.1-fabric |
+| `com.atom.chat.image.ImageUploadPipeline` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.image.ImageUploadPipelineTest` | 1.21.1-fabric |
-| `com.atom.chat.image.NativeDialogBridge` | 1.21.1-fabric |
+| `com.atom.chat.image.NativeDialogBridge` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.image.NativeDialogBridgeTest` | 1.21.1-fabric |
-| `com.atom.chat.image.OwnPlayerAvatarSource` | 1.21.1-fabric |
-| `com.atom.chat.image.SkinResolver` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.mixin.ChatHudMixin` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.mixin.ComposerSuggestionAccessor` | 1.21.1-fabric |
-| `com.atom.chat.mixin.MessageHandlerMixin` | 1.21.1-fabric |
-| `com.atom.chat.mixin.MinecraftClientMixin` | 1.21.1-fabric |
-| `com.atom.chat.mixin.MouseHandlerAccessor` | 1.21.1-fabric |
+| `com.atom.chat.image.OwnPlayerAvatarSource` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.image.SkinResolver` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
+| `com.atom.chat.mixin.ChatHudMixin` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
+| `com.atom.chat.mixin.ComposerSuggestionAccessor` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.mixin.MessageHandlerMixin` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.mixin.MinecraftClientMixin` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.mixin.MouseHandlerAccessor` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.mixin.NativeFontAccess` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.mixin.NativeFontStorageAccess` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.mixin.SuggestionWindowAccessor` | 1.21.1-fabric |
-| `com.atom.chat.net.AvatarCompanionClient` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.net.AvatarCompanionServer` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.net.ConfigAdminClientTransport` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.net.ConfigAdminPayloads` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.net.ConfigPayloads` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
+| `com.atom.chat.mixin.NativeFontStorageAccess` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
+| `com.atom.chat.mixin.SuggestionWindowAccessor` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.net.AvatarCompanionClient` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
+| `com.atom.chat.net.AvatarCompanionServer` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
+| `com.atom.chat.net.ConfigAdminClientTransport` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
+| `com.atom.chat.net.ConfigAdminPayloads` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
+| `com.atom.chat.net.ConfigAdminServer` | 1.21.11-fabric |
+| `com.atom.chat.net.ConfigPayloads` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
 | `com.atom.chat.net.ConfigPayloadsCodecTest` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.net.ConfigScreenClient` | 1.21.1-fabric |
-| `com.atom.chat.net.MediaCompanionClient` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.net.MediaCompanionServer` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.net.PackPayloads` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
+| `com.atom.chat.net.ConfigScreenClient` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.net.MediaCompanionClient` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
+| `com.atom.chat.net.MediaCompanionServer` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
+| `com.atom.chat.net.PackPayloads` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
 | `com.atom.chat.net.PackPayloadsCodecTest` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.net.PokeCompanionClient` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.net.PokeCompanionServer` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.notification.NotificationBanner` | 1.21.1-fabric |
+| `com.atom.chat.net.PackSyncServer` | 1.21.11-fabric |
+| `com.atom.chat.net.PokeCompanionClient` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
+| `com.atom.chat.net.PokeCompanionServer` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
+| `com.atom.chat.notification.NotificationBanner` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.notification.NotificationBannerRichTextTest` | 1.21.1-fabric |
-| `com.atom.chat.notification.NotificationController` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.notification.NotificationHudEditorScreen` | 1.21.1-fabric |
-| `com.atom.chat.notification.NotificationHudOverlay` | 1.21.1-fabric |
-| `com.atom.chat.notification.NotificationHudVisibility` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.page.ConversationListPage` | 1.21.1-fabric |
+| `com.atom.chat.notification.NotificationController` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
+| `com.atom.chat.notification.NotificationHudEditorScreen` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.notification.NotificationHudOverlay` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.notification.NotificationHudVisibility` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
+| `com.atom.chat.page.ConversationListPage` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.page.MessageBubbleStyleTest` | 1.21.1-fabric |
 | `com.atom.chat.page.MessageImageHitTest` | 1.21.1-fabric |
-| `com.atom.chat.page.MessageListView` | 1.21.1-fabric |
+| `com.atom.chat.page.MessageListView` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.page.MessageResponsiveLayoutTest` | 1.21.1-fabric |
-| `com.atom.chat.page.ProfilePage` | 1.21.1-fabric |
+| `com.atom.chat.page.ProfilePage` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.platform.NeoForgePlatform` | 1.21.1-neoforge |
 | `com.atom.chat.reaction.ReactionClientIdentityTest` | 1.21.1-fabric |
 | `com.atom.chat.render.BlockedCardShadowTest` | 1.21.1-fabric |
-| `com.atom.chat.render.ClickableSpan` | 1.21.1-fabric |
+| `com.atom.chat.render.ClickableSpan` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.render.GlStateUtil` | 1.21.11-fabric |
 | `com.atom.chat.render.GoldenFrameTest` | 1.21.1-fabric |
 | `com.atom.chat.render.ItemIconModelView` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.render.ItemIconRenderer` | 1.21.1-fabric |
+| `com.atom.chat.render.ItemIconRenderer` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.render.NativeFontOptions` | 1.20.1-forge, 1.21.1-neoforge |
-| `com.atom.chat.render.NativeFontRenderer` | 1.21.1-fabric |
-| `com.atom.chat.render.NativeGlyphSource` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.render.NativeGlyphUpload` | 1.21.1-fabric |
+| `com.atom.chat.render.NativeFontRenderer` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.render.NativeGlyphRaster` | 1.21.11-fabric |
+| `com.atom.chat.render.NativeGlyphSource` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
+| `com.atom.chat.render.NativeGlyphUpload` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.render.OffscreenRenderTest` | 1.21.1-fabric |
-| `com.atom.chat.render.PanelBlurRenderer` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge |
-| `com.atom.chat.render.RichTextRenderer` | 1.21.1-fabric |
-| `com.atom.chat.render.SkiaGraphics` | 1.21.1-fabric |
+| `com.atom.chat.render.PanelBlurRenderer` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric |
+| `com.atom.chat.render.RichTextRenderer` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.render.SkiaGraphics` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.screen.AtomChatScreen` | 1.20.1-forge, 1.21.1-neoforge |
-| `com.atom.chat.screen.ScreenMetrics` | 1.21.1-fabric |
-| `com.atom.chat.settings.SettingsActions` | 1.21.1-fabric |
+| `com.atom.chat.screen.ScreenMetrics` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.settings.SettingsActions` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.settings.SettingsActionsTest` | 1.21.1-fabric |
-| `com.atom.chat.settings.SettingsCatalog` | 1.21.1-fabric |
-| `com.atom.chat.settings.SettingsHomePage` | 1.21.1-fabric |
-| `com.atom.chat.settings.SettingsSectionPage` | 1.21.1-fabric |
-| `com.atom.chat.text.ChatTextRewriter` | 1.21.1-fabric |
+| `com.atom.chat.settings.SettingsCatalog` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.settings.SettingsHomePage` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.settings.SettingsSectionPage` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.text.ChatTextRewriter` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.text.ChatTextRewriterTest` | 1.21.1-fabric |
 | `com.atom.chat.text.InlineItemLayoutTest` | 1.21.1-fabric |
-| `com.atom.chat.text.RichText` | 1.21.1-fabric |
+| `com.atom.chat.text.RichText` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.text.RichTextLayoutTest` | 1.21.1-fabric |
 | `com.atom.chat.text.RichTextTest` | 1.21.1-fabric |
 | `com.atom.chat.text.RichTextTestExtra` | 1.21.1-fabric |
-| `com.atom.chat.ui.EmojiPanel` | 1.21.1-fabric |
-| `com.atom.chat.ui.QuickPhrasePanel` | 1.21.1-fabric |
+| `com.atom.chat.ui.EmojiPanel` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.ui.QuickPhrasePanel` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.ui.ReactionProjectionTest` | 1.21.1-fabric |
-| `com.atom.chat.util.FilePicker` | 1.21.1-fabric |
-| `com.atom.chat.util.ImagePreview` | 1.21.1-fabric |
-| `net.minecraft.client.gui.screen.AtomChatScreen` | 1.21.1-fabric |
-| `net.minecraft.client.gui.screen.AtomChatSuggestor` | 1.21.1-fabric |
-| `net.minecraft.client.gui.screen.SuggestorWiring` | 1.21.1-fabric |
+| `com.atom.chat.util.FilePicker` | 1.21.1-fabric, 1.21.11-fabric |
+| `com.atom.chat.util.ImagePreview` | 1.21.1-fabric, 1.21.11-fabric |
+| `net.minecraft.client.gui.screen.AtomChatScreen` | 1.21.1-fabric, 1.21.11-fabric |
+| `net.minecraft.client.gui.screen.AtomChatSuggestor` | 1.21.1-fabric, 1.21.11-fabric |
+| `net.minecraft.client.gui.screen.SuggestorWiring` | 1.21.1-fabric, 1.21.11-fabric |
 | `net.minecraft.client.gui.screen.SuggestorWiringTest` | 1.21.1-fabric |
 | `net.minecraft.client.gui.screen.VanillaCompletionStartupTest` | 1.21.1-fabric |
-| `net.minecraft.client.gui.screen.atomchat.ChatInputSuggestorAccessor` | 1.21.1-fabric |
+| `net.minecraft.client.gui.screen.atomchat.ChatInputSuggestorAccessor` | 1.21.1-fabric, 1.21.11-fabric |
 
 ## 乙：平台内部的
 
@@ -286,3 +291,55 @@
 | 1.21.1-neoforge | `com.atom.chat.render.NativeFontProviderTest` |
 | 1.21.1-neoforge | `com.atom.chat.screen.AtomChatScreenMessageLookupTest` |
 | 1.21.1-neoforge | `com.atom.chat.screen.NativeScreenRedactionTest` |
+| 1.21.11-fabric | `com.atom.chat.api.card.AtomChatCards` |
+| 1.21.11-fabric | `com.atom.chat.mixin.ReactionPrivateMessageMixin` |
+| 1.21.11-fabric | `com.atom.chat.mixin.ReactionServerSendMixin` |
+| 1.21.11-fabric | `com.atom.chat.mixin.ReactionSystemBroadcastMixin` |
+| 1.21.11-fabric | `com.atom.chat.mixin.ShareChatIntakeMixin` |
+| 1.21.11-fabric | `com.atom.chat.net.AvatarPayloads` |
+| 1.21.11-fabric | `com.atom.chat.net.CardCompanionServer` |
+| 1.21.11-fabric | `com.atom.chat.net.CardPayloads` |
+| 1.21.11-fabric | `com.atom.chat.net.ConfigScreenServer` |
+| 1.21.11-fabric | `com.atom.chat.net.FabricWireIo` |
+| 1.21.11-fabric | `com.atom.chat.net.MediaPayloads` |
+| 1.21.11-fabric | `com.atom.chat.net.MentionAllPayloads` |
+| 1.21.11-fabric | `com.atom.chat.net.MinecraftComponentJson` |
+| 1.21.11-fabric | `com.atom.chat.net.PackNetServer` |
+| 1.21.11-fabric | `com.atom.chat.net.PokePayloads` |
+| 1.21.11-fabric | `com.atom.chat.net.ProfileCompanionServer` |
+| 1.21.11-fabric | `com.atom.chat.net.ProfilePayloads` |
+| 1.21.11-fabric | `com.atom.chat.net.QueuedChatAction` |
+| 1.21.11-fabric | `com.atom.chat.net.ReactionBroadcastMessage` |
+| 1.21.11-fabric | `com.atom.chat.net.ReactionCompanionServer` |
+| 1.21.11-fabric | `com.atom.chat.net.ReactionPacketIdentity` |
+| 1.21.11-fabric | `com.atom.chat.net.ReactionPayloads` |
+| 1.21.11-fabric | `com.atom.chat.net.TestPayloads` |
+| 1.21.11-fabric | `com.atom.chat.platform.FabricPlatform` |
+| 1.21.11-fabric | `com.atom.chat.channel.ChannelNetwork` |
+| 1.21.11-fabric | `com.atom.chat.compat.FabricAtomLibVersion` |
+| 1.21.11-fabric | `com.atom.chat.mixin.AtomChatMixinPlugin` |
+| 1.21.11-fabric | `com.atom.chat.mixin.GameRendererChatPass` |
+| 1.21.11-fabric | `com.atom.chat.mixin.GuiDrawAccess` |
+| 1.21.11-fabric | `com.atom.chat.mixin.HotbarBlurClipMixin` |
+| 1.21.11-fabric | `com.atom.chat.mixin.HotbarBlurSpriteMixin` |
+| 1.21.11-fabric | `com.atom.chat.mixin.NativeChatLayerPass` |
+| 1.21.11-fabric | `com.atom.chat.mixin.NativeFontManagerMixin` |
+| 1.21.11-fabric | `com.atom.chat.mixin.NativeFontPreparationAccess` |
+| 1.21.11-fabric | `com.atom.chat.mixin.ReactionClientPacketMixin` |
+| 1.21.11-fabric | `com.atom.chat.net.CardCompanionClient` |
+| 1.21.11-fabric | `com.atom.chat.net.MentionAllClient` |
+| 1.21.11-fabric | `com.atom.chat.net.PackNetClient` |
+| 1.21.11-fabric | `com.atom.chat.net.ProfileCompanionClient` |
+| 1.21.11-fabric | `com.atom.chat.net.ReactionCompanionClient` |
+| 1.21.11-fabric | `com.atom.chat.net.TestCompanionClient` |
+| 1.21.11-fabric | `com.atom.chat.net.TestCompanionServer` |
+| 1.21.11-fabric | `com.atom.chat.platform.ComponentJson` |
+| 1.21.11-fabric | `com.atom.chat.platform.VanillaClickValue` |
+| 1.21.11-fabric | `com.atom.chat.render.BlurGlState` |
+| 1.21.11-fabric | `com.atom.chat.render.FrameTail` |
+| 1.21.11-fabric | `com.atom.chat.render.GuiBlurProgram` |
+| 1.21.11-fabric | `com.atom.chat.render.GuiPose` |
+| 1.21.11-fabric | `com.atom.chat.render.HotbarBlurClip` |
+| 1.21.11-fabric | `com.atom.chat.screen.CompletionVersionPolicy` |
+| 1.21.11-fabric | `com.atom.chat.chat.SenderAvatarPresentationTest` |
+| 1.21.11-fabric | `com.atom.chat.net.SignedShareTest` |
