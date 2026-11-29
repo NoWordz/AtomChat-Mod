@@ -16,7 +16,7 @@
 ### 执行前固定 1.21.11 参照
 
 - [ ] 在两份实施工作树记录分支、HEAD、暂存区、工作区差异和未跟踪文件，确认两仓 `main` 的 1.21.11 已验收实现包含在接续提交中。对照两仓 `docs/STATUS.md` 和 `versions/targets.json`，分别记录运行验收与构建矩阵状态。1.21.11 完整包已在本地交付，AtomChat 常规 CI 仍走专服候选，AtomLib 仍登记在 `candidateTargets`。
-- [ ] 用最新整合包 [部署回执](D:/AtomChat-Backups/2026-11-29-fabric-1.21.11-theme-avatar/deployment.json) 读回两只基准 JAR，核对 AtomChat SHA-256 为 `b1ada533166bc4855df40f004127359c9edeb215bdf2d4869e97403f2adb66e1`，AtomLib 为 `f216c41ef138179bfcfa0f0b0b226f9599f6b564b0388bca113ce46384dc19b0`。在隔离副本保留这对 JAR、世界、配置、资源包及光影组合。该套隔离实测覆盖默认主题、青柠和零 Alpha，六个固定画面 RGB 零差。整合包用户随后确认所有主题开关正常。 [主题与头像验收](D:/AtomChat-Backups/2026-11-29-fabric-1.21.11-theme-avatar/validation.md)
+- [ ] 用最新整合包 [部署回执](D:/AtomChat-Backups/2026-11-29-fabric-1.21.11-theme-avatar/deployment.json) 读回两只基准 JAR，核对 AtomChat SHA-256 为 `f03a4709ea127fd9525869e1cedbb2ca17202517264ae1185cf2c0a7a381009a`，AtomLib 为 `f216c41ef138179bfcfa0f0b0b226f9599f6b564b0388bca113ce46384dc19b0`。在隔离副本保留这对 JAR、世界、配置、资源包及光影组合。基准包的隔离实测覆盖默认主题、青柠和零 Alpha，六个固定画面 RGB 零差。收口前的实机组合已由整合包用户复测确认所有主题开关正常。 [主题与头像验收](D:/AtomChat-Backups/2026-11-29-fabric-1.21.11-theme-avatar/validation.md)
 - [ ] 复用 [完整移植验收](D:/AtomChat-Backups/2026-11-29-fabric-1.21.11-default-layers-delivery/full-port-validation.md) 的 13 个画面检查点、四连接专服回放及 [整合包聊天兼容回放](D:/AtomChat-Backups/2026-11-29-fabric-1.21.11-item-share/validation.md)。原报告使用各自阶段的安装包。以最新基准 JAR 重放比较所需帧，保留回执、固定时间点和原始图。三站复用同样的聊天输入、资源、分辨率、GUI 缩放、语言和动画采样时点。
 
 ### 工具链与实际后端

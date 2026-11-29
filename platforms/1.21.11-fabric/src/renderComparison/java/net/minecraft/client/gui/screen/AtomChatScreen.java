@@ -2152,6 +2152,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
      * and header the settled frame had, now the only draws there are.
      */
     private final PageTransitionComposite composite = new PageTransitionComposite(new ScreenTransitionHost());
+    private Canvas pageFrameCanvas;
 
     private final class ScreenTransitionHost implements PageTransitionComposite.Host {
         @Override
@@ -2161,6 +2162,17 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
 
         @Override
         public void drawArrivingBody(Canvas canvas, UiLayout layout, int mouseX, int mouseY) {
+            // Page pictures can outlive a frame's atlas. The direct paint already
+            // borrows it within the current frame.
+            if (canvas != pageFrameCanvas && (isWorldChatPage() || topPage() == AppPage.PRIVATE_CHAT)) {
+                com.atom.chat.render.ItemIconRenderer.recordOwned(graphics.requireSurface(),
+                        () -> paintArrivingBody(canvas, layout, mouseX, mouseY));
+            } else {
+                paintArrivingBody(canvas, layout, mouseX, mouseY);
+            }
+        }
+
+        private void paintArrivingBody(Canvas canvas, UiLayout layout, int mouseX, int mouseY) {
             switch (topPage()) {
                 case CHAT_LIST, PROFILE, SETTINGS -> drawRootBody(canvas, mouseX, mouseY, topPage());
                 case ADDON_ROOT -> drawRootBody(canvas, mouseX, mouseY, topPage());
@@ -2169,16 +2181,6 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
                 case SETTINGS_SECTION -> drawSettingsSection(canvas, mouseX, mouseY, topNav().section());
                 case PROFILE_DETAIL -> drawProfileDetail(canvas, mouseX, mouseY);
                 default -> drawChatPageBody(canvas, layout, mouseX, mouseY, chatPageViewFor(topNav()));
-            }
-        }
-
-        @Override
-        public void recordArrivingBody(Canvas canvas, UiLayout layout, int mouseX, int mouseY) {
-            if (isWorldChatPage() || topPage() == AppPage.PRIVATE_CHAT) {
-                com.atom.chat.render.ItemIconRenderer.recordOwned(graphics.requireSurface(),
-                        () -> drawArrivingBody(canvas, layout, mouseX, mouseY));
-            } else {
-                drawArrivingBody(canvas, layout, mouseX, mouseY);
             }
         }
 
@@ -3165,7 +3167,13 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
                     topPage() == AppPage.SETTINGS_SECTION && headerChrome.adjacentButton().contains(vmx, vmy) ? 1 : 0,
                     frameDt, UiMotion.HOVER_MS);
             bottomChrome.drawBackdrop(canvas, settledPanel);
-            composite.drawArrivingFrame(canvas, layout, mouseX, mouseY, vmx, vmy, arrivalMs, settledPanel);
+            Canvas previousPageFrameCanvas = pageFrameCanvas;
+            pageFrameCanvas = canvas;
+            try {
+                composite.drawArrivingFrame(canvas, layout, mouseX, mouseY, vmx, vmy, arrivalMs, settledPanel);
+            } finally {
+                pageFrameCanvas = previousPageFrameCanvas;
+            }
             if (topPage() == AppPage.SETTINGS && composite.overlaySettled(arrivalMs)) {
                 settingsSectionPage.warmAppearanceTheme(detailLayout());
             }
