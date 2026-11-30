@@ -1,0 +1,70 @@
+name: Publish to CurseForge
+
+on:
+  workflow_dispatch:
+    inputs:
+      atomchat_tag:
+        description: AtomChat GitHub Release tag (blank skips this project)
+        type: string
+      atomlib_tag:
+        description: AtomLib GitHub Release tag (blank skips this project)
+        type: string
+      target:
+        description: all or one target (e.g. 26.3-fabric)
+        type: string
+        default: all
+      dry_run:
+        description: Show the file list and metadata without uploading
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: curseforge-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish release JARs
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test the publisher
+        run: python -m unittest discover -s tools -p test_publish_curseforge.py
+      - name: Recover submission receipt on retry
+        if: ${{ github.run_attempt > 1 && !inputs.dry_run }}
+        uses: actions/download-artifact@v8
+        with:
+          name: curseforge-submissions
+          path: ${{ runner.temp }}
+      - name: Publish selected GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURSEFORGE_UPLOAD_TOKEN: ${{ secrets.CURSEFORGE_UPLOAD_TOKEN }}
+          ATOMCHAT_TAG: ${{ inputs.atomchat_tag }}
+          ATOMLIB_TAG: ${{ inputs.atomlib_tag }}
+          TARGET: ${{ inputs.target }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          mode=()
+          if [[ "$DRY_RUN" == true ]]; then
+            mode+=(--dry-run)
+          fi
+          python tools/publish_curseforge.py --atomchat "$ATOMCHAT_TAG" --atomlib "$ATOMLIB_TAG" \
+            --target "${TARGET:-all}" --receipt "$RUNNER_TEMP/curseforge-submissions.json" "${mode[@]}"
+      - name: Save submitted file IDs
+        if: ${{ always() && !inputs.dry_run }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: curseforge-submissions
+          path: ${{ runner.temp }}/curseforge-submissions.json
+          if-no-files-found: ignore
+          overwrite: true
