@@ -24,6 +24,6 @@
 
 ---
 
-- [下载最新版](https://github.com/E33EPUS/AtomChat/releases)
-- [问题反馈](https://github.com/E33EPUS/AtomChat/issues)
-- [源码仓库](https://github.com/E33EPUS/AtomChat)
+- [下载最新版](https://github.com/NoWordz/AtomChat-Mod/releases)
+- [问题反馈](https://github.com/NoWordz/AtomChat-Mod/issues)
+- [源码仓库](https://github.com/NoWordz/AtomChat-Mod)

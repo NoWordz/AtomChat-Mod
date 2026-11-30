@@ -4,8 +4,8 @@
   "version": "0.8.0",
   "compatibility_range": "[0.8.0,)",
   "input_archive": {
-    "url": "https://github.com/NoWordz/AtomLib-Mod/releases/download/v0.8.0/atomlib-fabric-ports-input-0.8.0.zip",
-    "sha256": "41ae8d825584764a51e1f9001f23e1ca5055ff27c758cdbdefd47964f386f47a"
+    "url": "https://github.com/NoWordz/AtomLib-Mod/releases/download/v0.8.0/atomlib-fabric-compat-input-0.8.0.zip",
+    "sha256": "df6f870a228825658feb0e76887c79ab595fe4e936356f9352b1fad6c993b848"
   },
   "client_platforms": [
     "windows-x64",
@@ -30,9 +30,9 @@
     }
   },
   "sha256": {
-    "1.21.11-fabric": "25dde4657a204bd5fa49af600390424673faf83c62c4643c097b38191c0e76e8",
-    "26.1.2-fabric": "7c7a4a6f52f73dbed3e03534aa966901783085dcb421c999e465defa9e61b600",
-    "26.2-fabric": "e6520fb1a9c5363c000a975316d979687bfb4ea4d1676bd185ebb974243afbea",
-    "26.3-fabric": "1cc98efaab508301e20192b99a37bcb01a19f673bcb675fd76c04483cb63c182"
+    "1.21.11-fabric": "9be0d7fec2fbb5f107b9472477cda1e37a226754b5daccaf40b3e08bcf15e910",
+    "26.1.2-fabric": "2a3db66847a12f9f0328515d7fe97d30abcf2a8f8be85315996a97ee3d87a7bc",
+    "26.2-fabric": "ae741748f599742cfb5a3c2bb2b28baaab1273c3156a3babe178203f3f3b297e",
+    "26.3-fabric": "f053cc7b697ce77bda88ffc6d9161ea7196b341076542f473c78fed3a04da4cd"
   }
 }

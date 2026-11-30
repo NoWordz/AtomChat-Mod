@@ -14,8 +14,8 @@ base {
 dependencies {
     minecraft 'com.mojang:minecraft:1.21.11'
     mappings loom.officialMojangMappings()
-    modImplementation 'net.fabricmc:fabric-loader:0.20.1'
-    modImplementation 'net.fabricmc.fabric-api:fabric-api:0.141.6+1.21.11'
+    modImplementation "net.fabricmc:fabric-loader:${loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
 }
 
 def sharedJava = file('../../shared/src/main/java')
@@ -114,6 +114,8 @@ tasks.named('processResources', ProcessResources) {
     def repository = identity.getProperty('mod_repository_url')
     def metadata = [
             version: project.version,
+            loader_version: project.loader_version,
+            fabric_api_version: project.fabric_api_version.tokenize('+').first(),
             atomlib_fabric_range: comparisonRequirement == null ? '' : '>=' + comparisonRequirement.version,
             mod_description: jsonContents(identity.getProperty('mod_description') + '\n\nCredits: ' +
                     identity.getProperty('mod_credits')),

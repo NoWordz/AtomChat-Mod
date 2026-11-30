@@ -9,8 +9,8 @@
 
 <p align="center">
   <a href="https://github.com/NoWordz/AtomChat-Mod/releases"><strong>Download</strong></a> ·
-  <a href="docs/wiki/Getting-Started.md">Getting started</a> ·
-  <a href="docs/wiki/English.md">Documentation</a> ·
+  <a href="https://github.com/NoWordz/AtomChat-Mod/wiki/Getting-Started">Getting started</a> ·
+  <a href="https://github.com/NoWordz/AtomChat-Mod/wiki/English">Documentation</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
@@ -29,13 +29,15 @@ AtomChat adds a phone-style chat panel and a customizable chat HUD to Minecraft.
 
 | Minecraft | Loader | Java | Install on | Required dependencies |
 | --- | --- | --- | --- | --- |
-| 26.3 | Fabric Loader 0.20.1+ | 25 | Client, optional on server | Fabric API 0.166.2+, AtomLib on client |
-| 26.2 | Fabric Loader 0.20.1+ | 25 | Client, optional on server | Fabric API 0.161.0+, AtomLib on client |
-| 26.1.2 | Fabric Loader 0.20.1+ | 25 | Client, optional on server | Fabric API 0.155.3+, AtomLib on client |
-| 1.21.11 | Fabric Loader 0.17.3+ | 21 | Client, optional on server | Fabric API 0.141.6+, AtomLib on client |
-| 1.21.1 | Fabric Loader 0.16.0+ | 21 | Client, optional on server | Fabric API, AtomLib on client |
+| 26.3 | Fabric Loader 0.19.3+ | 25 | Client, optional on server | Fabric API 0.160.5+, AtomLib on client |
+| 26.2 | Fabric Loader 0.18.4+ | 25 | Client, optional on server | Fabric API 0.152.1+, AtomLib on client |
+| 26.1.2 | Fabric Loader 0.18.4+ | 25 | Client, optional on server | Fabric API 0.145.4+, AtomLib on client |
+| 1.21.11 | Fabric Loader 0.17.3+ | 21 | Client, optional on server | Fabric API 0.139.4+, AtomLib on client |
+| 1.21.1 | Fabric Loader 0.16.9+ | 21 | Client, optional on server | Fabric API, AtomLib on client |
 | 1.21.1 | NeoForge 21.1+ | 21 | Client, optional on server | AtomLib on client |
 | 1.20.1 | Forge 47+ | 17 | Client, optional on server | AtomLib on client |
+
+The table lists dependency minimums for main-branch builds. Existing GitHub Releases files retain their original dependency requirements.
 
 1. Download the AtomChat and AtomLib JARs for your Minecraft version and loader. For Fabric 1.21.11, 26.1.2, 26.2, and 26.3, use the [AtomChat preview](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.0.0-Preview) and its [matching AtomLib release](https://github.com/NoWordz/AtomLib-Mod/releases/tag/v0.8.0). For the other three combinations, the preview and [stable releases](https://github.com/NoWordz/AtomChat-Mod/releases/latest) each include their matching AtomLib JARs.
 2. Put both JARs in your client instance's `mods/` folder. On Fabric, also install Fabric API for your Minecraft version.
@@ -43,8 +45,8 @@ AtomChat adds a phone-style chat panel and a customizable chat HUD to Minecraft.
 
 ### Optional integrations
 
-- **TrChat 2.5.2** can show read-only channels in AtomChat through a server bridge. Players use the server's existing commands to talk and switch channels. [TrChat channel bridge](docs/TRCHAT_CHANNEL_BRIDGE.md)
-- **E33Chat and ChatImage** use the same `[[CICode]]` image message protocol as AtomChat.
+- **TrChat 2.5.2** can show read-only channels in AtomChat through a server bridge. Players use the server's existing commands to talk and switch channels. [TrChat](https://github.com/TrPlugins/TrChat/releases/tag/v2.5.2) · [Channel bridge](docs/TRCHAT_CHANNEL_BRIDGE.md)
+- [E33Chat](https://github.com/NoWordz/Chat-Mod-E) and [ChatImage](https://github.com/kitUIN/ChatImage) use the same `[[CICode]]` image message protocol as AtomChat.
 
 Chat screen replacements and some server chat formats may need extra configuration. No Chat Reports paired with third-party chat plugins still needs integration testing on Fabric 1.21.11 and 26.x. [Troubleshooting](docs/wiki/Troubleshooting.md)
 
@@ -61,8 +63,17 @@ The JAR goes to `build/atomlib-consumer/libs/` under the selected target. See th
 
 ## Third-party components and acknowledgements
 
-- AtomLib provides Skija rendering and Yoga layout. See the [third-party notices](THIRD_PARTY_NOTICES.md) for the sources and licenses of the file picker, icons, notification sounds, and other components.
-- ChatMiaoPT-Meow contributed the Share Card API and the first implementations of location, item, red packet, and interactive cards for Fabric, NeoForge, and Forge. [PR #3](https://github.com/NoWordz/AtomChat-Mod/pull/3)
+| Project or contributor | Use or contribution |
+| --- | --- |
+| [AtomLib](https://github.com/NoWordz/AtomLib-Mod) | UI rendering, layout, and native library loading |
+| [Skija](https://github.com/HumbleUI/Skija), [HumbleUI Types](https://github.com/HumbleUI/Types) | Skia drawing and geometry types provided by AtomLib |
+| [Yoga](https://www.yogalayout.dev/) and [LWJGL](https://www.lwjgl.org/) | Layout engine and Java bindings provided by AtomLib |
+| [FlatLaf](https://github.com/JFormDesigner/FlatLaf), [Native File Dialog Extended](https://github.com/btzy/nativefiledialog-extended) | File picker styling and native Windows file dialogs |
+| [Tabler Icons](https://tabler.io/icons), [Lucide](https://lucide.dev/), [Feather](https://feathericons.com/) | Icons in chat and settings |
+| [Android Open Source Project Rhea](https://android.googlesource.com/platform/frameworks/base/+/25e0813/data/sounds/notifications/material/ogg/Rhea_48k.ogg), [GallerShades](https://freesound.org/people/GallerShades/sounds/83704/) | Audio sources for notifications and vibration |
+| [ChatMiaoPT-Meow](https://github.com/ChatMiaoPT-Meow) | Share Card API and the first implementations of location, item, red packet, and interactive cards for Fabric, NeoForge, and Forge. [PR #3](https://github.com/NoWordz/AtomChat-Mod/pull/3) |
+
+See the [third-party notices](THIRD_PARTY_NOTICES.md) for full attribution and licenses.
 
 ## License
 

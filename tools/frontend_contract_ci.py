@@ -110,16 +110,20 @@ def stage_pair(product, project, maven, dist, lock_path):
     artifact = lock["targets"][project.name]["artifact"]
     version = lock["version"]
     library = maven / "com/atom/lib" / artifact / version / f"{artifact}-{version}.jar"
-    dist.mkdir(parents=True, exist_ok=True)
+    product_name, library_name = product.name, library.name
     if lock_path == FABRIC_PORT_LOCK:
         minecraft = project.name.removesuffix("-fabric")
         with ZipFile(product) as jar:
-            mod_version = json.loads(jar.read("fabric.mod.json"))["version"]
-        shutil.copy2(product, dist / f"AtomChat-Fabric-{minecraft}-v{mod_version}.jar")
-        shutil.copy2(library, dist / f"AtomLib-Fabric-{minecraft}-v{version}.jar")
-    else:
-        shutil.copy2(product, dist)
-        shutil.copy2(library, dist)
+            chat_metadata = json.loads(jar.read("fabric.mod.json"))
+        with ZipFile(library) as jar:
+            lib_metadata = json.loads(jar.read("fabric.mod.json"))
+        if chat_metadata["depends"]["fabricloader"] != lib_metadata["depends"]["fabricloader"]:
+            raise ValueError(f"AtomChat and AtomLib declare different Fabric Loader requirements for {minecraft}")
+        product_name = f"AtomChat-Fabric-{minecraft}-v{chat_metadata['version']}.jar"
+        library_name = f"AtomLib-Fabric-{minecraft}-v{version}.jar"
+    dist.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(product, dist / product_name)
+    shutil.copy2(library, dist / library_name)
 
 
 def build_fabric_port(project, maven, dist, contract_jar=None):

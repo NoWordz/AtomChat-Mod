@@ -4,6 +4,8 @@
 
 Pick the AtomChat and AtomLib JARs for your Minecraft version and loader using the [compatibility table](../../README_EN.md#compatibility). It lists the Java version, dependencies, and downloads for both the stable and preview releases.
 
+The compatibility table describes main-branch builds. For the already published Fabric preview files, use the dependency versions declared in the JARs.
+
 ## 2. Drop it into mods
 
 Put both JARs in your client's `mods/` folder. For a modpack, use that instance's own folder.

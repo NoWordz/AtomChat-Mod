@@ -129,4 +129,4 @@ With `debug` on, input is logged line by line too: which key went down, which ch
 5. a screenshot or clip of the moment it went wrong (very useful for interface problems);
 6. for anything image- or pack-related, paste the `Stored hosted media`, `Failed to upload image` and transfer-failure lines from the log.
 
-Open an issue at [Issues](https://github.com/E33EPUS/AtomChat/issues).
+Open an issue at [Issues](https://github.com/NoWordz/AtomChat-Mod/issues).

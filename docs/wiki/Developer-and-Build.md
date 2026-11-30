@@ -1,55 +1,23 @@
-**How to build the source, what the tests cover, how the repository is laid out, and how a release goes out.**
+AtomChat maintains seven Minecraft and loader combinations on main. Each target has a Gradle project in `platforms/`. The matrix is defined in `versions/targets.json`.
 
-## Repository layout: one branch, many targets
-
-There is exactly one source branch, **`main`**, and a release builds one jar per target from it. Splitting by Minecraft version or loader was tried and dropped: with per-version branches, keeping the non-primary branches current depends on someone remembering to write a catch-up commit, nothing enforces the timing, and older versions lag behind for months.
-
-```
-gradle.properties              # repository-wide identity: mod_version / mod_id / mod_group_id / license / authors
-gradle/atomchat-layers.gradle  # reads that identity, wires shared/ and this target's layers into its source sets
-versions/
-  targets.json                 # which targets exist (every MC version needs all three loaders, or an explicit opt-out)
-  layers.json                  # which layers exist: the axes since / loader / mappings
-  mapping-aliases.json         # the few classes whose package path differs between the two mapping families
-  third-party-apis.json        # third-party APIs the shared layer is allowed to use
-shared/                        # shared by every target
-layers/
-  mapping/official/            # shared by the official-mappings family (NeoForge + Forge)
-  version/  loader/            # version and loader layers (empty today - see "why there is no version layer yet")
-platforms/
-  1.21.1-fabric/  1.21.1-neoforge/  1.20.1-forge/   # each target's own code, build script, metadata and resources
-tools/verify_targets.py        # the matrix and identity guard (local and CI run the same file)
-docs/                          # store copy, plus the sources of this wiki
-```
-
-**There is no root `build.gradle`:** each target's project directory brings its own build (fabric-loom for Fabric, ModDevGradle for NeoForge, ForgeGradle for Forge), with its own Gradle and Java version. That is a hard constraint — ForgeGradle 6 does not run on Gradle 9, and 1.20.1 needs Java 17 — so the versions are not forced together.
-
-Current size of each project:
-
-| Project | main | test | Contents |
-|---|---:|---:|---|
-| `shared/` | 103 | 57 | Shared by all three targets |
-| `layers/mapping/official/` | 37 | 13 | Shared by NeoForge + Forge |
-| `platforms/1.21.1-fabric/` | 60 | 16 | Including 48 Yarn-named twin copies |
-| `platforms/1.21.1-neoforge/` | 23 | 3 | |
-| `platforms/1.20.1-forge/` | 23 | 3 | |
+| Target | JDK |
+| --- | --- |
+| Forge 1.20.1 | 17 |
+| Fabric 1.21.1 and 1.21.11, and NeoForge 1.21.1 | 21 |
+| Fabric 26.1.2, 26.2, and 26.3 | 25 |
 
 ## Building and testing
 
-Run these inside the **target's own project directory**, not the repository root:
+Build a newer Fabric target from the repository root on Windows. This example uses 26.3.
 
-```bash
-cd platforms/1.21.1-neoforge
-./gradlew build      # build + tests; output under platforms/1.21.1-neoforge/build/libs/
-./gradlew runClient  # dev client (the Fabric and Forge targets work the same way)
-./gradlew atomchatLayers   # print which layers this target mounts and which source dirs that pulls in
-```
+~~~powershell
+python tools/fetch_atomlib_input.py --lock versions/atomlib-fabric-ports.json --output build/fabric-ports/atomlib-input-path
+python tools/frontend_contract_ci.py build platforms/26.3-fabric build/fabric-ports/maven --mode fabric-port
+~~~
 
-- The Fabric and NeoForge targets use **JDK 21**; Forge 1.20.1 uses **JDK 17**;
-- the Forge target additionally produces a `-slim` jar (no bundled dependencies, development only) — **release the one without `-slim`**;
-- the version number lives in exactly one place, the repository root `gradle.properties`; no platform defines it (a platform that cannot read it fails outright rather than falling back to a default).
+This runs the Gradle build, JUnit tests, and installation JAR checks. The JAR goes to `build/atomlib-consumer/libs/` under the target. See the [build workflow](../../.github/workflows/build.yml) for inputs and commands for the other three targets.
 
-The tests are **JUnit 5** and cover logic and native CPU rasterization without starting Minecraft. Tests use the native matching the host JVM, including when cross-building another variant. Run `./gradlew test build --no-daemon` for Windows x64; use `./gradlew build -x test -Patomchat.nativePlatform=windows-arm64 --no-daemon` or `-Patomchat.nativePlatform=linux-x64` for the other packages after the shared tests pass. Outputs are `build/libs/`, `build/windows-arm64/libs/` and `build/linux-x64/libs/`. Release filenames end in `-windows-x64`, `-windows-arm64` or `-linux-x64`; store labels use the same suffix. Install only one variant. Skija Java/native versions are pinned together at 0.143.18; HumbleUI types is 0.2.0. Packaging Windows ARM64 on x64 does not verify ARM64 runtime behavior.
+Each Fabric target uses the API for its Minecraft version. AtomChat and AtomLib use the same Loader minimum for the same game version. [Main-branch dependencies](../../README_EN.md#compatibility)
 
 ## The layering rules
 

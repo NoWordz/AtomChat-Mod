@@ -114,7 +114,7 @@
   "1.21.11-fabric": {
     "minecraft": "1.21.11",
     "loader": "Fabric",
-    "loader_version": "0.20.1",
+    "loader_version": "0.17.3",
     "server_config_sync": true,
     "mappings": "official",
     "java": 21,
@@ -169,7 +169,7 @@
   "26.1.2-fabric": {
     "minecraft": "26.1.2",
     "loader": "Fabric",
-    "loader_version": "0.20.1",
+    "loader_version": "0.18.4",
     "server_config_sync": true,
     "mappings": "official",
     "java": 25,
@@ -224,7 +224,7 @@
   "26.2-fabric": {
     "minecraft": "26.2",
     "loader": "Fabric",
-    "loader_version": "0.20.1",
+    "loader_version": "0.18.4",
     "server_config_sync": true,
     "mappings": "official",
     "java": 25,
@@ -279,7 +279,7 @@
   "26.3-fabric": {
     "minecraft": "26.3",
     "loader": "Fabric",
-    "loader_version": "0.20.1",
+    "loader_version": "0.19.3",
     "server_config_sync": true,
     "mappings": "official",
     "java": 25,

@@ -4,6 +4,8 @@ AtomChat adds a phone-style chat panel and a customizable in-game chat HUD to Mi
 
 [Download](https://github.com/NoWordz/AtomChat-Mod/releases) · [README](../../README_EN.md) · [简体中文](Home.md)
 
+[Supported versions and dependencies](../../README_EN.md#compatibility) · [Third-party components and acknowledgements](../../README_EN.md#third-party-components-and-acknowledgements)
+
 ## Guides
 
 | Guide | Covers |

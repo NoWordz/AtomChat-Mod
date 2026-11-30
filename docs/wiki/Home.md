@@ -4,6 +4,8 @@ AtomChat 为 Minecraft 提供手机风格的聊天面板和可自定义的游戏
 
 [下载](https://github.com/NoWordz/AtomChat-Mod/releases) · [README](../../README.md) · [English](English.md)
 
+[支持版本与依赖](../../README.md#兼容性) · [第三方组件与致谢](../../README.md#第三方组件与致谢)
+
 ## 指南
 
 | 指南 | 内容 |
