@@ -59,7 +59,7 @@ if (comparisonLib.isPresent()) {
             exclude 'assets/minecraft/shaders/core/atomchat_panel_blur.fsh'
         }
         inputs.property 'atomlibVersion', comparisonRequirement.version
-        filesMatching('atomchat-atomlib.properties') { expand atomlibVersion: requirement.version }
+        filesMatching('atomchat-atomlib.properties') { expand atomlibVersion: comparisonRequirement.version }
 
         // The released Fabric contract is loader-neutral admission data for the shared settings design.
         def contractJar = providers.gradleProperty('atomchatSettingsContractJar')
