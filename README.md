@@ -5,7 +5,7 @@
 </p>
 
 <h1 align="center">AtomChat</h1>
-<p align="center"><em>在 Minecraft 里像用手机聊天一样回复消息、发图和分享物品。</em></p>
+<p align="center"><em>基于 Skija，为 Minecraft 带来手机应用风格的聊天体验。</em></p>
 
 <p align="center">
   <a href="https://github.com/NoWordz/AtomChat-Mod/releases"><strong>下载</strong></a> ·

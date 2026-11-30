@@ -5,7 +5,7 @@
 </p>
 
 <h1 align="center">AtomChat</h1>
-<p align="center"><em>Reply to messages, send pictures, and share items in Minecraft with a phone-style chat panel.</em></p>
+<p align="center"><em>A phone-app style chat experience for Minecraft, powered by Skija.</em></p>
 
 <p align="center">
   <a href="https://github.com/NoWordz/AtomChat-Mod/releases"><strong>Download</strong></a> ·
