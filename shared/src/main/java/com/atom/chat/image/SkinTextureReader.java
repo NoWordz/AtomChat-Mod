@@ -207,8 +207,7 @@ public final class SkinTextureReader {
         try {
             int width = GL11C.glGetTexLevelParameteri(GL11C.GL_TEXTURE_2D, 0, GL11C.GL_TEXTURE_WIDTH);
             int height = GL11C.glGetTexLevelParameteri(GL11C.GL_TEXTURE_2D, 0, GL11C.GL_TEXTURE_HEIGHT);
-            if (width < GRID_SIZE || width > MAX_SIZE || width % GRID_SIZE != 0
-                    || (height != width && height * 2L != width)) {
+            if (!validSize(width, height)) {
                 return null;
             }
             return new Geometry(width, height);
@@ -217,7 +216,12 @@ public final class SkinTextureReader {
         }
     }
 
-    private static ByteBuffer normalize(ByteBuffer raw, int width, int height) {
+    static boolean validSize(int width, int height) {
+        return width >= GRID_SIZE && width <= MAX_SIZE && width % GRID_SIZE == 0
+                && (height == width || height * 2L == width);
+    }
+
+    static ByteBuffer normalize(ByteBuffer raw, int width, int height) {
         ByteBuffer grid = ByteBuffer.allocate(GRID_SIZE * GRID_SIZE * 4);
         int scale = width / GRID_SIZE;
         for (int y = 0; y < height / scale; y++) {

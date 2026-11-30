@@ -97,6 +97,9 @@ def check_targets(targets: dict, layers: dict, aliases: dict) -> None:
         seen_combo.add((mc, loader))
         mappings.setdefault(t["mappings"], []).append(name)
 
+        if t.get("no_layers") and t["layers"]:
+            fail(f"目标 {name} 同时声明了 no_layers 和共享层")
+
         for layer in t["layers"]:
             if layer not in layers:
                 fail(f"目标 {name} 引用了 layers.json 里没有的层：{layer}")
@@ -143,7 +146,7 @@ def check_targets(targets: dict, layers: dict, aliases: dict) -> None:
     # 反方向：某一家族已经有映射层了，同家族的目标就必须挂它 —— 否则它会留一份私藏副本，
     # 而那份副本与层里的内容本应逐字相同，没有任何东西会告诉你它慢慢不一样了。
     for name, t in targets.items():
-        if t.get("server_candidate") or not (ROOT / t["project"]).is_dir():
+        if t.get("server_candidate") or t.get("no_layers") or not (ROOT / t["project"]).is_dir():
             continue
         for layer_name, d in layers.items():
             if layer_axes(d) != ["mappings"] or d.get("mappings") != t.get("mappings"):
@@ -260,7 +263,7 @@ def check_mapping_twins(layer_name: str, d: dict, targets: dict, family: str, al
             continue
         twin_rel = aliases.get(rel, rel)
         for name, t in targets.items():
-            if t.get("mappings") == family or t.get("server_candidate"):
+            if t.get("mappings") == family or t.get("server_candidate") or t.get("no_layers"):
                 continue
             project = ROOT / t["project"]
             if not project.is_dir():

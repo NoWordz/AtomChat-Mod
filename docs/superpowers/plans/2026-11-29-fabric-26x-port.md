@@ -60,16 +60,32 @@ Iris 的 26.2、26.3 官方源分支均可见 `IrisRenderSystem.getGlDevice()` �
 
 ## 阶段二 · Fabric 26.2
 
-- [ ] 以已验收的 26.1.2 实现建立双方 `platforms/26.2-fabric/`。映射到 26.2 的实际类和方法，先复测服务端协议和 OpenGL。核对现有直接 GL 调用尤其是 `GuiTextureLayer.copyMainColor()` 的 FBO 拷贝、`MinecraftRenderBridge` 里的 `GlDevice/GlTexture`、模糊状态及 `VanillaItemPass` 的图标绘制。
-- [ ] 在支持 Vulkan 的隔离客户端确认游戏实际选择的设备，核对 26.2 Blaze3D 颜色纹理、命令编码器、采样器、GUI 提交和物品渲染的公开接口。先用小探针验证获取正确宿主颜色、颜色格式与坐标、写入可采样纹理、按原版顺序回传 RGBA，以及同帧产出首次关闭用图标。探针需要跑在游戏的 Vulkan 设备上，并保留 PNG、纹理读回、设备类型与调用时点。GL 类型与调用保留在已确认的 GL 路径。
-- [ ] Vulkan 优先复用原版纹理复制、GUI pipeline 与原生物品绘制。Skija 若无法直接借用该设备的纹理，先验证可行的像素传递边界，例如由原版命令编码器读回/上传、Skija 在栅格面合成。仅在宿主取样、同帧图标、遮挡、模糊和原样 RGBA 回传全部满足时采用。若现有接口无法满足或需要替换渲染架构，保留探针与失败位置，提交已证实的选项与行为影响，26.2 保持 No-Go。
-- [ ] 同一对 26.2 JAR 通过默认 OpenGL、Iris 光影和真 Vulkan 客户端矩阵，以及本版专服矩阵。若选择 Vulkan 后日志显示回退，查驱动与硬件并在实际 Vulkan 环境复测。两只 JAR 核验、落盘和部署后才开始 26.3。
+2026-11-29 确定按 GPU 优先的离屏方案推进，CPU 栅格用于对照。完整验收继续使用本文矩阵。 [26.2 Vulkan 细化方案](2026-11-29-fabric-26.2-vulkan-rendering.md)
+
+2026-11-30 本机验收通过。普通 OpenGL、Iris + Photon 和 Vulkan 各有 13 个基准对照点，双向实机、NCR + Chat Heads、历史、只装 AtomChat 和配套专服的四连接均已实测。最终 AtomChat 和 AtomLib JAR 已落盘并安装到现有 26.2 测试入口，测试复用已有客户端。 [验收记录](D:/AtomChat-Backups/2026-11-29-fabric-26x-port/26.2-fabric/validation.md) · [部署回执](D:/AtomChat-Backups/2026-11-29-fabric-26x-port/26.2-fabric/deployment.json)
+
+- [x] 以已验收的 26.1.2 实现建立双方 `platforms/26.2-fabric/`。映射到 26.2 的实际类和方法，先复测服务端协议和 OpenGL。核对现有直接 GL 调用尤其是 `GuiTextureLayer.copyMainColor()` 的 FBO 拷贝、`MinecraftRenderBridge` 里的 `GlDevice/GlTexture`、模糊状态及 `VanillaItemPass` 的图标绘制。
+- [x] 在支持 Vulkan 的隔离客户端确认游戏实际选择的设备，核对 26.2 Blaze3D 颜色纹理、命令编码器、采样器、GUI 提交和物品渲染的公开接口。先用小探针验证获取正确宿主颜色、颜色格式与坐标、写入可采样纹理、按原版顺序回传 RGBA，以及同帧产出首次关闭用图标。探针需要跑在游戏的 Vulkan 设备上，并保留 PNG、纹理读回、设备类型与调用时点。GL 类型与调用保留在已确认的 GL 路径。
+- [x] Vulkan 优先复用原版纹理复制、GUI pipeline 与原生物品绘制。Skija 若无法直接借用该设备的纹理，先验证可行的像素传递边界，例如由原版命令编码器读回/上传、Skija 在栅格面合成。仅在宿主取样、同帧图标、遮挡、模糊和原样 RGBA 回传全部满足时采用。若现有接口无法满足或需要替换渲染架构，保留探针与失败位置，提交已证实的选项与行为影响，26.2 保持 No-Go。
+- [x] 同一对 26.2 JAR 通过默认 OpenGL、Iris 光影和真 Vulkan 客户端矩阵，以及本版专服矩阵。若选择 Vulkan 后日志显示回退，查驱动与硬件并在实际 Vulkan 环境复测。两只 JAR 核验、落盘和部署后才开始 26.3。
 
 ## 阶段三 · Fabric 26.3
 
-- [ ] 以已验收的 26.2 实现建立双方 `platforms/26.3-fabric/`。核对正式版渲染接口和 ShaderC 下的顶点输入、采样器声明以及 Alpha 回传着色器。分别验证 OpenGL 和 Vulkan 的 pipeline 在实际游戏中编译、提交、恢复窗口后重建。专服回放显式设置且记录测试白名单和测试身份，26.3 默认启用白名单。
-- [ ] 替换生产路径和回放夹具里的 GLFW 事件、按键数值、鼠标按钮及窗口句柄来源。用 Minecraft 的 `InputConstants` 和屏幕事件区分物理键位与跟随布局的编辑快捷键。让自绘输入的焦点变化经过宿主 `TextInputManager`，按 26.3 的 preedit 事件验证候选、提交、取消和焦点恢复。核对屏幕文件投递、原生选择器父窗、窗口模式和缩放事件，确保切换后输入只处理一次。 [Fabric SDL 迁移说明](https://www.fabricmc.net/2026/09/15/263.html) · [Mojang 窗口与输入说明](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-3)
-- [ ] 先用真实键鼠和输入法复现并校准事件顺序，再复用同样的断言做回放。用 SDL3 窗口在默认后端、Iris/OpenGL、原版 Vulkan 各完成客户端矩阵，专服协议与打包单独验收。两只 26.3 JAR 核验、落盘和部署后汇总三站各自证据。
+26.3 候选已用 Gradle 9.6.0 干净构建。回放复用既有独立 QA 目录及新建的 `backend-world-26.3`，切换后端时复用同一个世界。原版 OpenGL 阴性对照复现缺少 Mojang 启动参数 `-XX:StackShadowPages=32` 的原生崩溃，补齐参数后原版和配套均进世界。实际 PCL2 和专服验收、临时部署与回退均已记录。[26.3 验收](D:/AtomChat-Backups/2026-11-29-fabric-26x-port/26.3-fabric/validation.md)
+
+2026-11-30 在 26.2 配对部署之后启动接口核查。原版 26.3 客户端缓存已用 Mojang SHA-1 `e877b6a07acd633fb3bb475002175cec036e7b87` 核对，Java 25，Fabric Meta 确认 Loader 0.20.1 可用。实际字节码提供 `Window.handle()`、`MouseHandler.onDrop(long, List<String>)`、`Minecraft.onTextInputFocusChange(GuiEventListener, boolean)` 和 `GuiEventListener.preeditUpdated(PreeditEvent)`。AtomChat 的图像拖放、文件选择父窗口、键鼠事件和 AtomLib 的 `ControlInputAdapter` 是 SDL3 入口。两种图形后端都需按 ShaderC 的显式输入输出位置检查原版 GUI 着色器。 [Fabric SDL 迁移说明](https://www.fabricmc.net/2026/09/15/263.html) · [Mojang 26.3](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-3)
+
+- [x] 以已验收的 26.2 实现建立双方 `platforms/26.3-fabric/`。核对正式版渲染接口和 ShaderC 下的顶点输入、采样器声明以及 Alpha 回传着色器。分别验证 OpenGL 和 Vulkan 的 pipeline 在实际游戏中编译、提交、恢复窗口后重建。专服回放显式设置且记录测试白名单和测试身份，26.3 默认启用白名单。
+- [x] 替换生产路径和回放夹具里的 GLFW 事件、按键数值、鼠标按钮及窗口句柄来源。用 Minecraft 的 `InputConstants` 和屏幕事件区分物理键位与跟随布局的编辑快捷键。让自绘输入的焦点变化经过宿主 `TextInputManager`，按 26.3 的 preedit 事件验证候选、提交、取消和焦点恢复。核对屏幕文件投递、原生选择器父窗、窗口模式和缩放事件，确保切换后输入只处理一次。 [Fabric SDL 迁移说明](https://www.fabricmc.net/2026/09/15/263.html) · [Mojang 窗口与输入说明](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-3)
+- [x] 默认 OpenGL、Iris + Photon、原版 Vulkan 各完成 SDL3 和画面回放。实体键鼠、输入法和正版签名由用户通过既有 PCL2 入口完成。单包及配套专服、双真实客户端、第三方兼容和打包有独立证据，两只 JAR 已核验并落到各自 D 盘平台目录。PCL2 保留原设置，两只临时显示用 JAR 已回收。
+
+### 三站本机交付
+
+| Minecraft | 验收 | 交付 |
+| --- | --- | --- |
+| 26.1.2 | [本机记录](D:/AtomChat-Backups/2026-11-29-fabric-26x-port/26.1.2-fabric/validation.md) | [部署回执](D:/AtomChat-Backups/2026-11-29-fabric-26x-port/26.1.2-fabric/candidate-deployment.json) |
+| 26.2 | [本机记录](D:/AtomChat-Backups/2026-11-29-fabric-26x-port/26.2-fabric/validation.md) | [部署回执](D:/AtomChat-Backups/2026-11-29-fabric-26x-port/26.2-fabric/deployment.json) |
+| 26.3 | [本机记录](D:/AtomChat-Backups/2026-11-29-fabric-26x-port/26.3-fabric/validation.md) | [交付回执](D:/AtomChat-Backups/2026-11-29-fabric-26x-port/26.3-fabric/local-candidate-delivery.json) |
 
 ## 每站验收矩阵
 

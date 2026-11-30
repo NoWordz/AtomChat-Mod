@@ -1,0 +1,28 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.atom.chat.mixin",
+  "plugin": "com.atom.chat.mixin.AtomChatMixinPlugin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "MinecraftClientMixin",
+    "GuiChatScreenMixin",
+    "ChatHudMixin",
+    "ReactionClientPacketMixin",
+    "MessageHandlerMixin",
+    "MouseHandlerAccessor",
+    "SuggestionWindowAccessor",
+    "ComposerSuggestionAccessor",
+    "NativeFontStorageAccess",
+    "NativeFontManagerMixin",
+    "NativeFontPreparationAccess",
+    "GameRendererChatPass",
+    "HotbarBlurClipMixin",
+    "HotbarBlurSpriteMixin",
+    "NativeChatLayerPass",
+    "GuiDrawAccess"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -176,7 +176,8 @@
     "project": "platforms/26.1.2-fabric",
     "buildable": false,
     "layers": [],
-    "note": "计划移植，前一版本验收后开始。"
+    "no_layers": true,
+    "note": "26.1.2 使用独立的原版 API 接缝和无重映射 Loom。完整包使用本地配套 AtomLib 与已审定的设置资源构建。"
   },
   "26.1.2-neoforge": {
     "minecraft": "26.1.2",
@@ -229,7 +230,8 @@
     "project": "platforms/26.2-fabric",
     "buildable": false,
     "layers": [],
-    "note": "计划移植，前一版本验收后开始。"
+    "no_layers": true,
+    "note": "本地移植中。使用无重映射 Loom 和独立的原版 API 接缝。"
   },
   "26.2-neoforge": {
     "minecraft": "26.2",
@@ -282,7 +284,8 @@
     "project": "platforms/26.3-fabric",
     "buildable": false,
     "layers": [],
-    "note": "计划移植，前一版本验收后开始。"
+    "no_layers": true,
+    "note": "本地移植中。使用无重映射 Loom 和独立的 SDL3 接缝。"
   },
   "26.3-neoforge": {
     "minecraft": "26.3",

@@ -1,0 +1,131 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.15.5'
+}
+
+apply from: '../../gradle/atomchat-native-platform.gradle'
+apply from: '../../gradle/atomchat-layers.gradle'
+apply from: '../../gradle/atomchat-atomlib.gradle'
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = "AtomChat-Fabric-${minecraft_version}"
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    include(implementation(project.atomchatBundledFlatLaf))
+
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testRuntimeOnly "io.github.humbleui:${project.atomchatTestNativeArtifact}:${project.skija_version}"
+}
+
+loom {
+    accessWidenerPath = file('src/main/resources/atomchat-client-port.accesswidener')
+    runs {
+        server {
+            runDir 'build/run-server'
+        }
+    }
+}
+
+def platformJava = file('src/main/java')
+def sharedJava = file('../../shared/src/main/java')
+tasks.named('compileJava', JavaCompile) {
+    setSource(files(fileTree(platformJava), fileTree(sharedJava) {
+        exclude { entry -> new File(platformJava, entry.path).isFile() }
+    }))
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 25
+    options.encoding = 'UTF-8'
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+}
+
+def settingsContractJar = providers.gradleProperty('atomchatSettingsContractJar')
+def contractDir = 'META-INF/atomlib/frontend/atomchat-settings/3/'
+def contractPaths = ['design.fcl', 'manifest.fcl'].collect { contractDir + it }
+def reviewedDesign = file('../../versions/frontend-contract/1.21.1-fabric/fields-candidate.fcl')
+
+tasks.named('processResources', ProcessResources) {
+    from('../1.21.1-fabric/src/main/resources') {
+        include 'assets/**'
+        exclude 'assets/atomchat/lang/**'
+        exclude 'assets/minecraft/shaders/core/atomchat_panel_blur.fsh'
+    }
+
+    // Use the approved runtime settings resources that shipped with the 1.21.11 baseline.
+    inputs.file(reviewedDesign)
+    from({ zipTree(file(settingsContractJar.get())) }) { include contractPaths }
+    doFirst {
+        new java.util.zip.ZipFile(file(settingsContractJar.get())).withCloseable { zip ->
+            if (contractPaths.any { zip.getEntry(it) == null }) {
+                throw new GradleException('The 1.21.11 baseline is missing the approved settings resources')
+            }
+            def design = zip.getInputStream(zip.getEntry(contractPaths[0])).withCloseable { it.bytes }
+            if (!Arrays.equals(design, reviewedDesign.bytes)) {
+                throw new GradleException('The 1.21.11 baseline settings design differs from the reviewed Fabric design')
+            }
+        }
+    }
+
+    filteringCharset = 'UTF-8'
+    def jsonContents = { String value ->
+        String quoted = groovy.json.JsonOutput.toJson(value)
+        quoted.substring(1, quoted.length() - 1)
+    }
+    def metadata = [
+            version: project.version,
+            atomlib_fabric_range: project.atomlibFabricRange,
+            minecraft_version: project.minecraft_version,
+            loader_version: project.loader_version,
+            fabric_api_version: project.fabric_api_version.split('\\+')[0],
+            mod_description: jsonContents(project.mod_description + '\n\nCredits: ' + project.mod_credits),
+            mod_authors: project.mod_authors.split(' & ').collect(jsonContents).join('","'),
+            mod_repository_url: jsonContents(project.mod_repository_url),
+            mod_issues_url: jsonContents(project.mod_issues_url)
+    ]
+    inputs.properties metadata
+    filesMatching('fabric.mod.json') { expand metadata }
+}
+
+sourceSets.test {
+    java.include(
+        '**/WireTest.java',
+        '**/PlayerCardPairingTest.java',
+        '**/ConvertedSharePairingTest.java',
+        '**/ReactionDeliveryRegistryTest.java',
+        '**/ReactionLedgerTest.java',
+        '**/ReactionTransportTest.java',
+        '**/ReactionWireTest.java',
+        '**/SignedShareTest.java',
+        '**/SenderAvatarPresentationTest.java',
+        '**/AtomLibDependencyCheckTest.java'
+    )
+    resources.include 'wire-goldens.txt'
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    testLogging { events 'failed' }
+}
+
+tasks.named('jar', Jar) {
+    from('../../LICENSE') { into 'META-INF' }
+    archiveFileName = "${base.archivesName.get()}-v${project.version}.jar"
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

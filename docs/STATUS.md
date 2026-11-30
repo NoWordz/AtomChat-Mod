@@ -1,5 +1,25 @@
 # AtomChat 当前状态
 
+## 2026-11-30 · Fabric 26.3 本地验收通过
+
+- 已移植到 Java 25、Fabric 0.20.1、SDL3 与 RenderPearl。聊天编辑快捷键跟随布局，打开聊天的绑定保留物理键位。聊天与自绘编辑框接入原版输入法焦点，文件拖放走屏幕事件，Windows 选图通过 SDL 窗口获取 HWND。
+- 同一配对可重现构建摘要，58 项 AtomChat 测试通过。普通 OpenGL、Iris + Photon 与原版 Vulkan 实测即时关闭图标和设置切页。真实 OpenGL 与 Vulkan 两客户端通过回环专服互发文字、坐标、附魔物品和表情。测试复用既有 QA 目录与新的 26.3 合成世界。[验收记录](D:/AtomChat-Backups/2026-11-29-fabric-26x-port/26.3-fabric/validation.md)
+
+- 最新候选通过单包及配套专服四连接、NCR + Chat Heads 与历史读回、24 对零 Alpha 逐像素核对及三后端各 13 帧基准对照。三套 SDL 输入回放通过预编辑、提交、取消、回环拖放、无边框全屏及焦点回调。用户已在既有 PCL2 入口完成 Windows 实体桌面验收，开启安全验证的配套专服确认公聊与 /msg 完成签名。两只同摘要安装包已交付到 D 盘平台目录，PCL2 原配置已恢复。 [本地交付](D:/AtomChat-Backups/2026-11-29-fabric-26x-port/26.3-fabric/local-candidate-delivery.json)
+
+## 2026-11-30 · Fabric 26.2 本地验收通过
+
+- 已建立双方 26.2 平台。AtomChat 构建、54 项测试、访问扩展与配套输入检查通过。同一对本地包在默认 OpenGL 和实际 Iris + Photon 的主世界打开了 AtomChat 面板。
+- 2026-11-30。实际 Vulkan 的 GPU 离屏探针通过独立快照、同帧原版物品、零 Alpha 颜色回传及模糊。两仓已接入正式分层，Vulkan、默认 OpenGL 及 Iris + Photon 均实测即时关闭图标。仅装 AtomChat 与配套专服的四连接回放、正版公聊与私聊签名通过。
+- 用户确认普通 OpenGL、Iris + Photon 和 Vulkan 的桌面验收通过。Vulkan F11 崩溃源于主画面变更尺寸后仍使用旧 GUI 层，已在同一窗口重现旧包崩溃并验证新包全屏往返。修复候选通过全屏原生选图与 Alt+Tab 回焦，用户确认操作和画面正常。 [探针与实机记录](D:/AtomChat-Backups/2026-11-29-fabric-26x-port/26.2-fabric/validation.md)
+- 最终候选通过实际双客户端互发、两种专服的四连接、No Chat Reports + Chat Heads 与历史读回。画面对照修复 Vulkan 灰色头像，三种后端各核对 13 个检查点。测试复用既有目录。两只安装包已放入 D 盘交付目录与现有 26.2 PCL2 测试入口并核对 SHA-256。 [部署回执](D:/AtomChat-Backups/2026-11-29-fabric-26x-port/26.2-fabric/deployment.json)
+
+## 2026-11-29 · Fabric 26.1.2 本地验收通过
+
+- AtomChat 与 AtomLib 配套包已构建并安装到隔离 PCL2 实例。默认原版分层、实际 Iris + Photon、零 Alpha 回传、设置页、配套专服和正版签名均有同包证据。安装包与 D 盘平台目录已读回核对。
+- 已补齐 26.1.2 新增的聊天许可、消息来源和系统包转换适配。普通客户端、No Chat Reports 与 Chat Heads、即时关闭图标、两客户端互发及四连接专服均有回放。
+- Windows 11 上的普通客户端与 Iris + Photon 均通过剪贴板、全屏中选图、F11 与 Alt+Tab 回焦。普通客户端验证了剪贴板位图，Iris 验证了剪贴板里的图片文件。两种模式均确认回焦后输入和渲染正常。 [验收记录](D:/AtomChat-Backups/2026-11-29-fabric-26x-port/26.1.2-fabric/validation.md)
+
 ## 2026-11-29 · Fabric 1.21.11 成就头像与主题动画
 
 - 用户在整合包里复测确认所有主题的开关动画正常。Fabric 1.21.11 的客户端和专服代码已收口，各平台目录提供配套可安装 JAR。本地完整包沿用已验证的 AtomLib 构建输入和设置契约，常规 CI 构建专服候选。

@@ -1,0 +1,233 @@
+package com.atom.chat;
+
+import com.atom.chat.banner.BannerStore;
+import com.atom.chat.compat.AtomLibDependencyCheck;
+import com.atom.chat.compat.FabricAtomLibVersion;
+import com.atom.chat.config.AtomChatConfig;
+import com.atom.chat.image.ImageLoader;
+import com.atom.chat.notification.NotificationBanner;
+import com.atom.chat.notification.NotificationController;
+import com.atom.chat.render.PanelBlurRenderer;
+import com.atom.chat.util.AwtDisplay;
+import com.atom.chat.util.CacheDirs;
+import com.atom.chat.wallpaper.WallpaperStore;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.api.ClientModInitializer;
+import com.atom.chat.chat.ChatStore;
+import com.atom.chat.chat.PrivateChatStore;
+import com.atom.chat.chat.PrivateEchoTracker;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
+import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
+import net.fabricmc.loader.api.Version;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.gui.screen.AtomChatScreen;
+import net.minecraft.client.gui.screen.AtomChatScreen.AtomChatOpenMode;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.ResourceManager;
+import org.lwjgl.glfw.GLFW;
+
+public class AtomChatClient implements ClientModInitializer {
+    public static final KeyMapping OPEN_ATOMCHAT_KEY = KeyMappingHelper.registerKeyMapping(
+            new KeyMapping("key.atomchat.open", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Y,
+                    KeyMapping.Category.register(Identifier.fromNamespaceAndPath("atomchat", "category"))));
+
+    /** Render-thread, once per process: create the Skija bridge/surface and blur textures. */
+    private static void warmupGl(net.minecraft.client.Minecraft client, boolean blurEnabled) {
+        if (!com.atom.chat.render.SkiaSupport.available()) {
+            return;
+        }
+        long started = System.nanoTime();
+        try {
+            com.atom.lib.client.render.MinecraftRenderBridge.get().prepare();
+            if (blurEnabled
+                    && !com.atom.chat.wallpaper.WallpaperStore.isSet()) {
+                com.atom.chat.render.PanelBlurRenderer.prewarm();
+            }
+            // Compile the Skia pipeline before the first panel frame: the 86 ms
+            // first frame is program/atlas cold-cache work, not a slow method.
+            // withContext borrows the bridge's single DirectContext and already
+            // restores every GL state change made by the offscreen FBO.
+            com.atom.chat.render.SkiaPipelineWarmup.runOnce(() ->
+                    com.atom.lib.client.render.MinecraftRenderBridge.get().withContext(ctx -> {
+                        com.atom.chat.render.SkiaPipelineWarmup.drawWarmupFrame(ctx);
+                        return null;
+                    }));
+        } catch (Throwable t) {
+            AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("render",
+                    "AtomChat first-open warmup failed; the panel still opens"), t);
+        } finally {
+            com.atom.chat.diagnostics.FirstOpenBudget.setPrewarmGl(System.nanoTime() - started);
+        }
+    }
+
+    /** Current backlog text + reaction emoji, for the emoji prewarm scanner. */
+    private static java.util.List<String> firstOpenWarmupTexts() {
+        java.util.List<String> messages = new java.util.ArrayList<>();
+        java.util.List<String> reactions = new java.util.ArrayList<>();
+        for (com.atom.chat.chat.ChatMessage message : com.atom.chat.chat.ChatStore.get().snapshot()) {
+            messages.add(message.getContentText());
+            for (com.atom.chat.reaction.ReactionWire.Entry entry
+                    : com.atom.chat.reaction.ReactionClient.entries(message)) {
+                reactions.add(entry.emoji());
+            }
+        }
+        return com.atom.chat.render.FirstOpenWarmup.warmupTexts(messages, reactions);
+    }
+
+    @Override
+    public void onInitializeClient() {
+        var atomLib = net.fabricmc.loader.api.FabricLoader.getInstance()
+                .getModContainer("atomlib").map(mod -> mod.getMetadata().getVersion()).orElse(null);
+        if (atomLib != null) FabricAtomLibVersion.requireCompatible(atomLib, AtomLibDependencyCheck.fabricRange());
+        AtomLibDependencyCheck.require(atomLib == null ? null : atomLib.getFriendlyString());
+        // Idempotent second call: the client-only mixin plugin claimed AWT
+        // before Minecraft's Main ran. This log line reports the outcome of
+        // whichever call won, so it is the picker's field diagnostic.
+        AtomChat.LOGGER.info(com.atom.chat.diagnostics.AtomChatLog.message("startup", "AWT toolkit: {}"), AwtDisplay.claim());
+        AtomChatConfig.get();
+        com.atom.chat.api.card.CardRuleEngine.loadFrom(
+                com.atom.chat.platform.Platform.configDir().resolve("atomchat").resolve("card_rules.json"));
+        CacheDirs.migrateFromOldConfigPaths();
+        CacheDirs.initializePersonalDirectories();
+        WallpaperStore.init(CacheDirs.wallpaperDir());
+        com.atom.chat.theme.AppearancePresetStore.init(CacheDirs.presetsDir());
+        BannerStore.init(CacheDirs.bannerDir());
+        ImageLoader.get().init(CacheDirs.imageCacheDir());
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(AtomChat.MOD_ID, "overlay"), (gui, ticks) -> {
+            com.atom.chat.notification.NotificationHudOverlay.render(gui);
+            com.atom.chat.diagnostics.FramePump.onFrame();
+        });
+        com.atom.chat.net.AvatarCompanionClient.init();
+        com.atom.chat.net.PokeCompanionClient.init();
+        com.atom.chat.net.MentionAllClient.register();
+        com.atom.chat.net.ReactionCompanionClient.init();
+        // Test command receiver: turns a simulated event into the same reaction
+        // the real one produces (/atomchat test on the server side).
+        com.atom.chat.net.TestCompanionClient.init();
+        com.atom.chat.net.MediaCompanionClient.init();
+        com.atom.chat.net.ProfileCompanionClient.init();
+        com.atom.chat.net.PackNetClient.install();
+        com.atom.chat.net.ConfigScreenClient.init();
+        com.atom.chat.net.CardCompanionClient.init();
+        com.atom.chat.history.ChatHistory.init(CacheDirs.historyDir());
+        com.atom.chat.channel.ChannelNetwork.init();
+        ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
+            @Override
+            public Identifier getFabricId() {
+                return Identifier.fromNamespaceAndPath(AtomChat.MOD_ID, "panel_blur_shaders");
+            }
+
+            @Override
+            public void onResourceManagerReload(ResourceManager manager) {
+                PanelBlurRenderer.resetShader();
+                // Decimated copies were built from the old resource-supplied
+                // bitmaps; keep them pointed at images that still exist.
+                com.atom.chat.render.ImageQuality.release();
+                com.atom.chat.render.SoftShadow.release();
+                com.atom.chat.settings.SettingsSectionPage.clearTranslationCache();
+                com.atom.chat.api.card.CardRuleEngine.reload();
+            }
+        });
+        // Cold-start the bundled font decoder now; the first panel open must not
+        // be the first time the game reads a 3.9 MB OTF.
+        com.atom.chat.render.FirstOpenWarmup.prewarmFontsAsync();
+        AtomChat.LOGGER.info(com.atom.chat.diagnostics.AtomChatLog.message("startup", "AtomChat client initialized"));
+
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            com.atom.chat.channel.ChannelInbox.INSTANCE.connection(handler);
+            // Adopt the world key first so a saved history can be loaded before
+            // join-time system lines start arriving.
+            com.atom.chat.history.ChatHistory.onJoin(client);
+        com.atom.chat.chat.DraftSessionStore.reset();
+        NotificationBanner.INSTANCE.reset();
+            com.atom.chat.page.ProfilePage.noteJoin();
+            com.atom.chat.net.AvatarCompanionClient.onJoin();
+            com.atom.chat.net.MediaCompanionClient.onJoin();
+            com.atom.chat.net.ProfileCompanionClient.onJoin();
+            com.atom.chat.net.PackSyncClient.onJoin();
+        com.atom.chat.net.ConfigAdminClient.onJoin();
+            com.atom.chat.chat.OwnIdentity.reset();
+            com.atom.chat.chat.TeleportCommands.reset();
+            com.atom.chat.api.card.CardStateStore.clear();
+            com.atom.chat.card.BuiltInCardAdapter.resetSession();
+            com.atom.chat.render.FirstOpenWarmup.requestGlWarmup();
+        });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            com.atom.chat.diagnostics.RawChatCapture.get().stop();
+            com.atom.chat.channel.ChannelInbox.INSTANCE.connection(null);
+            // Save before the stores are cleared, then drop the world key.
+            com.atom.chat.history.ChatHistory.onDisconnect(client);
+        com.atom.chat.chat.DraftSessionStore.reset();
+        NotificationBanner.INSTANCE.reset();
+            PrivateChatStore.reset();
+            PrivateEchoTracker.clear();
+            com.atom.chat.chat.PublicEchoTracker.clear();
+            com.atom.chat.chat.OutgoingMessages.clear();
+            ChatStore.reset();
+            com.atom.chat.fun.NewYearFireworks.INSTANCE.reset();
+            com.atom.chat.chat.SeenPlayers.clear();
+            com.atom.chat.chat.OwnIdentity.reset();
+            com.atom.chat.net.MediaCompanionClient.onDisconnect();
+            com.atom.chat.net.ProfileCompanionClient.onLeave();
+            com.atom.chat.reaction.ReactionClient.reset();
+            com.atom.chat.api.card.CardStateStore.clear();
+            com.atom.chat.card.BuiltInCardAdapter.resetSession();
+            com.atom.chat.net.PokeCompanionClient.setHandler(null);
+        com.atom.chat.net.PackSyncClient.onDisconnect();
+        com.atom.chat.net.ConfigScreenClient.onDisconnect();
+        com.atom.chat.net.ConfigAdminClient.onDisconnect();
+        com.atom.chat.render.FirstOpenWarmup.onDisconnect();
+        com.atom.chat.render.ItemIconRenderer.clearRequests();
+        com.atom.chat.ui.PanelCloseOverlay.INSTANCE.clear();
+        });
+        NotificationController.registerSound();
+        com.atom.chat.audio.FeedbackSoundController.registerSound();
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            long workStart = com.atom.chat.diagnostics.ClientWorkBudget.get().startTick();
+            // Emoji rasterization must not happen on the render thread of the
+            // first panel frame. The backlog only exists after join, so the
+            // warmup follows the content instead of the join event: poll the
+            // cheap generation counter and start a warmup when it moved.
+            if (client.gui.screen() == null) {
+                com.atom.chat.render.FirstOpenWarmup.pollEmojiPrewarm(
+                        com.atom.chat.chat.ChatStore.generation(),
+                        () -> firstOpenWarmupTexts());
+            }
+            if (com.atom.chat.render.FirstOpenWarmup.consumeGlWarmup()) {
+                warmupGl(client, com.atom.chat.config.AtomChatConfig.get().effectiveBlurEnabled());
+            }
+            // First tick only (self-guarded): identity always, the detailed
+            // block when debug is on. It lives here rather than in client init
+            // because the GPU rows need a current GL context, which only the
+            // render thread has — and the tick runs on it.
+            com.atom.chat.diagnostics.EnvironmentSummary.logOnce(AtomChat.version(), AtomChat.artifactPath());
+            com.atom.chat.history.ChatHistory.tick(client);
+            com.atom.chat.net.MediaCompanionClient.tick();
+        com.atom.chat.net.ProfileCompanionClient.tick();
+        com.atom.chat.net.PackSyncClient.tick();
+        com.atom.chat.net.ConfigAdminClient.tick();
+            // Expires banners regardless of whether the panel is open: their 4s
+            // lifetime starts at enqueue, so a banner queued while the panel was
+            // closed is already gone if you open the panel later than that.
+            NotificationBanner.INSTANCE.tick();
+            while (OPEN_ATOMCHAT_KEY.consumeClick()) {
+                // 原生库不在就别开：面板在那些平台上开出来是必崩的（Skija 的失败落在原生层，
+                // try/catch 拦不住）。键位照旧注册，按下去只是什么都不发生 —— 原因在启动时
+                // 由 SkiaSupport 写进日志了。
+                if (client.gui.screen() == null && com.atom.chat.render.SkiaSupport.available()) {
+                if (!com.atom.chat.config.AtomChatConfig.get().enabled) {
+                    com.atom.chat.config.AtomChatConfig.get().enabled = true;
+                    com.atom.chat.config.AtomChatConfig.save(com.atom.chat.config.AtomChatConfig.get());
+                }
+                    client.gui.setScreen(new AtomChatScreen("", AtomChatOpenMode.RESTORE));
+                }
+            }
+            com.atom.chat.diagnostics.ClientWorkBudget.get().endTick(workStart);
+        });
+    }
+}

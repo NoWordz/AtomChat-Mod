@@ -47,11 +47,15 @@ repositories {
     }
     exclusiveContent {
         forRepository { maven { name='AtomLibUpstream'; url='https://repo.maven.apache.org/maven2/' } }
-        filter { includeGroup 'org.lwjgl'; includeGroup 'io.github.humbleui' }
+        filter {
+            includeGroup 'io.github.humbleui'
+            // Mojang publishes its patched LWJGL artifacts in the game library repository.
+            includeVersionByRegex('org[.]lwjgl', '.*', '(?!.*-mojang-).*')
+        }
     }
 }
 dependencies {
-    if (target.endsWith('-fabric')) modImplementation coordinate
+    if (target.endsWith('-fabric') && configurations.findByName('modImplementation') != null) modImplementation coordinate
     else implementation coordinate
     testRuntimeOnly "org.lwjgl:lwjgl:${definition.yoga}:${atomchatTestLwjglClassifier}"
     testRuntimeOnly "org.lwjgl:lwjgl-yoga:${definition.yoga}:${atomchatTestLwjglClassifier}"

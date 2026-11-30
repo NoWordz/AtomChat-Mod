@@ -210,6 +210,10 @@ public final class ChatHudRenderer {
         suspend();
     }
 
+    public boolean renderAvailable() {
+        return !failed;
+    }
+
     /** The next visible frame settles existing messages after a hidden or vanilla-only pass. */
     public void suspend() {
         if (!hasSelection && !hasFrame) return;
@@ -264,6 +268,15 @@ public final class ChatHudRenderer {
     public boolean render(Viewport viewport, UUID ownUuid, String ownName, String unknownName, String imageLabel,
                           int mainFramebuffer, Runnable flush, Consumer<SkiaGraphics> prepareIcons,
                           int limit, int opacity, float visibility, boolean animationEnabled, long now) {
+        return render(viewport, ownUuid, ownName, unknownName, imageLabel,
+                () -> GL11C.glGetInteger(GL30C.GL_DRAW_FRAMEBUFFER_BINDING) == mainFramebuffer
+                        && !GL11C.glIsEnabled(GL11C.GL_SCISSOR_TEST),
+                flush, prepareIcons, limit, opacity, visibility, animationEnabled, now);
+    }
+
+    public boolean render(Viewport viewport, UUID ownUuid, String ownName, String unknownName, String imageLabel,
+                          java.util.function.BooleanSupplier onMainTarget, Runnable flush, Consumer<SkiaGraphics> prepareIcons,
+                          int limit, int opacity, float visibility, boolean animationEnabled, long now) {
         if (visibility <= 0F || limit == 0) {
             hasFrame = false;
             return true;
@@ -276,8 +289,7 @@ public final class ChatHudRenderer {
         }
         paintingStarted = false;
         try {
-            if (GL11C.glGetInteger(GL30C.GL_DRAW_FRAMEBUFFER_BINDING) != mainFramebuffer
-                    || GL11C.glIsEnabled(GL11C.GL_SCISSOR_TEST)) return false;
+            if (!onMainTarget.getAsBoolean()) return false;
             Viewport fittedViewport = fittedViewport(viewport.local(), limit);
             var config = AtomChatConfig.get();
             NativeFontRenderer.beginFrame();
