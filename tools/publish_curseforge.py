@@ -107,7 +107,7 @@ def metadata(asset, path, changelog):
     versions = [asset.minecraft, asset.loader, "Client"]
     if asset.mod == "atomchat" and (asset.loader != "Fabric" or descriptor.get("environment") != "client"):
         versions.append("Server")
-    relations = [{"slug": slug, "projectID": str(project), "type": "requiredDependency"}
+    relations = [{"slug": slug, "projectID": project, "type": "requiredDependency"}
                  for slug, project in REQUIRED_PROJECTS.items() if slug in required]
     return {
         "displayName": f"{asset.loader}-{asset.tag}",
@@ -209,7 +209,7 @@ def check_public_file(project, path, digest, payload, record, *, check_bytes):
     relation_url = f"{PUBLIC_API}/{project}/files/{record['id']}/dependencies"
     relations = fetch_json(relation_url)["data"]
     required = {entry["id"] for entry in relations if entry["type"] == "RequiredDependency"}
-    expected = {int(entry["projectID"]) for entry in payload["relations"]["projects"]}
+    expected = {entry["projectID"] for entry in payload["relations"]["projects"]}
     if expected != required:
         raise ValueError(f"CurseForge file {record['id']} has different required dependencies for {path.name}")
     if check_bytes:

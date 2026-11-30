@@ -42,8 +42,8 @@ class PublishCurseForgeTest(unittest.TestCase):
         self.assertEqual(payload["releaseType"], "release")
         self.assertEqual(payload["gameVersionNames"], ["26.3", "Fabric", "Client", "Server"])
         self.assertEqual(payload["relations"]["projects"], [
-            {"slug": "atomlib", "projectID": "1790947", "type": "requiredDependency"},
-            {"slug": "fabric-api", "projectID": "306612", "type": "requiredDependency"},
+            {"slug": "atomlib", "projectID": 1790947, "type": "requiredDependency"},
+            {"slug": "fabric-api", "projectID": 306612, "type": "requiredDependency"},
         ])
 
     def test_resolves_minecraft_versions_in_the_correct_category(self):

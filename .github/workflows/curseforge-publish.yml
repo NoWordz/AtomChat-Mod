@@ -13,6 +13,9 @@ on:
         description: all or one target (e.g. 26.3-fabric)
         type: string
         default: all
+      resume_run_id:
+        description: Previous GitHub Actions run ID containing a submission receipt
+        type: string
       dry_run:
         description: Show the file list and metadata without uploading
         type: boolean
@@ -20,6 +23,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: curseforge-publish
@@ -39,12 +43,14 @@ jobs:
           python-version: '3.12'
       - name: Test the publisher
         run: python -m unittest discover -s tools -p test_publish_curseforge.py
-      - name: Recover submission receipt on retry
-        if: ${{ github.run_attempt > 1 && !inputs.dry_run }}
+      - name: Recover submission receipt
+        if: ${{ !inputs.dry_run && (github.run_attempt > 1 || inputs.resume_run_id != '') }}
         uses: actions/download-artifact@v8
         with:
           name: curseforge-submissions
           path: ${{ runner.temp }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_attempt > 1 && github.run_id || inputs.resume_run_id }}
       - name: Publish selected GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
