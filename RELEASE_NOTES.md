@@ -1,35 +1,5 @@
 # Release Notes
 
-## v1.0.0-Preview.2
-
-**新增**
-
-- 新增 Fabric 1.21.11、26.1.2、26.2 和 26.3 安装包。客户端请安装同 Minecraft 版本的 AtomLib 0.9.0。
-- 26.2 和 26.3 支持原版 Vulkan，26.3 适配 SDL3 输入和窗口切换。
-
-**修复**
-
-- 修复光影下的面板缺块、离场物品图标丢失和部分聊天头像占位符。
-
-**说明**
-
-- 真实聊天插件和 NCR 的组合仍待联测。
-
-----
-
-**Added**
-
-- Added Fabric JARs for 1.21.11, 26.1.2, 26.2, and 26.3. Clients require AtomLib 0.9.0 for the same Minecraft version.
-- Added vanilla Vulkan support on 26.2 and 26.3 and SDL3 input and window handling on 26.3.
-
-**Fixed**
-
-- Fixed missing panel pixels with shaders, missing closing-animation item icons, and stray chat avatar placeholders.
-
-**Notes**
-
-- Combinations of NCR and third-party chat plugins are pending integration testing.
-
 ## v1.0.0-Preview
 
 **安装**
@@ -49,6 +19,11 @@
 - 简中和英文内置界面文案省略末尾句号。
 - 诊断日志分类型异步写入，默认省略聊天原文和精确坐标。
 
+**Fabric 补发**
+
+- 增补 Fabric 1.21.11、26.1.2、26.2 和 26.3 安装包，客户端搭配同一 Minecraft 版本的 AtomLib 0.8.0。
+- 真实聊天插件与 No Chat Reports 的组合仍待联测。
+
 ----
 
 - Fabric, Forge, and NeoForge clients require AtomLib 0.8.0 or newer for the matching loader.
@@ -62,6 +37,11 @@
 - Reduced repeated work in panels, history, and item icons, and reused row layouts on the appearance preset page.
 - Built-in English and Simplified Chinese UI copy omits final periods.
 - Diagnostic logs are categorized and written asynchronously, omitting chat bodies and exact coordinates by default.
+
+**Fabric distribution update**
+
+- Added Fabric JARs for 1.21.11, 26.1.2, 26.2, and 26.3. Clients use the AtomLib 0.8.0 JAR for the same Minecraft version.
+- Combinations of No Chat Reports and third-party chat plugins are pending integration testing.
 
 ## v0.9.8
 
