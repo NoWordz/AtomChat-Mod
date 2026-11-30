@@ -1,5 +1,10 @@
 # AtomChat 当前状态
 
+## 2026-11-30 · Fabric 四目标同版补发
+
+- AtomChat 沿用 1.0.0-Preview。已在现有发行页补发 Fabric 1.21.11、26.1.2、26.2、26.3，并各自配对同 Minecraft 版本的 AtomLib 0.8.0。四个完整包的本机构建、测试及包检查通过。 [安装包](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.0.0-Preview)
+- 26.3 使用本次补发 JAR 重跑专服四连接，验证公聊、私聊、分享卡顺序、配置读写及权限、档案和通知。真实聊天插件与 NCR 的组合仍待联测。 [配套 AtomLib](https://github.com/NoWordz/AtomLib-Mod/releases/tag/v0.8.0)
+
 ## 2026-11-30 · Fabric 26.3 本地验收通过
 
 - 已移植到 Java 25、Fabric 0.20.1、SDL3 与 RenderPearl。聊天编辑快捷键跟随布局，打开聊天的绑定保留物理键位。聊天与自绘编辑框接入原版输入法焦点，文件拖放走屏幕事件，Windows 选图通过 SDL 窗口获取 HWND。
