@@ -1058,14 +1058,6 @@ public final class ServerConfigPage {
         var field=fields.get(focused);String before=field.edit.text();field.key(key,modifiers,host::clipboard,host::clipboard);
         if(!before.equals(field.edit.text()))change(focused,field.edit.text());if(!field.focused())blur();return true;
     }
-    public UiLayout.Rect focusedTextBounds() {
-        if (focused == null || draft.saving() || confirmation.isActive()) return null;
-        for (var hit : hits) {
-            if (focused.equals(hit.field())) return hit.box();
-        }
-        return null;
-    }
-
     public boolean character(char chr){
         if(focused!=null&&!draft.saving()&&chr>=32&&chr!=127){
             if (hostingMountActive()) hostingMount.embedded().text(focused, String.valueOf(chr));

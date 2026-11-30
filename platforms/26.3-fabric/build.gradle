@@ -39,11 +39,19 @@ loom {
 }
 
 def platformJava = file('src/main/java')
+def fabric26Java = file('../../shared/fabric-26x/src/main/java')
 def sharedJava = file('../../shared/src/main/java')
 tasks.named('compileJava', JavaCompile) {
-    setSource(files(fileTree(platformJava), fileTree(sharedJava) {
-        exclude { entry -> new File(platformJava, entry.path).isFile() }
-    }))
+    setSource(files(
+            fileTree(platformJava),
+            fileTree(fabric26Java) {
+                exclude { entry -> new File(platformJava, entry.path).isFile() }
+            },
+            fileTree(sharedJava) {
+                exclude { entry -> new File(platformJava, entry.path).isFile()
+                        || new File(fabric26Java, entry.path).isFile() }
+            }
+    ))
 }
 
 tasks.withType(JavaCompile).configureEach {

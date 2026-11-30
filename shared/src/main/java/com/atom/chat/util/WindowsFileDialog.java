@@ -6,6 +6,7 @@ import com.sun.jna.Native;
 import com.sun.jna.Pointer;
 import com.sun.jna.Structure;
 import com.sun.jna.ptr.PointerByReference;
+import org.lwjgl.glfw.GLFWNativeWin32;
 
 import java.io.File;
 import java.io.IOException;
@@ -31,12 +32,12 @@ final class WindowsFileDialog {
 
     private WindowsFileDialog() {}
 
-    static Result choose(long windowHandle, File directory, String title, String suggestedName,
+    static Result choose(long glfwWindow, File directory, String title, String suggestedName,
                          String filterLabel, Predicate<String> accept) {
-        if (windowHandle == 0 || !com.sun.jna.Platform.isWindows() || !"x86-64".equals(com.sun.jna.Platform.ARCH)
+        if (glfwWindow == 0 || !com.sun.jna.Platform.isWindows() || !"x86-64".equals(com.sun.jna.Platform.ARCH)
                 || Boolean.getBoolean("atomchat.filePicker.swing")) return FALLBACK;
         try {
-            long hwnd = NativeWindowOwner.resolve(windowHandle);
+            long hwnd = GLFWNativeWin32.glfwGetWin32Window(glfwWindow);
             if (hwnd == 0) return FALLBACK;
             Api api = ApiLoader.API;
             if (api.NFD_Init() != OK) return failed(api.NFD_GetError());

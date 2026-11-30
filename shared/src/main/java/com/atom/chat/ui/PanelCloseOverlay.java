@@ -64,11 +64,6 @@ public final class PanelCloseOverlay {
     }
 
     public void draw(Canvas canvas, long context, long now, Surface target, Image world, Image wallpaper) {
-        draw(canvas, context, now, target, world, wallpaper, false);
-    }
-
-    public void draw(Canvas canvas, long context, long now, Surface target, Image world, Image wallpaper,
-                     boolean premultipliedOverlay) {
         if(picture==null) return;
         if(environment.context()!=context) {clear();return;}
         float progress=progress(now);
@@ -77,7 +72,7 @@ public final class PanelCloseOverlay {
         try(var paint=new Paint().setAlphaf(progress)) {
             boolean glass = masks != null && target != null && (world != null || wallpaper != null)
                     && AtomChatConfig.get().effectiveCardBlurStrength() > 0F
-                    && (premultipliedOverlay || CardBackdrop.preserveFramebufferAlpha(paint));
+                    && CardBackdrop.preserveFramebufferAlpha(paint);
             var layer=PanelOpenMotion.fadeLayer(progress,style,bounds.x(),bounds.y(),bounds.w(),bounds.h(),SoftShadow.panelPad());
             canvas.saveLayer(Rect.makeXYWH(layer.x(),layer.y(),layer.w(),layer.h()),paint);
             float cx=bounds.x()+bounds.w()/2F,cy=bounds.y()+bounds.h()/2F;

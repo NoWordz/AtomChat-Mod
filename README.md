@@ -19,6 +19,8 @@ Install AtomChat and the matching [AtomLib](https://github.com/NoWordz/AtomLib-M
 
 | Minecraft | Loader | Java |
 | --- | --- | --- |
+| 1.21.11 | Fabric Loader 0.20.1+ and Fabric API | 21 |
+| 26.1.2, 26.2, 26.3 | Fabric Loader 0.20.1+ and Fabric API | 25 |
 | 1.21.1 | Fabric Loader 0.16+ and Fabric API | 21 |
 | 1.21.1 | NeoForge 21.1+ | 21 |
 | 1.20.1 | Forge 47+ | 17 |
@@ -36,6 +38,8 @@ Install AtomChat on the server to add media hosting, profile sync, shared sticke
 - **Layout and motion.** Resize or move the panel, position notification banners, and adjust interface transitions and feedback.
 
 ## Compatibility
+
+Fabric 1.21.11, 26.1.2, 26.2, and 26.3 are available in the [Fabric preview](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.0.0-Preview.2). Install the AtomLib JAR for the same Minecraft version from that release. Third-party chat plugins combined with No Chat Reports still need integration testing.
 
 Pair AtomChat 0.9.7 with the matching AtomLib 0.7.1 JAR from the same release. The packaged settings profile uses that library version. Older AtomChat 0.9.2 packages use AtomLib 0.6.0. [Release downloads](https://github.com/NoWordz/AtomChat-Mod/releases/latest)
 

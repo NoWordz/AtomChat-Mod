@@ -19,6 +19,8 @@
 
 | Minecraft | 加载器 | Java |
 | --- | --- | --- |
+| 1.21.11 | Fabric Loader 0.20.1+ 与 Fabric API | 21 |
+| 26.1.2, 26.2, 26.3 | Fabric Loader 0.20.1+ 与 Fabric API | 25 |
 | 1.21.1 | Fabric Loader 0.16+ 与 Fabric API | 21 |
 | 1.21.1 | NeoForge 21.1+ | 21 |
 | 1.20.1 | Forge 47+ | 17 |
@@ -36,6 +38,8 @@
 - **布局与动效**支持移动和缩放面板、调整通知横幅位置，以及配置转场与操作反馈。
 
 ## 兼容性
+
+Fabric 1.21.11、26.1.2、26.2 和 26.3 的安装包见 [Fabric 预览版](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.0.0-Preview.2)。请安装同一发行页中与 Minecraft 版本匹配的 AtomLib JAR。第三方聊天插件与 No Chat Reports 的组合仍待联测。
 
 AtomChat 0.9.7 请搭配同一发行页中对应加载器的 AtomLib 0.7.1，包内的设置资源使用这个库版本。旧版 AtomChat 0.9.2 配套 AtomLib 0.6.0。 [发行下载](https://github.com/NoWordz/AtomChat-Mod/releases/latest)
 
