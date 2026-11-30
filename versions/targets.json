@@ -120,10 +120,11 @@
     "java": 21,
     "gradle": "9.2.1",
     "project": "platforms/1.21.11-fabric",
-    "buildable": false,
+    "buildable": true,
     "layers": [],
-    "server_candidate": true,
-    "note": "CI 构建专服候选。使用 atomlibComparisonJar 和 atomchatSettingsContractJar 构建已通过整合包验收的完整客户端和专服安装包。"
+    "no_layers": true,
+    "fabric_port": true,
+    "note": "完整客户端和专服安装包使用与当站匹配的 AtomLib。通过 GitHub Release 分发。"
   },
   "1.21.11-neoforge": {
     "minecraft": "1.21.11",
@@ -174,10 +175,11 @@
     "java": 25,
     "gradle": "9.4.0",
     "project": "platforms/26.1.2-fabric",
-    "buildable": false,
+    "buildable": true,
     "layers": [],
     "no_layers": true,
-    "note": "26.1.2 使用独立的原版 API 接缝和无重映射 Loom。完整包使用本地配套 AtomLib 与已审定的设置资源构建。"
+    "fabric_port": true,
+    "note": "完整客户端和专服安装包使用与当站匹配的 AtomLib。通过 GitHub Release 分发。"
   },
   "26.1.2-neoforge": {
     "minecraft": "26.1.2",
@@ -228,10 +230,11 @@
     "java": 25,
     "gradle": "9.5.1",
     "project": "platforms/26.2-fabric",
-    "buildable": false,
+    "buildable": true,
     "layers": [],
     "no_layers": true,
-    "note": "本地移植中。使用无重映射 Loom 和独立的原版 API 接缝。"
+    "fabric_port": true,
+    "note": "完整客户端和专服安装包使用与当站匹配的 AtomLib。通过 GitHub Release 分发。"
   },
   "26.2-neoforge": {
     "minecraft": "26.2",
@@ -282,10 +285,11 @@
     "java": 25,
     "gradle": "9.6.0",
     "project": "platforms/26.3-fabric",
-    "buildable": false,
+    "buildable": true,
     "layers": [],
     "no_layers": true,
-    "note": "本地移植中。使用无重映射 Loom 和独立的 SDL3 接缝。"
+    "fabric_port": true,
+    "note": "完整客户端和专服安装包使用与当站匹配的 AtomLib。通过 GitHub Release 分发。"
   },
   "26.3-neoforge": {
     "minecraft": "26.3",

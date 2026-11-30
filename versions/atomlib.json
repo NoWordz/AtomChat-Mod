@@ -23,26 +23,11 @@
     "1.21.1-neoforge": {
       "artifact": "atomlib-1.21.1-neoforge",
       "yoga": "3.3.3"
-    },
-    "26.1.2-fabric": {
-      "artifact": "atomlib-26.1.2-fabric",
-      "yoga": "3.4.1"
-    },
-    "26.2-fabric": {
-      "artifact": "atomlib-26.2-fabric",
-      "yoga": "3.4.1"
-    },
-    "26.3-fabric": {
-      "artifact": "atomlib-26.3-fabric",
-      "yoga": "3.4.3"
     }
   },
   "sha256": {
     "1.20.1-forge": "c39747505bc15ea6452e40ce3fae6d7b8299bc7d4e57bf4f4852620afc21b087",
     "1.21.1-fabric": "9f68e7d362711a619cca7d4d5d30109ec63ae1834c6e0113a93bda2c76a7fb1d",
-    "1.21.1-neoforge": "15933e3a9ef81d75f8b13ab53f83c677557c59a0a8891871decddf049dc0cf6f",
-    "26.1.2-fabric": "246ca6025830a1e7f3badd0dc73dbbbb78a9c88b330b97cacb2c396ca903dc65",
-    "26.2-fabric": "dc56431a076b669e20040c7f9f37c9e0fe550b7fe58ef17145452b61ea171b3b",
-    "26.3-fabric": "51ff5e85b474e6e96200bbcabec9005192591f5d431d86085b660431db124c67"
+    "1.21.1-neoforge": "15933e3a9ef81d75f8b13ab53f83c677557c59a0a8891871decddf049dc0cf6f"
   }
 }

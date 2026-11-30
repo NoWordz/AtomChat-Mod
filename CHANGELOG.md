@@ -1,5 +1,37 @@
 # Changelog
 
+## v1.0.0-Preview.2
+
+**新增**
+
+- 支持 Fabric 1.21.11、26.1.2、26.2 和 26.3。
+- 26.2 和 26.3 支持原版 Vulkan 下的聊天面板、模糊和物品卡。
+
+**修复**
+
+- 修复光影下的面板缺块、离场物品图标丢失和 Vulkan 切换全屏时的崩溃。
+- 改善 Chat Heads 头像组件、NCR 转换消息与分享卡的兼容。
+
+**更改**
+
+- 26.3 适配 SDL3 输入法、剪贴板、拖放和窗口焦点。
+
+----
+
+**Added**
+
+- Added support for Fabric 1.21.11, 26.1.2, 26.2, and 26.3.
+- Added vanilla Vulkan support for the chat panel, blur, and item cards on 26.2 and 26.3.
+
+**Fixed**
+
+- Fixed missing panel pixels with shaders, missing item icons during close animations, and a Vulkan fullscreen crash.
+- Improved compatibility between Chat Heads avatar components, NCR-converted messages, and share cards.
+
+**Changed**
+
+- Adapted IME input, clipboard, file drop, and window focus to SDL3 on 26.3.
+
 ## v1.0.0-Preview
 
 **修复**

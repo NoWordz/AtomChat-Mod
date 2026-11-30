@@ -40,9 +40,9 @@
   },
   "accessWidener": "atomchat-client-port.accesswidener",
   "suggests": {
-    "atomlib": ">=0.8.0"
+    "atomlib": "${atomlib_fabric_range}"
   },
   "custom": {
-    "atomlib:client-required": ">=0.8.0"
+    "atomlib:client-required": "${atomlib_fabric_range}"
   }
 }

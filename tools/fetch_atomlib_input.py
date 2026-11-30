@@ -18,9 +18,10 @@ def main() -> None:
     parser.add_argument("--archive",type=Path,help="Explicit local unreleased Maven candidate archive; still requires a SHA-256")
     parser.add_argument("--sha256")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--lock", type=Path, default=ROOT / "versions/atomlib.json")
     args = parser.parse_args()
 
-    required = json.loads((ROOT / "versions/atomlib.json").read_text(encoding="utf-8"))
+    required = json.loads(args.lock.read_text(encoding="utf-8"))
     pinned = required.get("input_archive", {})
     if args.archive and args.url:
         fail("choose --archive or --url, not both")
@@ -68,7 +69,7 @@ def main() -> None:
                 fail(f"archive is missing {jar.relative_to(unpacked)}")
             expected = required.get("sha256", {}).get(name)
             if not expected:
-                fail(f"versions/atomlib.json has no SHA-256 pin for {name}")
+                fail(f"{args.lock.name} has no SHA-256 pin for {name}")
             digest = hashlib.sha256(jar.read_bytes()).hexdigest()
             if digest != expected:
                 fail(f"{name} jar SHA-256 mismatch: expected {expected}, got {digest}")

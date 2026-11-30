@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Route enrolled AtomChat targets through the Windows distribution build."""
 import argparse
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -10,10 +11,17 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from urllib.request import urlopen
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACT_RESOURCES = "META-INF/atomlib/frontend/"
+FABRIC_PORT_LOCK = ROOT / "versions/atomlib-fabric-ports.json"
+FABRIC_CONTRACT_RELEASE = (
+    "https://github.com/NoWordz/AtomChat-Mod/releases/download/v1.0.0-Preview/"
+    "atomchat-Fabric-1.21.1-v1.0.0-Preview.jar"
+)
+FABRIC_CONTRACT_RELEASE_SHA256 = "a2e3f5e5233d90928ee169eac1eb5a5afadb03b47189f5db2c3d80a1f375af6e"
 DISTRIBUTION_LIBS = Path("build/atomlib-consumer/libs")
 LOCAL_TARGETS = {"1.20.1-forge", "1.21.1-fabric", "1.21.1-neoforge"}
 
@@ -46,6 +54,9 @@ def route_jobs(root, targets, pr_base, reviewed, tag, *, include_server_candidat
         if target.get("server_candidate"):
             if include_server_candidates:
                 builds.append(dict(target, mode="server-candidate", runner="ubuntu-latest", reviewed=""))
+            continue
+        if target.get("fabric_port"):
+            builds.append(dict(target, mode="fabric-port", runner="windows-2025", reviewed=""))
             continue
         config = f"versions/frontend-contract/{target['target']}/contract.properties"
         candidate = (root / config).is_file()
@@ -92,6 +103,67 @@ def command(project, maven, mode, revision, operation, system, machine):
     elif mode == "linux-verify":
         args.append("-PatomchatFrontendLinuxVerification")
     return [*args, f"-PatomlibMavenRepo={maven}", "--no-daemon"]
+
+
+def stage_pair(product, project, maven, dist, lock_path):
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    artifact = lock["targets"][project.name]["artifact"]
+    version = lock["version"]
+    library = maven / "com/atom/lib" / artifact / version / f"{artifact}-{version}.jar"
+    dist.mkdir(parents=True, exist_ok=True)
+    if lock_path == FABRIC_PORT_LOCK:
+        minecraft = project.name.removesuffix("-fabric")
+        with ZipFile(product) as jar:
+            mod_version = json.loads(jar.read("fabric.mod.json"))["version"]
+        shutil.copy2(product, dist / f"AtomChat-Fabric-{minecraft}-v{mod_version}.jar")
+        shutil.copy2(library, dist / f"AtomLib-Fabric-{minecraft}-v{version}.jar")
+    else:
+        shutil.copy2(product, dist)
+        shutil.copy2(library, dist)
+
+
+def build_fabric_port(project, maven, dist, contract_jar=None):
+    if platform.system() != "Windows":
+        raise ValueError("Fabric port distribution requires Windows")
+    lock = json.loads(FABRIC_PORT_LOCK.read_text(encoding="utf-8"))
+    artifact = lock["targets"][project.name]["artifact"]
+    version = lock["version"]
+    library = maven / "com/atom/lib" / artifact / version / f"{artifact}-{version}.jar"
+    if sha256(library.read_bytes()).hexdigest() != lock["sha256"][project.name]:
+        raise ValueError(f"AtomLib SHA-256 mismatch for {project.name}")
+
+    with TemporaryDirectory(prefix="atomchat-fabric-contract-") as temporary:
+        seed = Path(temporary) / "approved-fabric.jar"
+        if contract_jar is None:
+            with urlopen(FABRIC_CONTRACT_RELEASE, timeout=60) as response:
+                seed.write_bytes(response.read())
+        else:
+            shutil.copy2(contract_jar, seed)
+        if sha256(seed.read_bytes()).hexdigest() != FABRIC_CONTRACT_RELEASE_SHA256:
+            raise ValueError("Fabric settings contract input SHA-256 mismatch")
+
+        tasks = [str(project / "gradlew.bat"), "clean", "build", "--no-daemon",
+                 f"-PatomlibMavenRepo={maven}", f"-PatomchatSettingsContractJar={seed}"]
+        if project.name == "1.21.11-fabric":
+            tasks.append(f"-PatomlibComparisonJar={library}")
+        print(subprocess.list2cmdline(tasks), flush=True)
+        subprocess.run(tasks, cwd=project, check=True)
+        products = [jar for jar in (project / DISTRIBUTION_LIBS).glob("*.jar")
+                    if "sources" not in jar.name and "-slim" not in jar.name]
+        if len(products) != 1:
+            raise ValueError(f"Expected one AtomChat Fabric distribution JAR, found {products}")
+        product = products[0]
+        prefix = CONTRACT_RESOURCES + "atomchat-settings/3/"
+        with ZipFile(seed) as approved, ZipFile(product) as packaged:
+            for filename in ("design.fcl", "manifest.fcl"):
+                path = prefix + filename
+                if packaged.read(path) != approved.read(path):
+                    raise ValueError(f"Fabric settings resource differs from the approved input: {path}")
+        subprocess.run([sys.executable, ROOT / "tools/verify_jars.py", "--profile", "atomlib-consumer",
+                        "--lock", FABRIC_PORT_LOCK, product], check=True, cwd=ROOT)
+    if dist:
+        stage_pair(product, project, maven, dist, FABRIC_PORT_LOCK)
+    return product
 
 
 def verify_product(project, mode, *, require_clean=True):
@@ -173,10 +245,14 @@ def main():
         job = sub.add_parser(operation)
         job.add_argument("project", type=Path)
         job.add_argument("maven", type=Path)
-        job.add_argument("--mode", choices=("legacy", "strict", "linux-verify"), required=True)
+        modes = ("legacy", "strict", "linux-verify", "fabric-port") if operation == "build" else (
+            "legacy", "strict", "linux-verify"
+        )
+        job.add_argument("--mode", choices=modes, required=True)
         job.add_argument("--reviewed", default="")
         if operation == "build":
             job.add_argument("--dist", type=Path)
+            job.add_argument("--settings-contract-jar", type=Path)
     local = sub.add_parser("build-local", help="build Windows targets and mirror their JARs into each platform's libs")
     local.add_argument("maven", type=Path)
     local.add_argument("--reviewed", required=True)
@@ -201,9 +277,14 @@ def main():
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8", newline="\n") as output:
             print(f"build={json.dumps(builds, separators=(',', ':'))}", file=output)
             print(f"distribution={json.dumps(distributors, separators=(',', ':'))}", file=output)
+            pair_jobs = sum(row["mode"] not in ("linux-verify", "server-candidate") for row in builds)
+            print(f"release_pair_count={pair_jobs}", file=output)
         return
     project, maven = args.project.resolve(), args.maven.resolve()
     dist = getattr(args, "dist", None)
+    if args.mode == "fabric-port":
+        build_fabric_port(project, maven, dist, args.settings_contract_jar)
+        return
     if dist and args.mode == "linux-verify":
         raise ValueError("Linux verification builds cannot stage distribution artifacts")
     environment = os.environ.copy()
@@ -217,12 +298,7 @@ def main():
     if args.operation == "build":
         product = verify_product(project, args.mode)
         if dist:
-            lock = json.loads((ROOT / "versions/atomlib.json").read_text(encoding="utf-8"))
-            artifact, version = lock["targets"][project.name]["artifact"], lock["version"]
-            library = maven / "com/atom/lib" / artifact / version / f"{artifact}-{version}.jar"
-            dist.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(product, dist)
-            shutil.copy2(library, dist)
+            stage_pair(product, project, maven, dist, ROOT / "versions/atomlib.json")
 
 
 if __name__ == "__main__":

@@ -186,7 +186,7 @@ def verify(project, platform="windows-x64"):
                       MODULE_NAME in manifest)
 
 
-def verify_consumer(project):
+def verify_consumer(project, lock_path=ROOT / "versions/atomlib.json"):
     """The consumer owns the file picker; AtomLib owns the UI runtime."""
     candidate = Path(project)
     jars = ([candidate] if candidate.suffix == '.jar' and candidate.is_file() else
@@ -197,13 +197,14 @@ def verify_consumer(project):
         return
     path = jars[0]
     check(f'{project}: architecture-independent name', not any(path.stem.endswith('-'+p) for p in PLATFORMS), path.name)
-    required = json.loads((ROOT / 'versions/atomlib.json').read_text(encoding='utf-8'))['version']
+    lock = json.loads(lock_path.read_text(encoding='utf-8'))
+    required = lock['version']
     # 依赖范围串直接取自锁，不在校验器里另立一套字面量。
     # 【为什么这条断言非有不可】Forge 的 mods.toml 曾写 versionRange=""，看着像
     # 「任意版本」，实际被 Maven 的 VersionRange 解析成「没有任何版本可满足」，
     # 任何版本的 AtomLib 都匹配不上。校验器当时也在期待那个空串，于是它一路绿到发布。
     # 现在只认锁里的值，并且它必须非空 —— 空串就是那个 bug 的形状。
-    expected_range = json.loads((ROOT / 'versions/atomlib.json').read_text(encoding='utf-8'))['compatibility_range']
+    expected_range = lock['compatibility_range']
     check(f'{project}: lock declares a dependency range', bool(str(expected_range).strip()), repr(expected_range))
     classes, all_names, flatlaf, bad = set(), set(), [], []
 
@@ -290,12 +291,13 @@ def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--platform', choices=PLATFORMS, default='windows-x64')
     parser.add_argument('--profile', choices=['legacy', 'atomlib-consumer'], default='legacy')
+    parser.add_argument('--lock', type=Path, default=ROOT / 'versions/atomlib.json')
     parser.add_argument('projects', nargs='+')
     args = parser.parse_args(argv[1:])
     failures.clear()
     for project in args.projects:
         if args.profile == 'atomlib-consumer':
-            verify_consumer(project)
+            verify_consumer(project, args.lock)
         else:
             verify(project, args.platform)
     print()

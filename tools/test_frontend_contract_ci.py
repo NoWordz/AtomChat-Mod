@@ -51,6 +51,12 @@ class FrontendContractCiTest(unittest.TestCase):
         self.assertEqual([entry["mode"] for entry in builds], ["server-candidate"])
         self.assertEqual(distributors, [])
 
+    def test_fabric_port_builds_a_release_pair_without_a_store_job(self):
+        port = dict(self.target, target="26.3-fabric", java=25, fabric_port=True)
+        builds, distributors = route_jobs(self.root, [port], "", "", True)
+        self.assertEqual([(row["mode"], row["runner"]) for row in builds], [("fabric-port", "windows-2025")])
+        self.assertEqual(distributors, [])
+
     def test_reviewed_pr_base_takes_precedence(self):
         _, distributors = route_jobs(self.root, [self.target], self.reviewed, "", False)
         self.assertEqual(self.reviewed, distributors[0]["reviewed"])

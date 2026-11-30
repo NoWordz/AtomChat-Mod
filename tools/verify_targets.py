@@ -111,6 +111,8 @@ def check_targets(targets: dict, layers: dict, aliases: dict) -> None:
         project = ROOT / t["project"]
         exists = project.is_dir()
 
+        if t.get("fabric_port") and (not t["buildable"] or loader != "Fabric" or not t.get("no_layers")):
+            fail(f"Fabric 移植发版目标 {name} 必须独立构建")
         if t.get("server_candidate") and (t["buildable"] or not exists):
             fail(f"服务端候选 {name} 需要独立构建工程，并且不能进入正式分发")
 
@@ -632,6 +634,7 @@ def main() -> int:
                 "java": t["java"],
                 "buildable": bool(t["buildable"]),
                 **({"server_candidate": True} if t.get("server_candidate") else {}),
+                **({"fabric_port": True} if t.get("fabric_port") else {}),
                 "suffix": "" if t["buildable"] else "-未验证",
             }
             for name, t in targets.items()

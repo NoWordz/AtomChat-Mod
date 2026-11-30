@@ -94,9 +94,10 @@ jobs:
         if: matrix.mode != 'server-candidate'
         shell: bash
         env:
-          ATOMLIB_INPUT_URL: ${{ inputs.atomlib_input_url || vars.ATOMLIB_INPUT_URL }}
-          ATOMLIB_INPUT_SHA256: ${{ inputs.atomlib_input_sha256 || vars.ATOMLIB_INPUT_SHA256 }}
-        run: python tools/fetch_atomlib_input.py --url "$ATOMLIB_INPUT_URL" --sha256 "$ATOMLIB_INPUT_SHA256" --output "$RUNNER_TEMP/atomlib-input-path"
+          ATOMLIB_INPUT_URL: ${{ matrix.mode != 'fabric-port' && (inputs.atomlib_input_url || vars.ATOMLIB_INPUT_URL) || '' }}
+          ATOMLIB_INPUT_SHA256: ${{ matrix.mode != 'fabric-port' && (inputs.atomlib_input_sha256 || vars.ATOMLIB_INPUT_SHA256) || '' }}
+          ATOMLIB_LOCK: ${{ matrix.mode == 'fabric-port' && 'versions/atomlib-fabric-ports.json' || 'versions/atomlib.json' }}
+        run: python tools/fetch_atomlib_input.py --lock "$ATOMLIB_LOCK" --url "$ATOMLIB_INPUT_URL" --sha256 "$ATOMLIB_INPUT_SHA256" --output "$RUNNER_TEMP/atomlib-input-path"
 
       - name: Linux 构建与测试
         if: matrix.mode == 'linux-verify'

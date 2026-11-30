@@ -20,11 +20,12 @@ dependencies {
 
 def sharedJava = file('../../shared/src/main/java')
 def comparisonLib = providers.gradleProperty('atomlibComparisonJar')
+def comparisonRequirement = comparisonLib.isPresent()
+        ? new groovy.json.JsonSlurper().parse(file('../../versions/atomlib-fabric-ports.json')) : null
 
 if (comparisonLib.isPresent()) {
     base.archivesName = 'atomchat-Fabric-1.21.11-render-comparison'
     def lib = file(comparisonLib.get())
-    def requirement = new groovy.json.JsonSlurper().parse(file('../../versions/atomlib.json'))
     def comparisonSources = file('src/renderComparison/java')
     def platformSources = file('src/main/java')
     repositories {
@@ -57,7 +58,7 @@ if (comparisonLib.isPresent()) {
             exclude 'assets/atomchat/lang/**'
             exclude 'assets/minecraft/shaders/core/atomchat_panel_blur.fsh'
         }
-        inputs.property 'atomlibVersion', requirement.version
+        inputs.property 'atomlibVersion', comparisonRequirement.version
         filesMatching('atomchat-atomlib.properties') { expand atomlibVersion: requirement.version }
 
         // The released Fabric contract is loader-neutral admission data for the shared settings design.
@@ -113,6 +114,7 @@ tasks.named('processResources', ProcessResources) {
     def repository = identity.getProperty('mod_repository_url')
     def metadata = [
             version: project.version,
+            atomlib_fabric_range: comparisonRequirement == null ? '' : '>=' + comparisonRequirement.version,
             mod_description: jsonContents(identity.getProperty('mod_description') + '\n\nCredits: ' +
                     identity.getProperty('mod_credits')),
             mod_authors: identity.getProperty('mod_authors').split(' & ').collect(jsonContents).join('","'),

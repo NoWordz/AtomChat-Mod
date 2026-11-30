@@ -1,5 +1,35 @@
 # Release Notes
 
+## v1.0.0-Preview.2
+
+**新增**
+
+- 新增 Fabric 1.21.11、26.1.2、26.2 和 26.3 安装包。客户端请安装同 Minecraft 版本的 AtomLib 0.9.0。
+- 26.2 和 26.3 支持原版 Vulkan，26.3 适配 SDL3 输入和窗口切换。
+
+**修复**
+
+- 修复光影下的面板缺块、离场物品图标丢失和部分聊天头像占位符。
+
+**说明**
+
+- 真实聊天插件和 NCR 的组合仍待联测。
+
+----
+
+**Added**
+
+- Added Fabric JARs for 1.21.11, 26.1.2, 26.2, and 26.3. Clients require AtomLib 0.9.0 for the same Minecraft version.
+- Added vanilla Vulkan support on 26.2 and 26.3 and SDL3 input and window handling on 26.3.
+
+**Fixed**
+
+- Fixed missing panel pixels with shaders, missing closing-animation item icons, and stray chat avatar placeholders.
+
+**Notes**
+
+- Combinations of NCR and third-party chat plugins are pending integration testing.
+
 ## v1.0.0-Preview
 
 **安装**
