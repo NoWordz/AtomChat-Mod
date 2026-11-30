@@ -1,70 +1,69 @@
-<p align="left"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
-
-<p align="center"><img src="https://github.com/user-attachments/assets/354cc7eb-4c1c-49f0-9759-bbe18bf11a14" width="320" alt="AtomChat logo"></p>
-
-<h1 align="center">AtomChat</h1>
-
-<p align="center"><em>A phone-app style chat experience for Minecraft, powered by Skija.</em></p>
+**简体中文** · [English](README_EN.md)
 
 <p align="center">
-  <a href="https://github.com/NoWordz/AtomChat-Mod/releases/latest"><strong>Download</strong></a> ·
-  <a href="docs/wiki/Getting-Started.md">Getting started</a> ·
-  <a href="docs/wiki/English.md">Documentation</a> ·
-  <a href="RELEASE_NOTES.md">Release notes</a>
+  <img src="docs/assets/atomchat-banner.png" width="480" alt="AtomChat 头图">
 </p>
 
-## Install
+<h1 align="center">AtomChat</h1>
+<p align="center"><em>在 Minecraft 里像用手机聊天一样回复消息、发图和分享物品。</em></p>
 
-Install AtomChat and the matching [AtomLib](https://github.com/NoWordz/AtomLib-Mod/releases/latest) JAR in your client's `mods/` folder. Match both JARs to your Minecraft version and loader.
+<p align="center">
+  <a href="https://github.com/NoWordz/AtomChat-Mod/releases"><strong>下载</strong></a> ·
+  <a href="docs/wiki/快速上手.md">快速上手</a> ·
+  <a href="docs/wiki/Home.md">使用文档</a> ·
+  <a href="CHANGELOG.md">更新日志</a>
+</p>
 
-| Minecraft | Loader | Java |
-| --- | --- | --- |
-| 1.21.11 | Fabric Loader 0.20.1+ and Fabric API | 21 |
-| 26.1.2, 26.2, 26.3 | Fabric Loader 0.20.1+ and Fabric API | 25 |
-| 1.21.1 | Fabric Loader 0.16+ and Fabric API | 21 |
-| 1.21.1 | NeoForge 21.1+ | 21 |
-| 1.20.1 | Forge 47+ | 17 |
+## 这是什么
 
-Press `T` to start typing or `Y` to open the panel. You can change the shortcut in Minecraft's key bindings.
+AtomChat 为 Minecraft 加入手机风格的聊天面板和可自定义的聊天 HUD。客户端配合 AtomLib 即可使用。多人服也可以安装 AtomChat，为玩家托管图片、同步档案，并下发表情包和常用语。
 
-Install AtomChat on the server to add media hosting, profile sync, shared stickers and quick phrases. Dedicated servers only need AtomChat. [Server owner guide](docs/wiki/Server-Owner-Guide.md)
+## 主要功能
 
-## Features
+- **公聊与私聊**：用气泡、头像和会话查看消息，引用回复或提及玩家，接收通知横幅。进游戏按 `T` 输入消息，按 `Y` 打开面板。快捷键可在 Minecraft 的按键绑定中修改。
+- **图片、表情与分享卡片**：粘贴或拖入图片，发送 GIF 和表情包，也能用卡片分享坐标和物品。服务器也装 AtomChat 时可同步表情反应。 [图片消息与传输路线](docs/wiki/图片消息与传输路线.md)
+- **聊天 HUD**：在游戏画面中查看最近的消息、头像和图片预览。可保留最多十条、设置自动消失时间，或切回原版聊天。
+- **外观、布局与动效**：混搭主题、气泡和壁纸预设，使用自定义壁纸，调整配色、模糊和不透明度，也可以移动和缩放面板、调整通知横幅位置及转场。 [外观与配置](docs/wiki/外观与配置.md)
 
-- **Chat panel.** Message bubbles, player avatars, private conversations, quotes, mentions and notification banners.
-- **Images and reactions.** Paste or drag in a picture, play GIFs, use stickers and add emoji reactions when the server also runs AtomChat.
-- **Chat HUD.** See recent messages with avatars and image previews while playing. Keep up to ten messages, let them expire, or switch back to vanilla chat.
-- **Appearance.** Mix theme, bubble and wallpaper presets. Use your own wallpaper, adjust opacity and blur, and edit individual colors.
-- **Layout and motion.** Resize or move the panel, position notification banners, and adjust interface transitions and feedback.
+## 兼容性
 
-## Compatibility
+| Minecraft | 加载器 | Java | 安装侧 | 必需前置 |
+| --- | --- | --- | --- | --- |
+| 26.3 | Fabric Loader 0.20.1+ | 25 | 客户端，服务端可选 | Fabric API 0.166.2+，客户端需 AtomLib |
+| 26.2 | Fabric Loader 0.20.1+ | 25 | 客户端，服务端可选 | Fabric API 0.161.0+，客户端需 AtomLib |
+| 26.1.2 | Fabric Loader 0.20.1+ | 25 | 客户端，服务端可选 | Fabric API 0.155.3+，客户端需 AtomLib |
+| 1.21.11 | Fabric Loader 0.17.3+ | 21 | 客户端，服务端可选 | Fabric API 0.141.6+，客户端需 AtomLib |
+| 1.21.1 | Fabric Loader 0.16.0+ | 21 | 客户端，服务端可选 | Fabric API，客户端需 AtomLib |
+| 1.21.1 | NeoForge 21.1+ | 21 | 客户端，服务端可选 | 客户端需 AtomLib |
+| 1.20.1 | Forge 47+ | 17 | 客户端，服务端可选 | 客户端需 AtomLib |
 
-Fabric 1.21.11, 26.1.2, 26.2, and 26.3 are available in the [Fabric preview](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.0.0-Preview). Install the [AtomLib 0.8.0 JAR](https://github.com/NoWordz/AtomLib-Mod/releases/tag/v0.8.0) for the same Minecraft version. Third-party chat plugins combined with No Chat Reports still need integration testing.
+1. 从发行页下载与游戏版本、加载器匹配的 AtomChat 和 AtomLib JAR。Fabric 1.21.11、26.1.2、26.2、26.3 请选 [AtomChat 预览版](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.0.0-Preview) 与 [配套 AtomLib](https://github.com/NoWordz/AtomLib-Mod/releases/tag/v0.8.0)。表中其余三个组合的 AtomLib 随 AtomChat 一起提供，在所选的预览版或 [稳定版](https://github.com/NoWordz/AtomChat-Mod/releases/latest) 发行页下载即可。
+2. 把两份 JAR 放进客户端实例的 `mods/`。Fabric 还需要安装对应 Minecraft 版本的 Fabric API。
+3. 如需启用服务器功能，在服务器的 `mods/` 里放入匹配的 AtomChat JAR 并重启。Fabric 服务端也需要 Fabric API。 [服主手册](docs/wiki/服主手册.md)
 
-Pair AtomChat 0.9.7 with the matching AtomLib 0.7.1 JAR from the same release. The packaged settings profile uses that library version. Older AtomChat 0.9.2 packages use AtomLib 0.6.0. [Release downloads](https://github.com/NoWordz/AtomChat-Mod/releases/latest)
+### 可选联动
 
-TrChat 2.5.2 servers can enable read-only chat channels with the optional server bridge. Players continue using the server's chat commands and channel switching. [TrChat channel bridge](docs/TRCHAT_CHANNEL_BRIDGE.md)
+- **TrChat 2.5.2** 可通过服务端桥接在 AtomChat 中显示只读频道，发言和切换频道继续使用服务器原有命令。 [TrChat 频道桥接](docs/TRCHAT_CHANNEL_BRIDGE.md)
+- **E33Chat 和 ChatImage** 与 AtomChat 使用相同的 `[[CICode]]` 图片消息协议。
 
-Image messages use the `[[CICode]]` protocol used by E33Chat and ChatImage. Chat-screen replacements or unusual server chat formats may require extra configuration. [Troubleshooting](docs/wiki/Troubleshooting.md)
+替换聊天界面的模组或部分服务器聊天格式可能需要额外配置。Fabric 1.21.11 和 26.x 上，No Chat Reports 与第三方聊天插件同时使用的场景仍待联测。 [常见问题排查](docs/wiki/常见问题排查.md)
 
-## Build from source
+## 开发与构建
 
-From the repository root, fetch the pinned AtomLib Maven input, then build the Fabric target with Java 21. Choose `platforms/1.21.1-neoforge` for NeoForge or `platforms/1.20.1-forge` with Java 17 for Forge.
+从仓库根目录运行以下命令，使用 Python 和表中对应的 JDK。示例为 Windows 上的 Fabric 26.3 构建，其他三个新增 Fabric 目标可替换 `platforms/` 下的目录名。
 
-```sh
-python tools/fetch_atomlib_input.py --output build/atomlib-input-path
-ATOMLIB_MAVEN_REPO="$(cat build/atomlib-input-path)"
-cd platforms/1.21.1-fabric
-./gradlew test build -PatomlibMavenRepo="$ATOMLIB_MAVEN_REPO" --no-daemon \
-  -x frontendContractSourceCheck -x frontendContractCheck
+```powershell
+python tools/fetch_atomlib_input.py --lock versions/atomlib-fabric-ports.json --output build/fabric-ports/atomlib-input-path
+python tools/frontend_contract_ci.py build platforms/26.3-fabric build/fabric-ports/maven --mode fabric-port
 ```
 
-This produces a local test build in `build/atomlib-consumer/libs/` under the selected target. On Windows, use `gradlew.bat` and pass the path written to `build/atomlib-input-path`. The distribution build also runs the frontend contract checks. [Project status](docs/STATUS.md) · [Changelog](CHANGELOG.md) · [Issues](https://github.com/NoWordz/AtomChat-Mod/issues)
+JAR 位于所选目标的 `build/atomlib-consumer/libs/`。Fabric 1.21.1、NeoForge 和 Forge 的构建输入与命令见 [构建工作流](.github/workflows/build.yml)。 [项目状态](docs/STATUS.md)
 
-## Contributors
+## 第三方组件与致谢
 
-- [ChatMiaoPT-Meow](https://github.com/ChatMiaoPT-Meow) contributed the Share Card API and the original Fabric, NeoForge, and Forge implementations for location, item, red packet, and interactive cards. [PR #3](https://github.com/NoWordz/AtomChat-Mod/pull/3)
+- AtomLib 提供基于 Skija 的界面渲染和 Yoga 布局。文件选择器、图标和提示音等组件的来源与许可见 [第三方声明](THIRD_PARTY_NOTICES.md)。
+- ChatMiaoPT-Meow 贡献了分享卡片 API，以及位置、物品、红包和互动卡片在 Fabric、NeoForge、Forge 三端的初版实现。 [PR #3](https://github.com/NoWordz/AtomChat-Mod/pull/3)
 
-## License
+## 许可证
 
-AtomChat is [MIT-licensed](LICENSE). [Third-party notices](THIRD_PARTY_NOTICES.md)
+AtomChat 采用 [MIT 许可证](LICENSE)。Copyright © 2026 E33EPUS（扭曲）。

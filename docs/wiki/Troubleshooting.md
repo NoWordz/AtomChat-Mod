@@ -2,7 +2,7 @@
 
 ## The panel will not open / pressing T does nothing
 
-1. **Is the jar the right one?** The Fabric build goes with Fabric Loader, the NeoForge build with NeoForge, the Forge build with 1.20.1 + Forge 47+; a jar for another loader will not load at all. Check the Java version too (21+ for Fabric / NeoForge, 17 for Forge 1.20.1).
+1. **Is the JAR the right one?** Match it to your Minecraft version and loader, then check the Java version and dependencies in the [compatibility table](../../README_EN.md#compatibility).
 2. **Is another screen in the way?** The `Y` key only brings the panel up when no other screen is open.
 3. **Read the log:** search for `atomchat` and look for a load failure or a missing dependency (`fabric-api` is required on Fabric).
 4. **Key conflict:** under `Options → Controls → Key Binds → AtomChat`, check that `Open AtomChat` (default `Y`) has not been taken by another mod; the vanilla chat keys (`T` / `/`) can also stop working when another mod rewrites them.

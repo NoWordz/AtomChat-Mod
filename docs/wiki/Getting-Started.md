@@ -2,21 +2,13 @@
 
 ## 1. Pick the right jar
 
-Download [AtomChat](https://github.com/NoWordz/AtomChat-Mod/releases/latest) and [AtomLib](https://github.com/NoWordz/AtomLib-Mod/releases/latest) for the same Minecraft version and loader.
-
-| Your game | Download this file | You also need |
-|---|---|---|
-| Minecraft 1.21.1 + Fabric | `atomchat-Fabric-1.21.1-x.y.z.jar` | Fabric Loader 0.16.0+ with Fabric API, Java 21+ |
-| Minecraft 1.21.1 + NeoForge | `atomchat-NeoForge-1.21.1-x.y.z.jar` | NeoForge 21.1+, Java 21+ |
-| Minecraft 1.20.1 + Forge | `atomchat-Forge-1.20.1-x.y.z.jar` | Forge 47+, Java 17 |
-
-Choose the installation JARs for your loader. The installation requirements for the current development version are in the [README](../../README.md).
+Pick the AtomChat and AtomLib JARs for your Minecraft version and loader using the [compatibility table](../../README_EN.md#compatibility). It lists the Java version, dependencies, and downloads for both the stable and preview releases.
 
 ## 2. Drop it into mods
 
 Put both JARs in your client's `mods/` folder. For a modpack, use that instance's own folder.
 
-To enable optional server media hosting, profile sync or shared stickers and quick phrases, put AtomChat into the server's `mods/` folder. Dedicated servers only need AtomChat. [Server Owner Guide](Server-Owner-Guide.md)
+To enable optional server media hosting, profile sync or shared stickers and quick phrases, put AtomChat into the server's `mods/` folder. Fabric servers also need Fabric API. AtomLib is a client dependency. [Server Owner Guide](Server-Owner-Guide.md)
 
 ## 3. Open the panel
 
