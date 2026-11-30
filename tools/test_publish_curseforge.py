@@ -85,6 +85,7 @@ class PublishCurseForgeTest(unittest.TestCase):
                 cf.publish(plan, "fake-token", 0, receipt)
                 cf.publish(plan, "fake-token", 0, receipt)
             self.assertEqual(send.call_count, 1)
+            self.assertNotIn("relations", send.call_args.args[2])
             self.assertIn("12000", receipt.read_text(encoding="utf-8"))
     def test_missing_platform_stops_before_any_jar_download(self):
         from types import SimpleNamespace

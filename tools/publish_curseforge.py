@@ -299,6 +299,8 @@ def publish(plans, token, wait_seconds, receipt):
         else:
             body = {**payload, "gameVersions": ids}
             del body["gameVersionNames"]
+            if not body["relations"]["projects"]:
+                del body["relations"]
             prepared.append((asset, path, digest, payload, project, body))
 
     # release_plans follows PROJECTS order so dependencies are submitted ahead of consumers.
