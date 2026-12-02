@@ -358,12 +358,12 @@ public final class ContextMenuController<M> {
     }
 
     private Bounds bounds(int count) {
-        float menuW = UiTokens.MENU_W;
         UiLayout.Rect panel = host.panelRect();
         float inset = UiTokens.s(8);
+        float menuW = Math.min(UiTokens.MENU_W, Math.max(0F, panel.w() - 2F * inset));
         float total = rowHeight() * count;
         float menuH = Math.min(total, Math.max(0F, panel.h() - 2F * inset));
-        float menuX = Math.min(x, panel.x() + panel.w() - menuW - inset);
+        float menuX = Math.max(panel.x(), Math.min(x, panel.right() - menuW - inset));
         float menuY = Math.min(y, panel.y() + panel.h() - menuH - inset);
         if (menuH < total) menuY = Math.max(menuY, panel.y() + inset);
         return new Bounds(menuX, menuY, menuW, menuH);
@@ -386,7 +386,20 @@ public final class ContextMenuController<M> {
         return true;
     }
 
+    private float menuScale() { return 0.94F + 0.06F * anim; }
+
+    private float logicalX(Bounds bounds, float x) {
+        float center = bounds.x() + bounds.w() / 2F;
+        return center + (x - center) / menuScale();
+    }
+
+    private float logicalY(Bounds bounds, float y) {
+        return bounds.y() + (y - bounds.y()) / menuScale();
+    }
+
     private int rowAt(Bounds bounds, int count, float x, float y) {
+        x = logicalX(bounds, x);
+        y = logicalY(bounds, y);
         if (x < bounds.x() || x >= bounds.x() + bounds.w() || y < bounds.y() || y >= bounds.y() + bounds.h()) return -1;
         int row = (int) ((y - bounds.y() + scrollFor(bounds, count)) / rowHeight());
         return row < count ? row : -1;
@@ -394,7 +407,7 @@ public final class ContextMenuController<M> {
     /** Read-only anchor for overlays; shares the production draw and hit geometry. */
     public UiLayout.Rect surfaceRect() {
         Bounds b=bounds(resolveRows(mode, subject).size());
-        float scale=0.94F+0.06F*anim;
+        float scale=menuScale();
         return new UiLayout.Rect(b.x()+b.w()*(1-scale)/2,b.y(),b.w()*scale,b.h()*scale);
     }
     public float surfaceRadius(){return UiTokens.radius(MenuPopup.SURFACE_RADIUS, AtomChatAppearance.theme())*(0.94F+0.06F*anim);}
@@ -463,6 +476,9 @@ public final class ContextMenuController<M> {
         float menuW = b.w();
         float menuH = b.h();
         float rowH = rowHeight();
+        if (menuW <= 0F || menuH <= 0F) return;
+        float mx = logicalX(b, vmx);
+        float my = logicalY(b, vmy);
         int count = menu.size();
         ensureMotionRows(count);
         float offset = scrollFor(b, count);
@@ -470,8 +486,8 @@ public final class ContextMenuController<M> {
         int end = Math.min(count, (int) Math.ceil((offset + menuH) / rowH));
         for (int row = first; row < end; row++) {
             float rowY = menuY + row * rowH - offset;
-            boolean overRow = vmx >= menuX && vmx <= menuX + menuW
-                    && vmy >= rowY && vmy <= rowY + rowH;
+            boolean overRow = mx >= menuX && mx <= menuX + menuW && my >= menuY && my < menuY + menuH
+                    && my >= rowY && my < rowY + rowH;
             hover[row] = UiMotion.approach(hover[row], overRow ? 1.0F : 0.0F, host.frameDt(), UiMotion.HOVER_MS);
             MenuPopup.updateRowBounce(scale[row], overRow, host.frameDt(), menuW);
         }
@@ -480,7 +496,7 @@ public final class ContextMenuController<M> {
             layer.setColor(Color.makeARGB((int) (255.0F * anim), 0, 0, 0));
             canvas.saveLayer(Rect.makeXYWH(menuX - UiTokens.s(20), menuY - UiTokens.s(20),
                     menuW + UiTokens.s(40), menuH + UiTokens.s(40)), layer);
-            float sc = 0.94F + 0.06F * anim;
+            float sc = menuScale();
             canvas.translate(menuX + menuW / 2.0F, menuY);
             canvas.scale(sc, sc);
             canvas.translate(-(menuX + menuW / 2.0F), -menuY);
@@ -488,7 +504,9 @@ public final class ContextMenuController<M> {
             // every menu in the mod): fixed dark surface (35,39,47), radius
             // and shadow tokens. Fixed polarity by design.
             MenuPopup.drawSurface(canvas, menuX, menuY, menuW, menuH);
-            if (maxScroll(b, count) > 0F) canvas.clipRect(Rect.makeXYWH(menuX, menuY, menuW, menuH));
+            if (maxScroll(b, count) > 0F || menuW < UiTokens.MENU_W) {
+                canvas.clipRect(Rect.makeXYWH(menuX, menuY, menuW, menuH));
+            }
             Font menuFont = FontManager.font(UiTokens.FONT_BUTTON);
             float labelInset = UiTokens.s(36);
             for (int row = first; row < end; row++) {
@@ -536,6 +554,9 @@ public final class ContextMenuController<M> {
                         if (avatarPlayer != null && !host.isPlayerOnline(avatarPlayer)) {
                             textColor = Color.makeARGB(110, 255, 255, 255);
                         }
+                    }
+                    if (menuW < UiTokens.MENU_W) {
+                        label = SkiaFontRenderer.truncate(menuFont, label, Math.max(0F, menuW - labelInset));
                     }
                     host.drawIcon(canvas, icon, menuX + UiTokens.s(18), rowY + rowH / 2.0F,
                             UiTokens.CONTEXT_ICON_SIZE, textColor);

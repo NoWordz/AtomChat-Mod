@@ -305,6 +305,20 @@ class ContextMenuControllerTest {
         assertEquals(-1, menu.hitPlayerCardRow(35F, firstRow));
     }
 
+    @Test
+    void narrowMenuUsesTheActualAnimatedPaintBoundsForHits() {
+        setUp();
+        host.panel = new UiLayout.Rect(20F, 30F, 108F, 160F);
+        menu.openPlayerCard(ALICE, 29F, 45F);
+        var painted = menu.surfaceRect();
+        float center = painted.x() + painted.w() / 2F;
+        assertTrue(painted.x() >= host.panel.x());
+        assertTrue(painted.right() <= host.panel.right());
+        assertEquals(-1, menu.hitPlayerCardRow(painted.x() - 1F, painted.y() + 2F));
+        assertEquals(-1, menu.hitPlayerCardRow(center, painted.bottom() + 1F));
+        assertEquals(0, menu.hitPlayerCardRow(center, painted.y() + 2F));
+    }
+
     // --------------------------------------------------- 2. close must not recurse
 
     @Test

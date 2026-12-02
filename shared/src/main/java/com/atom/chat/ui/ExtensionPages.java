@@ -14,7 +14,7 @@ public final class ExtensionPages implements AutoCloseable {
     private static final System.Logger LOGGER = System.getLogger(ExtensionPages.class.getName());
     private record OpenView(long revision, NavigationUi.View view) {}
     private final Map<NavPage, OpenView> views = new HashMap<>();
-    private final java.util.Set<NavPage> failed = new java.util.HashSet<>();
+    private final Map<NavPage, Long> failed = new HashMap<>();
     private final NavigationUi.Context context;
 
     public ExtensionPages(NavigationUi.Context context) {
@@ -23,6 +23,8 @@ public final class ExtensionPages implements AutoCloseable {
 
     /** Release stale views even when the user has navigated to another page. */
     public void releaseUnavailable() {
+        failed.entrySet().removeIf(entry -> entry.getValue() != NavigationUi.pageRevision(entry.getKey().param())
+                || NavigationUi.page(entry.getKey().param()) == null);
         var entries = views.entrySet().iterator();
         while (entries.hasNext()) {
             var entry = entries.next();
@@ -44,12 +46,12 @@ public final class ExtensionPages implements AutoCloseable {
             closeView(views.remove(page));
             failed.remove(page);
         }
-        if (definition == null || failed.contains(page)) return null;
+        if (definition == null || failed.getOrDefault(page, Long.MIN_VALUE) == revision) return null;
         var open = views.computeIfAbsent(page, route -> {
             try {
                 return new OpenView(revision, Objects.requireNonNull(definition.factory().get()));
             } catch (RuntimeException | LinkageError exception) {
-                fail(route, "Could not create page ", exception);
+                fail(route, "Could not create page ", exception, revision);
                 return null;
             }
         });
@@ -95,7 +97,16 @@ public final class ExtensionPages implements AutoCloseable {
     }
 
     private void fail(NavPage page, String message, Throwable exception) {
-        if (failed.add(page)) LOGGER.log(System.Logger.Level.WARNING, message + page.param(), exception);
+        var open = views.get(page);
+        long revision = open == null ? NavigationUi.pageRevision(page.param()) : open.revision();
+        fail(page, message, exception, revision);
+    }
+
+    private void fail(NavPage page, String message, Throwable exception, long revision) {
+        Long previous = failed.put(page, revision);
+        if (previous == null || previous != revision) {
+            LOGGER.log(System.Logger.Level.WARNING, message + page.param(), exception);
+        }
     }
 
     private static void closeView(OpenView open) {

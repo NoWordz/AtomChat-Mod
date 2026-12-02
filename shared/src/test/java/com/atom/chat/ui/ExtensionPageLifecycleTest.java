@@ -50,6 +50,25 @@ class ExtensionPageLifecycleTest {
     }
 
     @Test
+    void pageFactoryCanRecoverWhenTheSessionChanges() {
+        String id = "atomchat_test:recover_failed_page";
+        var attempts = new AtomicInteger();
+        NavigationUi.registerPage(id, new NavigationUi.Page("page", () -> {
+            if (attempts.incrementAndGet() == 1) throw new IllegalStateException("waiting for dependency");
+            return (canvas, viewport, context) -> {};
+        }));
+        try (var pages = new ExtensionPages(null)) {
+            var nav = NavPage.addonDetail(id);
+            assertEquals(0F, pages.measure(nav, VIEW));
+            assertEquals(0F, pages.measure(nav, VIEW));
+            assertEquals(1, attempts.get());
+            NavigationUi.invalidatePage(id);
+            assertEquals(100F, pages.measure(nav, VIEW));
+            assertEquals(2, attempts.get());
+        }
+    }
+
+    @Test
     void brokenHudAddonDoesNotDisableTheBuiltInLayer() {
         String addon = "atomchat_test:missing_dependency";
         var surface = OverlayUi.Surface.CHAT;
