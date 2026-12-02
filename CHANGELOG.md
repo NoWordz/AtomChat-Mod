@@ -1,5 +1,41 @@
 # Changelog
 
+## v1.0.0-Preview.r1
+
+**新增**
+
+- 开放频道、折叠组、资料、服主配置、右键菜单、HUD 和教程文案的界面扩展接口，附带会话示例。
+
+**更改**
+
+- 私聊、设置和附属频道组共用折叠标题栏、点阵、边距和点击区域。
+
+**修复**
+
+- 恢复 Fabric 1.21.11、26.1.2、26.2 和 26.3 的防刷屏开关及调试命令。
+- 修复搜索消息时滚轮方向反转与结果首尾跳转。
+- 修复 Fabric 与 NeoForge 1.21.1 的无签名私聊反应只回给一方。
+- Fabric 只向声明头像能力的连接发送头像数据与更新通知。
+- 修复频道撤权后旧视图残留、退场菜单重复触发及附属绘制干扰内置 HUD 的问题。
+
+----
+
+**Added**
+
+- Exposed UI extensions for channels, foldable groups, profiles, server settings, context menus, HUD layers, and tutorial text, with a session example.
+
+**Changed**
+
+- Private chats, settings, and add-on channel groups share one foldable header.
+
+**Fixed**
+
+- Restored duplicate-message folding and the debug command on Fabric 1.21.11, 26.1.2, 26.2, and 26.3.
+- Corrected search-wheel direction and stopped wrapping at either end.
+- Restored reactions on unsigned private messages for both participants on Fabric and NeoForge 1.21.1.
+- Fabric sends avatar data and updates only to clients that advertise the corresponding capability.
+- Fixed stale views after channel revocation, repeat actions on closing menus, and add-on drawing failures affecting built-in HUD layers.
+
 ## v1.0.0-Preview
 
 **修复**

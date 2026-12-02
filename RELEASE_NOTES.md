@@ -1,5 +1,39 @@
 # Release Notes
 
+## v1.0.0-Preview.r1
+
+**新增**
+
+- 附属模组可以在聊天列表添加频道和折叠组，并扩展个人资料、设置等界面。
+
+**更改**
+
+- 私聊标题和设置页共用边距、点阵及折叠交互。
+
+**修复**
+
+- 恢复四个新版 Fabric 目标的防刷屏与调试命令。
+- 搜索消息时向上滚动查看更早的结果，向下查看更新的结果。
+- 修复旧 1.21.1 端私聊反应只回给一方及 Fabric 头像更新范围的问题。
+- 修复频道撤权后留在空白页、退场菜单重复触发和附属绘制干扰 HUD 的问题。
+
+----
+
+**Added**
+
+- Add-ons can create channels and foldable groups and extend profiles, settings, and other screens.
+
+**Changed**
+
+- The Private Chats header now uses the same spacing, dots, and folding interaction as Settings.
+
+**Fixed**
+
+- Restored duplicate-message folding and the debug command on the four newer Fabric targets.
+- Scroll up to find older search matches and down to find newer ones.
+- Fixed one-sided private-chat reactions on 1.21.1 and restricted Fabric avatar updates to compatible clients.
+- Fixed blank pages after channel access is revoked, repeat actions on closing menus, and add-on drawing failures affecting the HUD.
+
 ## v1.0.0-Preview
 
 **安装**
