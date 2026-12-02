@@ -149,7 +149,8 @@ sourceSets.test {
         '**/SignedShareTest.java'
     )
     if (comparisonLib.isPresent()) {
-        java.include('**/SenderAvatarPresentationTest.java')
+        java.srcDir '../../layers/mapping/official/src/test/java/com/atom/chat/chat'
+        java.include('**/SenderAvatarPresentationTest.java', '**/MessageMergeTest.java')
     }
     resources.srcDir '../../shared/src/test/resources'
     resources.include 'wire-goldens.txt'

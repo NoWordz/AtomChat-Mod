@@ -14,7 +14,7 @@ public final class ReactionBroadcastMessage implements SentMessage {
     }
     @Override public Text content() { return delegate.content(); }
     @Override public void send(ServerPlayerEntity receiver,boolean filtered,net.minecraft.network.message.MessageType.Parameters bound) {
-        Object source = delegate instanceof SentMessage.Profileless ? delegate.content() : null;
+        Object source = ReactionPacketIdentity.source(delegate);
         try (var scope = ReactionCompanionServer.broadcastDelivery(receiver,source,id)) {
             if (cardDelivery == null) {
                 delegate.send(receiver,filtered,bound);

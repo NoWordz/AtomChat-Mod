@@ -4497,8 +4497,17 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
             UiLayout pageLayout = listLayout();
             ScrollController pageScroll = listScroll();
             if (contextMenu.hasPlayerCardMenu()) {
-                int row = contextMenu.hitPlayerCardRow(mx, my);
-                if (row >= 0 && button == 0) {
+                int visualRow = contextMenu.hitPlayerCardRow(mx, my);
+                if (visualRow >= 0 && button == 0) {
+                    var addonAction = contextMenu.addonActionAt(visualRow);
+                    if (addonAction != null) return screenClick("playerMenuAddon",
+                            java.util.List.of(addonAction.id(), contextMenu.currentOrLastPlayer()), () -> {
+                                contextMenu.close();
+                                addonAction.run();
+                                playPointerSound();
+                            });
+                    int row = contextMenu.hostActionAt(visualRow);
+                    if (row < 0) return ClickTarget.blocked();
                     return screenClick("playerMenu", java.util.List.of(row, contextMenu.currentOrLastPlayer()), () -> {
                         contextActions.performPlayerCardAction(row);
                         playPointerSound();
@@ -4542,12 +4551,16 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
             if (hit == null) return null;
             Runnable action = switch (hit.row().kind()) {
                 case DIVIDER -> button == 0 ? () -> {
-                    conversationListPage.togglePrivateGroup();
+                    conversationListPage.toggleGroup(hit.row());
                     playPointerSound();
                 } : null;
                 case PUBLIC -> button == 0 ? AtomChatScreen.this::openWorldChat : null;
                 case CHANNEL -> button == 0 ? () -> {
                     if (channelFeed.open(hit.row().channel().entry().key())) pageScroll.scrollTo(0, false);
+                } : null;
+                case ADDON -> button == 0 ? () -> {
+                    if (hit.row().contribution() instanceof com.atom.chat.api.ui.ConversationUi.Channel addon
+                            && addon.available()) pushNav(NavPage.addonDetail(addon.pageId()));
                 } : null;
                 case PLAYER -> switch (button) {
                     case 0 -> () -> openPrivateChat(hit.row().player());
@@ -4560,9 +4573,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
                 default -> null;
             };
             if (action == null) return ClickTarget.blocked();
-            Object row = hit.row().channel() != null ? hit.row().channel().entry().key()
-                    : hit.row().player() == null ? hit.row().kind() : hit.row().player();
-            return new ClickTarget(new ScreenClick(topNav(), "conversation", row),
+            return new ClickTarget(new ScreenClick(topNav(), "conversation", hit.row().clickIdentity()),
                     () -> conversationListPage.pulseRow(hit.index()), () -> {}, () -> {
                         contextMenu.close();
                         action.run();
@@ -4835,10 +4846,17 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         private ClickTarget contextMenuTarget(float mx, float my) {
             ChatMessage selected = contextMenu.currentRow();
             if (selected == null) return null;
-            int row = contextMenu.hitRow(mx, my);
-            if (row < 0) return null;
+            int visualRow = contextMenu.hitRow(mx, my);
+            if (visualRow < 0) return null;
+            var addonAction = contextMenu.addonActionAt(visualRow);
+            if (addonAction != null) return screenClick("messageMenuAddon",
+                    java.util.List.of(selected.getId(), addonAction.id()), () -> {
+                        contextMenu.close();
+                        addonAction.run();
+                        playPointerSound();
+                    });
             boolean avatar = contextMenu.isAvatarMode();
-            var itemAction = contextMenu.itemActionAt(row);
+            var itemAction = contextMenu.itemActionAt(visualRow);
             if (itemAction != null) {
                 return screenClick("itemCardAction", java.util.List.of(selected.getId(), itemAction.id()), () -> {
                     contextMenu.close();
@@ -4848,6 +4866,8 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
                     }
                 });
             }
+            int row = contextMenu.hostActionAt(visualRow);
+            if (row < 0) return ClickTarget.blocked();
             return screenClick("messageMenu", java.util.List.of(selected.getId(), avatar, row), () -> {
                 if (avatar) {
                     contextActions.performAvatarMenuAction(row, menuMessageOf(selected));

@@ -12,6 +12,8 @@ import com.atom.chat.chat.ChatMessage;
 import com.atom.chat.chat.ChatStore;
 import com.atom.chat.chat.PlayerRef;
 import com.atom.chat.chat.PrivateChatStore;
+import com.atom.chat.api.ui.ConversationUi;
+import com.atom.chat.api.ui.UiContributions;
 import com.atom.chat.channel.ChannelFeed;
 import com.atom.chat.channel.ChannelInbox;
 import com.atom.chat.font.FontManager;
@@ -20,7 +22,9 @@ import com.atom.chat.render.SkiaImages;
 import com.atom.lib.design.atomchat.SkiaDraw;
 import com.atom.chat.render.SkiaFontRenderer;
 import com.atom.chat.render.CardShadowReach;
+import com.atom.chat.settings.SettingsGroupFrontend;
 import com.atom.chat.settings.SettingsSectionPage;
+import com.atom.chat.ui.FoldableSectionHeader;
 import com.atom.chat.ui.Animations;
 import com.atom.lib.design.atomchat.AppIcons;
 import com.atom.chat.ui.PanelOpenMotion;
@@ -163,48 +167,83 @@ public final class ConversationListPage {
     private int hoverRowIndex = -1;
     private int hoveredIndex = -1;
     private long lastFrameMs = System.currentTimeMillis();
-    private boolean privateCollapsed;
-    private float privateExpansion = 1.0F;
+    private final Map<String, FoldState> folds = new HashMap<>();
+    private final Map<String, Float> headerHeights = new HashMap<>();
     private long foldMeasuredAtMs = System.currentTimeMillis();
-    private static final float FOLD_TAU_MS = SettingsSectionPage.GROUP_FOLD_TAU_MS;
-    private static final float FOLD_MIN_DRAWN = 0.01F;
+    private static final float FOLD_TAU_MS = SettingsGroupFrontend.FOLD_TAU_MS;
+    private static final float FOLD_MIN_DRAWN = SettingsGroupFrontend.MIN_DRAWN;
+    private static final ConversationUi.Group PRIVATE_HEADER = new ConversationUi.Group(
+            "atomchat.conversation.private_group", com.atom.chat.ui.TablerIcons.MESSAGE_DOTS, true);
 
-    public void togglePrivateGroup() {
-        privateCollapsed = !privateCollapsed;
-        if (!Animations.enabled()) {
-            privateExpansion = privateCollapsed ? 0.0F : 1.0F;
+    private static final class FoldState {
+        private boolean expanded;
+        private float progress;
+
+        private FoldState(boolean expanded) {
+            this.expanded = expanded;
+            progress = expanded ? 1.0F : 0.0F;
         }
     }
 
-    private float rowHeight(Row row) {
-        return row.kind() == RowKind.DIVIDER ? DIVIDER_H
-                : ROW_H * (row.kind() == RowKind.PLAYER ? privateExpansion : 1.0F);
+    public void toggleGroup(Row header) {
+        var fold = folds.get(header.id());
+        if (fold == null) return;
+        fold.expanded = !fold.expanded;
+        if (!Animations.enabled()) fold.progress = fold.expanded ? 1.0F : 0.0F;
     }
 
-    /** Each gap belongs to the following row, including the first private gap. */
+    private float rowExpansion(Row row) {
+        var fold = row.groupId() == null ? null : folds.get(row.groupId());
+        return fold == null ? 1.0F : fold.progress;
+    }
+
+    private boolean rowInteractive(Row row) {
+        var fold = row.groupId() == null ? null : folds.get(row.groupId());
+        return fold == null || fold.expanded && fold.progress >= FOLD_MIN_DRAWN;
+    }
+
+    private float rowHeight(Row row) {
+        return row.kind() == RowKind.DIVIDER ? headerHeights.getOrDefault(row.id(), DIVIDER_H)
+                : ROW_H * rowExpansion(row);
+    }
+
     private float rowAdvance(List<Row> rows, int index) {
-        float gap = index + 1 < rows.size()
-                ? ROW_GAP * (rows.get(index + 1).kind() == RowKind.PLAYER ? privateExpansion : 1.0F)
-                : 0.0F;
+        float gap = index + 1 < rows.size() ? ROW_GAP * rowExpansion(rows.get(index + 1)) : 0.0F;
         return rowHeight(rows.get(index)) + gap;
     }
 
-    public enum RowKind { PUBLIC, PLAYER, DIVIDER, CHANNEL }
+    public enum RowKind { PUBLIC, PLAYER, DIVIDER, CHANNEL, ADDON }
 
     public record Row(RowKind kind, PlayerRef player, ChatMessage latest,
-                      int unread, boolean online, boolean blocked, ChannelInbox.Row channel) {
+                      int unread, boolean online, boolean blocked, ChannelInbox.Row channel,
+                      String id, String groupId, ConversationUi.Item contribution) {
         public Row(RowKind kind, PlayerRef player, ChatMessage latest, int unread, boolean online, boolean blocked) {
             this(kind, player, latest, unread, online, blocked, null);
         }
 
+        public Row(RowKind kind, PlayerRef player, ChatMessage latest, int unread, boolean online,
+                   boolean blocked, ChannelInbox.Row channel) {
+            this(kind, player, latest, unread, online, blocked, channel, null, null, null);
+        }
+
+        private Row inSlot(String id, String groupId) {
+            return new Row(kind, player, latest, unread, online, blocked, channel, id, groupId, contribution);
+        }
+
+        public Object clickIdentity() {
+            String route = contribution instanceof ConversationUi.Channel addon ? addon.pageId() : null;
+            return new RowIdentity(id, groupId, kind, route);
+        }
+
         public String title() {
+            if (contribution instanceof ConversationUi.Channel addon) return tr(addon.titleKey());
             if (channel != null) return channel.entry().label();
-            if (kind == RowKind.PUBLIC) {
-                return tr("atomchat.conversation.world");
-            }
+            if (kind == RowKind.PUBLIC) return tr("atomchat.conversation.world");
             return player != null ? player.realName() : "";
         }
     }
+
+    private record RowIdentity(String id, String groupId, RowKind kind, String route) {}
 
     public record RowHit(Row row, int index, float x, float y, float w, float h) {
         public boolean contains(float px, float py) {
@@ -288,20 +327,66 @@ public final class ConversationListPage {
         // is always row 0.
         List<Row> sortedPlayers = new ArrayList<>(all.subList(1, all.size()));
         sortedPlayers.sort(PLAYER_ORDER);
-        List<Row> result = new ArrayList<>();
-        result.add(new Row(RowKind.PUBLIC, null, latestPublic(), ChatStore.publicUnread(), true, false));
+        var defaults = new ArrayList<UiContributions.Entry<ConversationUi.Item>>();
+        var hostRows = new HashMap<String, Row>();
+        addHostRow(defaults, hostRows, ConversationUi.PUBLIC, all.get(0));
         for (var channel : ChannelInbox.INSTANCE.rows(System.nanoTime())) {
-            result.add(new Row(RowKind.CHANNEL, null, null, channel.unread(), true, false, channel));
+            var key = channel.entry().key();
+            String id = ConversationUi.serverChannel(key.backend(), key.channel());
+            addHostRow(defaults, hostRows, id,
+                    new Row(RowKind.CHANNEL, null, null, channel.unread(), true, false, channel, id, null, null));
         }
-        if (!sortedPlayers.isEmpty()) {
-            result.add(divider());
+        defaults.add(new UiContributions.Entry<>(ConversationUi.PRIVATE, PRIVATE_HEADER));
+        var privateItems = new ArrayList<UiContributions.Entry<ConversationUi.Member>>();
+        for (var row : sortedPlayers) {
+            String name = row.player().realName();
+            if (name == null) continue;
+            String id = ConversationUi.player(name);
+            privateItems.add(new UiContributions.Entry<>(id, ConversationUi.HostRow.INSTANCE));
+            hostRows.put(id, row);
         }
-        result.addAll(sortedPlayers);
-        return result;
+
+        var result = new ArrayList<Row>();
+        boolean sandbox = com.atom.chat.onboarding.TutorialSandbox.active();
+        for (var item : sandbox ? defaults : ConversationUi.items().resolve(defaults)) {
+            if (item.value() instanceof ConversationUi.Member member) {
+                addMember(result, hostRows, item.id(), null, member);
+            } else if (item.value() instanceof ConversationUi.Group group) {
+                String id = item.id();
+                List<UiContributions.Entry<ConversationUi.Member>> members =
+                        ConversationUi.PRIVATE.equals(id) ? privateItems : List.of();
+                if (!sandbox) members = ConversationUi.members(id).resolve(members);
+                var children = new ArrayList<Row>();
+                for (var entry : members) addMember(children, hostRows, entry.id(), id, entry.value());
+                if (children.isEmpty() && group == PRIVATE_HEADER) continue;
+                folds.computeIfAbsent(id, key -> new FoldState(group.initiallyExpanded()));
+                result.add(new Row(RowKind.DIVIDER, null, null, 0, false, false, null, id, null, group));
+                result.addAll(children);
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private static void addHostRow(List<UiContributions.Entry<ConversationUi.Item>> defaults,
+                                   Map<String, Row> rows, String id, Row row) {
+        defaults.add(new UiContributions.Entry<>(id, ConversationUi.HostRow.INSTANCE));
+        rows.put(id, row);
+    }
+
+    private static void addMember(List<Row> rows, Map<String, Row> hostRows, String id, String groupId,
+                                  ConversationUi.Member member) {
+        if (member instanceof ConversationUi.Channel addon) {
+            if (addon.available()) rows.add(new Row(RowKind.ADDON, null, null, addon.unreadCount(), true,
+                    false, null, id, groupId, addon));
+        } else {
+            Row hostRow = hostRows.get(id);
+            if (hostRow != null) rows.add(hostRow.inSlot(id, groupId));
+        }
     }
 
     static Row divider() {
-        return new Row(RowKind.DIVIDER, null, null, 0, false, false);
+        return new Row(RowKind.DIVIDER, null, null, 0, false, false, null,
+                ConversationUi.PRIVATE, null, PRIVATE_HEADER);
     }
 
     private static List<PlayerRef> onlinePlayers() {
@@ -355,10 +440,19 @@ public final class ConversationListPage {
         long now = UiStagger.frameTimeMillis();
         float dt = Math.min(50.0F, Math.max(0.0F, now - foldMeasuredAtMs));
         foldMeasuredAtMs = now;
-        float target = privateCollapsed ? 0.0F : 1.0F;
-        privateExpansion = Animations.enabled()
-                ? UiMotion.expApproach(privateExpansion, target, dt, FOLD_TAU_MS) : target;
         List<Row> rows = rows();
+        for (var fold : folds.values()) {
+            float target = fold.expanded ? 1.0F : 0.0F;
+            fold.progress = Animations.enabled()
+                    ? UiMotion.expApproach(fold.progress, target, dt, FOLD_TAU_MS) : target;
+        }
+        headerHeights.clear();
+        float width = FoldableSectionHeader.bounds(layout.list, 0, DIVIDER_H).w();
+        for (var row : rows) {
+            if (row.contribution() instanceof ConversationUi.Group group) {
+                headerHeights.put(row.id(), FoldableSectionHeader.height(tr(group.titleKey()), width, true));
+            }
+        }
         float total = UiTokens.ROOT_CONTENT_GAP;
         for (int i = 0; i < rows.size(); i++) {
             total += rowAdvance(rows, i);
@@ -367,7 +461,7 @@ public final class ConversationListPage {
     }
 
     static boolean showEmptyPlayerNotice(List<Row> rows) {
-        return rows.stream().noneMatch(row -> row.kind() == RowKind.PLAYER || row.kind() == RowKind.CHANNEL);
+        return rows.stream().noneMatch(row -> row.kind() == RowKind.PLAYER || row.kind() == RowKind.CHANNEL || row.kind() == RowKind.ADDON);
     }
 
     public void render(Canvas canvas, UiLayout layout, float vmx, float vmy, float scrollY) {
@@ -410,7 +504,8 @@ public final class ConversationListPage {
             for (int i = 0; i < rows.size(); i++) {
                 Row row = rows.get(i);
                 float h = rowHeight(row);
-                if ((row.kind() != RowKind.PLAYER || privateExpansion >= FOLD_MIN_DRAWN)
+                float expansion = rowExpansion(row);
+                if (expansion >= FOLD_MIN_DRAWN
                         && y + h >= layout.list.y() && y <= layout.list.bottom()) {
                     if (row.kind() == RowKind.DIVIDER) {
                         RowHit rect = rowRect(i, layout, y);
@@ -440,7 +535,7 @@ public final class ConversationListPage {
                                     styleDx, staggerIndex, now);
                             press.begin(canvas, rect.x() + rect.w() / 2.0F, y + h / 2.0F);
                             try {
-                                drawDivider(canvas, rect.x(), y, rect.w(), h);
+                                drawDivider(canvas, row, new UiLayout.Rect(rect.x(), y, rect.w(), h));
                             } finally {
                                 canvas.restore();
                             }
@@ -471,16 +566,16 @@ public final class ConversationListPage {
                         // ZOOM settles it from 0.97. The axis decides which one,
                         // so a SLIDE row never also rises.
                         float styleDx = styleDriftDx(axis, staggerIndex, now);
-                        boolean stylePainted = rowAlpha < .995F || row.kind() == RowKind.PLAYER && privateExpansion < 1;
+                        boolean stylePainted = rowAlpha < .995F || expansion < 1.0F;
                         PressScale bounce = rowScale.computeIfAbsent(i, k -> PressScale.bounce());
                         bounce.update(over, pulsing, dt, Animations.enabled(), rect.w());
                         float bounceScale = bounce.scale();
                         float hitScale = stylePainted ? UiStagger.itemStyleZoomScale(entrance, staggerIndex, now, axis) : 1;
                         if (row.kind() == RowKind.PUBLIC) hitScale *= bounceScale;
                         staggerHits.add(new UiLayout.Rect(rect.x(), y, rect.w(), h), stylePainted ? styleDx : 0,
-                                rowRise + (row.kind() == RowKind.PLAYER ? UiTokens.SETTINGS_FOLD_LIFT * (1 - privateExpansion) : 0),
+                                rowRise + (UiTokens.SETTINGS_FOLD_LIFT * (1 - expansion)),
                                 hitScale);
-                        if (row.kind() == RowKind.PLAYER && privateExpansion < 1.0F) {
+                        if (expansion < 1.0F) {
                             canvas.save();
                             try {
                                 // The clip runs to the row's sunk position so the
@@ -493,12 +588,12 @@ public final class ConversationListPage {
                                 // The fold opens the row downward on top of its
                                 // entrance travel, so the layer has to hold
                                 // both before the shadow reach is added.
-                                float foldLift = UiTokens.SETTINGS_FOLD_LIFT * (1.0F - privateExpansion);
-                                try (Paint alpha = new Paint().setAlphaf(privateExpansion * rowAlpha)) {
+                                float foldLift = UiTokens.SETTINGS_FOLD_LIFT * (1.0F - expansion);
+                                try (Paint alpha = new Paint().setAlphaf(expansion * rowAlpha)) {
                                     canvas.saveLayer(CardShadowReach.layerRect(
                                             layout.list.x(), y, layout.list.w(), h,
                                             foldLift + rowRise, styleDx), alpha);
-                                    float maskOpacity = com.atom.chat.render.CardBackdrop.pushMaskOpacity(privateExpansion * rowAlpha);
+                                    float maskOpacity = com.atom.chat.render.CardBackdrop.pushMaskOpacity(expansion * rowAlpha);
                                     try {
                                         canvas.translate(0.0F, foldLift + rowRise);
                                         applyStyleMotion(canvas, axis,
@@ -589,29 +684,11 @@ public final class ConversationListPage {
         }
     }
 
-    /** Left-aligned bold section heading with a rule underneath (Plan A). */
-    private void drawDivider(Canvas canvas, float x, float y, float w, float h) {
-        Font font = FontManager.boldFont(UiTokens.SETTINGS_TILE_TITLE);
-        int lineColor = textSecondary(120);
-        String text = tr("atomchat.conversation.private_group");
-        float padX = UiTokens.s(4);
-        float textX = x + padX;
-        float rightX = x + w - padX;
-        float cy = y + h / 2.0F;
-        com.atom.chat.render.DotTexture.drawTrail(canvas,
-                new UiLayout.Rect(textX, cy - UiTokens.DOT_TRAIL_HEIGHT / 2F,
-                        Math.max(0F, rightX - textX - UiTokens.SETTINGS_LABEL_H), UiTokens.DOT_TRAIL_HEIGHT),
-                AtomChatConfig.get().textSecondaryColor);
-        SkiaFontRenderer.drawText(canvas, font,
-                SkiaFontRenderer.truncate(font, text,
-                        Math.max(0.0F, rightX - textX - UiTokens.SETTINGS_LABEL_H)),
-                textX, SkiaFontRenderer.centerBaselineY(font, cy), textPrimary());
-        float chevron = UiTokens.SETTINGS_FOLD_CHEVRON_SIZE;
-        SettingsSectionPage.drawChevron(canvas, rightX - chevron / 2.0F, cy, chevron,
-                privateExpansion, textPrimary());
-        float lineY = y + h - UiTokens.s(5);
-        CornerGeometry.drawRoundedRect(canvas, textX, lineY,
-                Math.max(0.0F, rightX - textX), UiTokens.s(1), UiTokens.s(0.5F), lineColor);
+    private void drawDivider(Canvas canvas, Row row, UiLayout.Rect bounds) {
+        var group = (ConversationUi.Group) row.contribution();
+        var fold = folds.get(row.id());
+        FoldableSectionHeader.draw(canvas, bounds, tr(group.titleKey()), group.icon(), true,
+                fold == null ? 1.0F : fold.progress);
     }
 
     private static float cardX(UiLayout layout) {
@@ -647,14 +724,11 @@ public final class ConversationListPage {
     private RowHit rowRect(int index, UiLayout layout, float y) {
         List<Row> rows = rows();
         Row row = rows.get(index);
-        boolean divider = row.kind() == RowKind.DIVIDER;
-        float x = divider
-                ? layout.list.x() + UiTokens.ROW_CLIP_INSET
-                : cardX(layout);
-        float w = divider
-                ? layout.list.w() - UiTokens.ROW_CLIP_INSET * 2.0F
-                : cardW(layout);
-        return new RowHit(row, index, x, y, w, rowHeight(row));
+        float height = rowHeight(row);
+        UiLayout.Rect bounds = row.kind() == RowKind.DIVIDER
+                ? FoldableSectionHeader.bounds(layout.list, y, height)
+                : new UiLayout.Rect(cardX(layout), y, cardW(layout), height);
+        return new RowHit(row, index, bounds.x(), bounds.y(), bounds.w(), bounds.h());
     }
 
     /**
@@ -672,8 +746,7 @@ public final class ConversationListPage {
         for (int i = 0; i < rows.size(); i++) {
             Row row = rows.get(i);
             RowHit hit = rowRect(i, layout, y);
-            if ((row.kind() != RowKind.PLAYER || privateExpansion >= FOLD_MIN_DRAWN)
-                    && hit.contains(vmx, vmy)) {
+            if (rowInteractive(row) && hit.contains(vmx, vmy)) {
                 return hit;
             }
             y += rowAdvance(rows, i);
@@ -753,10 +826,12 @@ public final class ConversationListPage {
             float radius = iconSize / 2F;
             com.atom.chat.render.AvatarRing.drawAddon(canvas, iconX + radius, iconY + radius, radius,
                     UiTokens.rim(AtomChatAppearance.theme()), com.atom.chat.render.ChatAppearance.current().panelAvatarFrame());
-        } else if (row.kind == RowKind.CHANNEL) {
+        } else if (row.kind == RowKind.CHANNEL || row.kind == RowKind.ADDON) {
             CornerGeometry.drawRoundedRect(canvas, iconX, iconY, iconSize, iconSize, iconRadius,
                     Color.makeARGB(60, 255, 255, 255));
-            drawIconCentered(canvas, AppIcons.ICON_GLOBE_PATH,
+            Path icon = row.contribution() instanceof ConversationUi.Channel addon && addon.icon() != null
+                    ? addon.icon() : AppIcons.ICON_GLOBE_PATH;
+            drawIconCentered(canvas, icon,
                     iconX + iconSize / 2.0F, iconY + iconSize / 2.0F, s(26),
                     textPrimary());
         } else if (row.player() != null) {
@@ -816,6 +891,9 @@ public final class ConversationListPage {
         float maxPreviewW = Math.max(0.0F, x + w - textX - s(8) - (badgeW > 0 ? badgeW + s(8) : 0.0F));
         String preview = row.channel() == null ? previewText(row)
                 : row.channel().entry().key().backend() + " · " + tr("atomchat.channels.read_only");
+        if (row.contribution() instanceof ConversationUi.Channel addon && addon.summaryKey() != null) {
+            preview = tr(addon.summaryKey());
+        }
         if (preview == null || preview.isBlank()) {
             preview = tr("atomchat.conversation.start");
         }

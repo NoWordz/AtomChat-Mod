@@ -1,6 +1,6 @@
 # AtomChat Java 界面扩展指南
 
-从 0.9.8 起，Fabric 1.21.1、NeoForge 1.21.1 和 Forge 1.20.1 提供同一套公开预览接口。把对应的 AtomChat JAR 加入客户端附属 Mod 的编译依赖。Fabric 使用构建工具重映射正式 JAR。使用 Skija 图标或画布的示例以主模组所用的 Skija 版本编译，运行时由主模组提供。
+以下是 AtomChat 1.0.0 候选的 Java 界面接口，覆盖 [七个安装目标](../versions/targets.json)。旧版附属可继续使用此前的公开接口。把对应的 AtomChat JAR 加入客户端附属 Mod 的编译依赖。Fabric 使用构建工具重映射正式 JAR。使用 Skija 图标或画布的示例以主模组所用的 Skija 版本编译，运行时由主模组提供。
 
 ## 注册时机和顺序
 
@@ -21,6 +21,25 @@
 | 本地物品卡操作 | `ItemCardActions.register` 将客户端动作加入物品卡菜单，配合 `ItemCardItems.copyStack` 取得原生物品及其标签或组件。点击前会重新检查动作的可用状态。常规卡片网络动作沿用原协议，本地回调仅由客户端构造。 |
 
 样例附属走真实的 AtomChat 输入、设置和导航入口，并使用已安装的 JEI 查看配方。 [三端示例与构建命令](../examples/jei/README.md)
+
+## 频道列表和聊天页
+
+- `ConversationUi.items()` 解析聊天首页的根列表。`ConversationUi.PUBLIC` 是原版公屏入口，`ConversationUi.PRIVATE` 是私聊组。用 `ConversationUi.serverChannel(backend, channel)` 取得协商后的服务器频道锚点。
+- `ConversationUi.Group` 创建折叠组，`ConversationUi.members(groupId)` 提供组内的有序槽位。私聊玩家槽位可用 `ConversationUi.player(profileName)` 定位。频道或组的标题使用本地资源包翻译键，频道可提供副标题、图标和未读计数。
+- `ConversationUi.Channel` 引用 `NavigationUi.registerPage` 注册的路由。给 `NavigationUi.Page` 传可用性判断，可随会话失效或权限撤销隐藏行。已经打开的视图在使用时重新判定，失效后关闭该视图并停止接收动作。附属负责在切换服务器或退出时更新自己的会话快照。
+- 公聊和私聊的输入栏及工具菜单沿用 `ComposerUi`。媒体、搜索、玩家选择、表情和常用语通过各自的输入栏及菜单入口操作。
+- `ContextMenuUi.actions(scope)` 开放气泡、头像和聊天列表玩家卡的菜单动作。可用 `builtIn("copy")`、`builtIn("quote")`、`builtIn("save")`、`builtIn("react")`、`builtIn("mention")`、`builtIn("whisper")`、`builtIn("tp")`、`builtIn("profile")` 和 `builtIn("block")` 定位。槽位随当前消息类型、权限和菜单而变化。物品卡动作也可用注册时的动作 ID 作为锚点。
+
+## 个人、服主界面、HUD 和教程
+
+| 模块 | 扩展入口 |
+| --- | --- |
+| 个人与其他玩家资料 | `ProfileUi.blocks(scope)`、`information(scope)`、`actions(scope, area)`。通过 `SELF` 或 `DETAIL` 选择页面。内置条目 ID 见 `ProfileUi`。新增动作接收当前查看的资料主体，宿主管理身份和保存。 |
+| 服主配置 | `ServerConfigUi.groups(scope)`、`rows(scope, groupId)`。通过作用域定位托管、资源包、模板或编辑子页。附属行可展示说明或执行本地操作。旧配置字段及保存权限沿用服务器规则。 |
+| 聊天 HUD、局内通知 | `OverlayUi.layers(surface)`。每个界面的默认层可用 `OverlayUi.builtIn(surface)` 定位。在对应宿主渲染有实际内容的帧中，附属按顺序收到裁剪后的 Skia 画布和边界。附属回调仅在当前绘制调用内使用画布。 |
+| 标题与教程文案 | `TextUi.parts(surface, route)`。导航页用 `NavigationUi.route(nav)` 的 ID，教程步骤用 `atomchat:tutorial/<步骤键>`。默认文案的锚点是 `TextUi.ORIGINAL`。教程的焦点、按钮和进度由宿主管理。 |
+
+安装 [界面扩展示例](../examples/ui-extension/README.md) 可看到附属频道、折叠组和模拟会话状态。示例用本地数据展示登录、只读和撤权入口。
 
 ## 逐项注册外观
 

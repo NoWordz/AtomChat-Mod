@@ -53,6 +53,7 @@ import com.atom.chat.wallpaper.WallpaperPresets.Preset;
 import com.atom.chat.wallpaper.WallpaperStore;
 import java.io.InputStream;
 import java.nio.file.Path;
+import com.atom.chat.ui.FoldableSectionHeader;
 import com.atom.chat.ui.UiLayout;
 import com.atom.chat.ui.UiMotion;
 import com.atom.lib.design.atomchat.DesignHost;
@@ -823,7 +824,7 @@ public final class SettingsSectionPage {
         if (kind == RowKind.LABEL) {
             String title = tr(row.labelKey());
             return title.equals(row.labelKey()) ? base
-                    : SettingsGroupPaint.height(title, rowCardWidth(layout), foldableGroup(row) != null);
+                    : FoldableSectionHeader.height(title, rowCardWidth(layout), foldableGroup(row) != null);
         }
         if (compact != null) base = compact.height();
         if (kind == RowKind.COLOR) {
@@ -3204,7 +3205,7 @@ public final class SettingsSectionPage {
      */
     private void drawLabel(Canvas canvas, Row row, UiLayout.Rect rect) {
         String group=foldableGroup(row);
-        SettingsGroupPaint.draw(canvas,rect,tr(row.labelKey()),SettingsGroupIcons.forLabel(row.labelKey()),group!=null,group==null?1:expansionOf(group));
+        FoldableSectionHeader.draw(canvas,rect,tr(row.labelKey()),SettingsGroupIcons.forLabel(row.labelKey()),group!=null,group==null?1:expansionOf(group));
     }
 
     /** Small fold indicator: one right-pointing triangle — the collapsed

@@ -1,0 +1,24 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="atomchat_session_example"
+version="${version}"
+displayName="AtomChat Session Example"
+description="An AtomChat example with a local session and a permission-gated channel."
+displayTest="IGNORE_ALL_VERSION"
+
+[[dependencies.atomchat_session_example]]
+modId="atomchat"
+mandatory=true
+versionRange="[1.0.0-Preview,)"
+ordering="AFTER"
+side="CLIENT"
+
+[[dependencies.atomchat_session_example]]
+modId="minecraft"
+mandatory=true
+versionRange="[${minecraft},${upper})"
+ordering="NONE"
+side="BOTH"

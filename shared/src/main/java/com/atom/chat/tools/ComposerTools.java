@@ -333,7 +333,10 @@ public final class ComposerTools implements InputHandler {
     @Override public boolean onChar(char chr, int modifiers) { return menu.isOpen(); }
     @Override public boolean onScroll(double x, double y, double horizontal, double vertical) {
         if (menu.isOpen()) { menu.scroll(host.layout(), vertical); return true; }
-        if (searching()) { if (vertical != 0) search.move(vertical > 0 ? -1 : 1); return true; }
+        if (searching()) {
+            search.wheel(vertical);
+            return true;
+        }
         return false;
     }
     @Override public boolean onDrag(double x, double y, int button, double dx, double dy) { return menu.isOpen(); }

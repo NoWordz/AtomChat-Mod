@@ -1,5 +1,7 @@
 package com.atom.chat.render;
 
+import com.atom.chat.api.ui.OverlayUi;
+
 import com.atom.chat.AtomChat;
 import com.atom.chat.api.card.CardRenderRegistry;
 import com.atom.chat.api.card.CardStateStore;
@@ -305,8 +307,23 @@ public final class ChatHudRenderer {
             }, fittedViewport.density(), (canvas, ignored) -> {
                 paintingStarted = true;
                 prepareInk(config, fittedViewport, graphics.inkGeneration());
-                paintRows(canvas, fittedViewport, viewport.transform(), ownUuid, ownName, unknownName,
-                        opacity, visibility, now, gpuInk);
+                if (OverlayUi.extended(OverlayUi.Surface.CHAT)) {
+                    int save = canvas.save();
+                    try {
+                        viewport.transform().apply(canvas, 1F / fittedViewport.guiPerUnit());
+                        OverlayUi.paint(OverlayUi.Surface.CHAT, canvas,
+                                new com.atom.chat.ui.UiLayout.Rect(fittedViewport.x(),
+                                        Math.max(0F, fittedViewport.bottom() - fittedViewport.height()),
+                                        fittedViewport.width(), fittedViewport.height()),
+                                () -> paintRows(canvas, fittedViewport, HudTransform.IDENTITY, ownUuid, ownName,
+                                        unknownName, opacity, visibility, now, gpuInk));
+                    } finally {
+                        canvas.restoreToCount(save);
+                    }
+                } else {
+                    paintRows(canvas, fittedViewport, viewport.transform(), ownUuid, ownName, unknownName,
+                            opacity, visibility, now, gpuInk);
+                }
             });
         } catch (RuntimeException | LinkageError error) {
             failed = true;

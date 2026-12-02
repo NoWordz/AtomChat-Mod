@@ -93,10 +93,7 @@ public final class AvatarCompanionServer {
     }
 
     /**
-     * Announces the new avatar to every client so their cached (or
-     * negative-cached) copy is dropped and re-requested this session — a cache
-     * wipe otherwise waits for the next join. Fabric's {@code send} silently
-     * skips receivers that did not register the channel.
+     * Invalidates the cached avatar on peers that support the notification channel.
      */
     private static void broadcastChanged(ServerPlayerEntity uploader, UUID uuid) {
         var server = uploader.getServer();
@@ -104,11 +101,14 @@ public final class AvatarCompanionServer {
             return;
         }
         for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
-            ServerPlayNetworking.send(p, new AvatarPayloads.AvatarChangedPayload(uuid));
+            if (ServerPlayNetworking.canSend(p, AvatarPayloads.AvatarChangedPayload.ID)) {
+                ServerPlayNetworking.send(p, new AvatarPayloads.AvatarChangedPayload(uuid));
+            }
         }
     }
 
     private static void handleRequest(ServerPlayerEntity player, UUID uuid) {
+        if (!ServerPlayNetworking.canSend(player, AvatarPayloads.AvatarDataPayload.ID)) return;
         if (!com.atom.chat.config.AtomChatServerConfig.get().hostingEnabled) {
             // Master switch off: answer the normal "no custom avatar" shape so
             // the client silently keeps showing skins.

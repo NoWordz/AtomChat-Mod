@@ -1,0 +1,19 @@
+{
+  "atomchat_session_example.connection_group": "Connection",
+  "atomchat_session_example.session_group": "Session channels",
+  "atomchat_session_example.connection": "Open session controls",
+  "atomchat_session_example.channel": "Member channel",
+  "atomchat_session_example.guest": "Guest",
+  "atomchat_session_example.member": "Signed in · can send",
+  "atomchat_session_example.read_only": "Signed in · read only",
+  "atomchat_session_example.disconnected": "Disconnected",
+  "atomchat_session_example.login": "Sign in locally",
+  "atomchat_session_example.reconnect": "Reconnect as guest",
+  "atomchat_session_example.open": "Open channel",
+  "atomchat_session_example.make_read_only": "Make read only",
+  "atomchat_session_example.restore_write": "Restore sending",
+  "atomchat_session_example.revoke": "Revoke access",
+  "atomchat_session_example.disconnect": "Disconnect",
+  "atomchat_session_example.send": "Send demo message",
+  "atomchat_session_example.sent": "Demo messages sent"
+}

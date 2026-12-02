@@ -1,6 +1,7 @@
 package com.atom.chat.net;
 import com.atom.chat.reaction.ReactionFingerprint;
 import java.util.UUID;
+import net.minecraft.network.chat.OutgoingChatMessage;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
@@ -17,6 +18,10 @@ public final class ReactionPacketIdentity {
         if(packet instanceof ClientboundDisguisedChatPacket p) return ReactionFingerprint.contentKey("disguised",json(p.message(),registries));
         return null;
     }
+    public static Component source(OutgoingChatMessage message) {
+        return message instanceof OutgoingChatMessage.Disguised ? message.content() : null;
+    }
+
     public static Object source(Packet<?> packet) {
         if(packet instanceof ClientboundSystemChatPacket p) return p.content();
         if(packet instanceof ClientboundDisguisedChatPacket p) return p.message();

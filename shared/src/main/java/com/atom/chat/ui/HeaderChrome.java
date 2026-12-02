@@ -1,5 +1,8 @@
 package com.atom.chat.ui;
 
+import com.atom.chat.api.ui.NavigationUi;
+import com.atom.chat.api.ui.TextUi;
+
 
 import com.atom.lib.design.atomchat.UiTokens;
 import com.atom.chat.nav.AppPage;
@@ -171,6 +174,12 @@ public final class HeaderChrome {
     }
 
     public String shellTitleFor(NavPage nav) {
+        String title = builtInTitle(nav);
+        if (com.atom.chat.onboarding.TutorialSandbox.active()) return title;
+        return TextUi.resolve(TextUi.Surface.HEADER, NavigationUi.route(nav), title, host::label);
+    }
+
+    private String builtInTitle(NavPage nav) {
         if (nav.page() == AppPage.PRIVATE_CHAT && nav.target() != null) {
             return nav.target().realName();
         }

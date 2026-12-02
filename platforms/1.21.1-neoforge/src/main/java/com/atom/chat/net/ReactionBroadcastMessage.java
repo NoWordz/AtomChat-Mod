@@ -14,7 +14,7 @@ public final class ReactionBroadcastMessage implements OutgoingChatMessage {
     }
     @Override public Component content() { return delegate.content(); }
     @Override public void sendToPlayer(ServerPlayer receiver,boolean filtered,net.minecraft.network.chat.ChatType.Bound bound) {
-        Object source = delegate instanceof OutgoingChatMessage.Disguised ? delegate.content() : null;
+        Object source = ReactionPacketIdentity.source(delegate);
         try (var scope = ReactionCompanionServer.broadcastDelivery(receiver,source,id)) {
             if (cardDelivery == null) {
                 delegate.sendToPlayer(receiver,filtered,bound);

@@ -1,5 +1,8 @@
 package com.atom.chat.config;
 
+import com.atom.chat.api.ui.ServerConfigUi;
+import com.atom.chat.api.ui.UiContributions;
+
 import com.atom.chat.render.ScrollEdgeFade;
 import com.atom.chat.render.CornerGeometry;
 import com.atom.chat.render.ChromeMaterial;
@@ -76,6 +79,7 @@ public final class ServerConfigPage {
     private final Set<String> failedImages=new HashSet<>();
     private final LinkedHashMap<String,Image> images=new LinkedHashMap<>();
     private final List<Hit> hits=new ArrayList<>();
+    private final Map<String, ServerConfigUi.Line> extensionRows = new HashMap<>();
     private final UiStagger.Entrance entrance=new UiStagger.Entrance();
     private ConfirmationDialog confirmation=new ConfirmationDialog();
     private UiLayout layout;
@@ -289,7 +293,69 @@ public final class ServerConfigPage {
     private Row action(String id,String title,String desc){return new Row(id,title,desc,Kind.ACTION,"",-1);}
     private Group group(String id,String title,io.github.humbleui.skija.Path icon,Row... rows){return new Group(id,title,icon,List.of(rows));}
     private MessageTemplate rule(){return draft.templates().get(editIndex);}
-    private List<Group> content(){
+    private ServerConfigUi.Scope extensionScope() {
+        if (view != View.ROOT) return ServerConfigUi.Scope.valueOf(view.name());
+        return switch (chip()) {
+            case 0 -> ServerConfigUi.Scope.HOSTING;
+            case 1 -> ServerConfigUi.Scope.PACK;
+            default -> ServerConfigUi.Scope.TEMPLATES;
+        };
+    }
+
+    private static boolean extensionEdits(ServerConfigUi.Scope scope) {
+        return !com.atom.chat.onboarding.TutorialSandbox.active() && ServerConfigUi.hasEdits(scope);
+    }
+
+    private List<Group> content() {
+        extensionRows.clear();
+        var groups = builtInContent();
+        var scope = extensionScope();
+        if (!extensionEdits(scope)) return groups;
+
+        var originals = new LinkedHashMap<String, Group>();
+        for (var group : groups) originals.put(ServerConfigUi.builtInGroup(group.id()), group);
+        List<UiContributions.Entry<ServerConfigUi.Group>> defaults = originals.keySet().stream()
+                .map(id -> new UiContributions.Entry<ServerConfigUi.Group>(id, ServerConfigUi.HostGroup.KEEP))
+                .toList();
+        var result = new ArrayList<Group>();
+        for (var entry : ServerConfigUi.groups(scope).resolve(defaults)) {
+            var original = originals.get(entry.id());
+            var rows = resolveRows(scope, entry.id(), original == null ? List.of() : original.rows());
+            if (entry.value() instanceof ServerConfigUi.Section section) {
+                result.add(new Group(original == null ? entry.id() : original.id(),
+                        host.label(section.titleKey()), section.icon(), rows));
+            } else if (original != null) {
+                result.add(new Group(original.id(), original.title(), original.icon(), rows));
+            }
+        }
+        return result;
+    }
+
+    private List<Row> resolveRows(ServerConfigUi.Scope scope, String group, List<Row> rows) {
+        var edits = ServerConfigUi.rows(scope, group);
+        if (!edits.hasEdits()) return rows;
+        var originals = new LinkedHashMap<String, Row>();
+        for (var row : rows) originals.put(ServerConfigUi.builtInRow(row.id()), row);
+        List<UiContributions.Entry<ServerConfigUi.Row>> defaults = originals.keySet().stream()
+                .map(id -> new UiContributions.Entry<ServerConfigUi.Row>(id, ServerConfigUi.HostRow.KEEP))
+                .toList();
+        var result = new ArrayList<Row>();
+        for (var entry : edits.resolve(defaults)) {
+            if (entry.value() instanceof ServerConfigUi.Line line) {
+                String rowId = group + "/" + entry.id();
+                extensionRows.put(rowId, line);
+                result.add(new Row(rowId, host.label(line.titleKey()),
+                        line.descriptionKey() == null ? "" : host.label(line.descriptionKey()),
+                        Kind.INFO, "", -1));
+            } else {
+                var original = originals.get(entry.id());
+                if (original != null) result.add(original);
+            }
+        }
+        return result;
+    }
+
+    private List<Group> builtInContent(){
         if(view==View.PHRASES){
             var rows=new ArrayList<Row>();
             for(int i=0;i<draft.phrases().size();i++)rows.add(new Row("phrase:"+i,
@@ -596,7 +662,7 @@ public final class ServerConfigPage {
                 drawingGroup=group.id();var f=SettingsGroupFrontend.motion(card,entrance,slot++,now,axis);var m=new Motion(f.cx(),f.cy(),f.scale(),f.dx(),f.dy());frameAlpha=f.alpha()*expansion;
                 var press=scales.computeIfAbsent(group.id(),k->PressScale.bounce());press.update(card.contains(m.x(mx),m.y(my)),Objects.equals(pressed,group.id()),dt,Animations.enabled(),Math.max(card.w(),card.h()));
                 SettingsGroupFrontend.stagger(canvas,card,f,()->SettingsGroupFrontend.merged(canvas,card,expansion,press,()->{
-                    if (hostingMountActive()) paintHostingGroup(canvas, group.id(), card);
+                    if (hostingMountActive() && isNativeHostingGroup(group.id())) paintHostingGroup(canvas, group.id(), card);
                     else {
                         SettingsGroupFrontend.drawCardSurface(canvas, card);
                         SettingsGroupFrontend.clipCard(canvas, card);
@@ -687,6 +753,10 @@ public final class ServerConfigPage {
         hostingMount.begin(now, dt);
     }
 
+    private static boolean isNativeHostingGroup(String id) {
+        return id.equals("hosting") || id.equals("storage") || id.equals("retention");
+    }
+
     private void paintHostingGroup(Canvas canvas, String id, UiLayout.Rect card) {
         hostingMount.paintGroup(canvas, id + "Fields", card);
     }
@@ -707,7 +777,8 @@ public final class ServerConfigPage {
     }
 
     private void drawRow(Canvas canvas,Row row,UiLayout.Rect rect,Motion motion,UiLayout.Rect clip,float mx,float my,float dt){
-        if (hostingMountActive()) {
+        var addon = extensionRows.get(row.id());
+        if (addon == null && hostingMountActive()) {
             drawHostingField(canvas, row, rect, motion, clip, mx, my);
             return;
         }
@@ -725,6 +796,10 @@ public final class ServerConfigPage {
             textRect = new UiLayout.Rect(rect.x() + guideInset, rect.y(), rect.w() - guideInset, rect.h());
         }
         float top=SettingsRowText.draw(canvas,textRect,rowText(row,rect.w()),enabled?c.textPrimaryColor:c.textSecondaryColor,fieldError(row)?UiTokens.dangerColor():c.textSecondaryColor);
+        if (addon != null) {
+            if (enabled && addon.onClick() != null) hit(rect, row.id(), addon::activate, null, motion, clip);
+            return;
+        }
         if(row.kind()==Kind.TOGGLE){
             var toggle=switches.computeIfAbsent(row.id(),k->{var t=new ToggleSwitch();t.snapTo(draft.enabled(row.id()));return t;});
             var box=new UiLayout.Rect(rect.right()-pad-UiTokens.SWITCH_W,rowText(row,rect.w()).stacked()?rect.bottom()-pad-UiTokens.SWITCH_H:rect.y()+(rect.h()-UiTokens.SWITCH_H)/2,UiTokens.SWITCH_W,UiTokens.SWITCH_H);

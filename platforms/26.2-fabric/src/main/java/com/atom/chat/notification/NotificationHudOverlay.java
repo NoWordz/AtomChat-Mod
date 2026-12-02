@@ -1,5 +1,7 @@
 package com.atom.chat.notification;
 
+import com.atom.chat.api.ui.OverlayUi;
+
 import com.atom.chat.ui.Animations;
 import com.atom.chat.ui.ChatShortcutHint;
 import com.atom.chat.ui.HudTransform;
@@ -129,7 +131,15 @@ public final class NotificationHudOverlay {
                                 exit.draw(canvas, GRAPHICS.contextIdentity(), now, GRAPHICS.requireSurface(), cardWorld, wallpaper,
                                         com.atom.lib.client.render.MinecraftRenderBridge.usesVulkan());
                             }
-                            if (frame != null) NotificationBanner.INSTANCE.renderInHud(canvas, frame);
+                            if (frame != null) {
+                                if (OverlayUi.extended(OverlayUi.Surface.NOTIFICATIONS)) {
+                                    OverlayUi.paint(OverlayUi.Surface.NOTIFICATIONS, canvas,
+                                            new com.atom.chat.ui.UiLayout.Rect(0, 0, width, height),
+                                            () -> NotificationBanner.INSTANCE.renderInHud(canvas, frame));
+                                } else {
+                                    NotificationBanner.INSTANCE.renderInHud(canvas, frame);
+                                }
+                            }
                             if (hudTransform != null) {
                                 ChatShortcutHint.renderOnHud(canvas, gui.guiHeight(), guiScale / density, guiScale,
                                         hudTransform, com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.getTranslatedKeyMessage().getString(), hintVisibility);

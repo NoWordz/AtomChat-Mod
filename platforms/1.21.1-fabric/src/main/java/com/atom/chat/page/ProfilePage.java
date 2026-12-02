@@ -3,6 +3,8 @@ package com.atom.chat.page;
 import com.atom.chat.render.ScrollEdgeFade;
 import com.atom.chat.render.CornerGeometry;
 import com.atom.chat.ui.AtomChatAppearance;
+import com.atom.chat.api.ui.ProfileUi;
+import com.atom.chat.api.ui.UiContributions;
 import com.atom.chat.avatar.AvatarStore;
 import com.atom.chat.banner.BannerImage;
 import com.atom.chat.banner.BannerStore;
@@ -46,7 +48,10 @@ import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.text.Text;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -127,11 +132,11 @@ public final class ProfilePage {
     private float avatarHover, badgeHover, menuAnim;
     private final PressScale avatarScale = PressScale.bounce();
     private final PressScale badgeScale = PressScale.bounce();
-    private final float[] menuItemHover = new float[2];
-    private final PressScale[] menuItemScale = {PressScale.bounce(), PressScale.bounce()};
+    private final Map<String, Float> menuItemHover = new HashMap<>();
+    private final Map<String, PressScale> menuItemScale = new HashMap<>();
     private boolean avatarMenuOpen;
     private static final long CLEAR_ARM_MS = 3000L;
-    private int clearArmIndex = -1;
+    private boolean clearArmed;
     private long clearArmedAt;
     private com.atom.chat.config.AtomChatConfig.AvatarStyle avatarInteractionStyle;
 
@@ -141,13 +146,13 @@ public final class ProfilePage {
 
     private void resetAvatarInteraction() {
         avatarMenuOpen = false;
-        clearArmIndex = -1;
+        clearArmed = false;
         clearArmedAt = 0;
         avatarHover = badgeHover = menuAnim = 0.0F;
-        java.util.Arrays.fill(menuItemHover, 0.0F);
+        menuItemHover.clear();
         avatarScale.update(false, false, 0, false, UiTokens.PROFILE_AVATAR);
         badgeScale.update(false, false, 0, false, UiTokens.PROFILE_EDIT_BADGE);
-        for (PressScale scale : menuItemScale) {
+        for (PressScale scale : menuItemScale.values()) {
             scale.update(false, false, 0, false, UiTokens.MENU_W);
         }
     }
@@ -195,16 +200,9 @@ public final class ProfilePage {
      * from the same progress, and a settled slot skips both the layer and the
      * translate (so a resting frame costs exactly what it used to).
      */
-    private void drawStaggered(Canvas canvas, UiLayout layout, long now, int slot, float scrollY, Runnable block) {
+    private void drawStaggered(Canvas canvas, UiLayout layout, long now, int slot,
+                               UiLayout.Rect band, Runnable block) {
         float alpha = UiStagger.itemAlpha(entrance, slot, now);
-        UiLayout.Rect band = switch (slot) {
-            case 0 -> bannerRect(layout, scrollY);
-            case 1 -> new UiLayout.Rect(layout.list.x(), avatarHitBounds(layout, scrollY).y(),
-                    layout.list.w(), signatureRect(layout, scrollY).bottom() - avatarHitBounds(layout, scrollY).y());
-            case 2 -> new UiLayout.Rect(layout.list.x(), tileRect(layout, 0, scrollY, 1).y(), layout.list.w(), UiTokens.PROFILE_TILE_H);
-            case 3 -> infoCardRect(layout, infoRows().size(), scrollY);
-            default -> idCardRect(layout, scrollY);
-        };
         UiStagger.Axis hitAxis = PageNavAxis.current();
         staggerHits.add(band, alpha >= .995F ? 0 : UiStagger.itemStyleSlidePx(entrance, slot, now, hitAxis),
                 alpha >= .995F ? 0 : UiStagger.itemRise(entrance, slot, now, hitAxis),
@@ -360,8 +358,7 @@ public final class ProfilePage {
     private static final Path ROW_COPY_ICON = TablerIcons.COPY;
 
     /** Copy button docked right after the identity card's UUID label. */
-    private UiLayout.Rect copyButtonRect(UiLayout layout, float scrollY) {
-        UiLayout.Rect card = idCardRect(layout, scrollY);
+    private UiLayout.Rect copyButtonRect(UiLayout.Rect card) {
         Font labelFont = FontManager.font(UiTokens.PROFILE_ROW_FONT);
         float labelW = SkiaFontRenderer.getStringWidth(labelFont, tr("atomchat.profile.uuid"));
         float size = s(22);
@@ -377,8 +374,8 @@ public final class ProfilePage {
      * (inset rounded-square wash). While the copied feedback window is up the
      * glyph flips to a check mark in the accent colour plus a "已复制" hint.
      */
-    private void drawCopyButton(Canvas canvas, UiLayout layout, float scrollY, float dtMs) {
-        UiLayout.Rect button = copyButtonRect(layout, scrollY);
+    private void drawCopyButton(Canvas canvas, UiLayout.Rect card, float dtMs) {
+        UiLayout.Rect button = copyButtonRect(card);
         boolean copied = copiedKey == UUID_COPY_KEY && System.currentTimeMillis() < copiedUntil;
         boolean hovered = !copied && button.contains(lastVmx, lastVmy);
         float alpha = copyHover.computeIfAbsent(UUID_COPY_KEY, k -> 0.0F);
@@ -453,21 +450,15 @@ public final class ProfilePage {
         }
     }
 
-    /** True when the point sits on the identity card's UUID copy button. */
-    private boolean onCopyButton(UiLayout layout, float scrollY, float vmx, float vmy) {
-        if (copyButtonRect(layout, scrollY).contains(vmx, vmy)) {
-            identityPulse = UiMotion.POPUP_MS;
-            String uuid = subjectUuid() != null ? subjectUuid().toString() : "-";
-            // Only confirm when the write actually happened: a failed copy used
-            // to still show the success tick.
-            if (handler.copyText(uuid)) {
-                copiedKey = UUID_COPY_KEY;
-                copiedUntil = System.currentTimeMillis() + COPIED_FEEDBACK_MS;
-            }
-            return true;
+    private void copyUuid() {
+        identityPulse = UiMotion.POPUP_MS;
+        String uuid = subjectUuid() != null ? subjectUuid().toString() : "-";
+        if (handler.copyText(uuid)) {
+            copiedKey = UUID_COPY_KEY;
+            copiedUntil = System.currentTimeMillis() + COPIED_FEEDBACK_MS;
         }
-        return false;
     }
+
     public ProfilePage(Handler handler, AvatarStore avatarStore) {
         this.handler = handler;
         this.avatarStore = avatarStore;
@@ -515,7 +506,7 @@ public final class ProfilePage {
             return subject.uuid();
         }
         MinecraftClient client = MinecraftClient.getInstance();
-        return client.player != null ? client.player.getUuid() : null;
+        return client != null && client.player != null ? client.player.getUuid() : null;
     }
 
     private String subjectName() {
@@ -523,13 +514,14 @@ public final class ProfilePage {
             return subject.realName();
         }
         MinecraftClient client = MinecraftClient.getInstance();
-        return client.player != null ? client.player.getName().getString() : "-";
+        return client != null && client.player != null ? client.player.getName().getString() : "-";
     }
 
     private boolean subjectIsSelf() {
-        UUID own = MinecraftClient.getInstance().player != null
-                ? MinecraftClient.getInstance().player.getUuid() : null;
-        return subject == null || (subjectUuid() != null && subjectUuid().equals(own));
+        if (subject == null) return true;
+        var client = MinecraftClient.getInstance();
+        UUID own = client != null && client.player != null ? client.player.getUuid() : null;
+        return subject.uuid() != null && subject.uuid().equals(own);
     }
 
     private static String sessionValue() {
@@ -665,9 +657,85 @@ public final class ProfilePage {
      */
     private float measuredContent;
 
+    private record PlacedBlock(UiContributions.Entry<ProfileUi.Block> entry, float top, float height,
+                               float naturalTop) {
+        float scroll(float pageScroll) { return pageScroll + (naturalTop - top); }
+    }
+
+    private record PageContent(List<PlacedBlock> blocks, List<ProfileUi.InfoRow> rows,
+                               List<UiContributions.Entry<ProfileUi.Action>> identityActions,
+                               boolean identityActionList, float height) {
+        PlacedBlock original(String id) {
+            for (var block : blocks) {
+                if (block.entry().id().equals(id) && block.entry().value() == ProfileUi.OriginalBlock.KEEP)
+                    return block;
+            }
+            return null;
+        }
+    }
+
+    private ProfileUi.Scope profileScope() {
+        return subject == null ? ProfileUi.Scope.SELF : ProfileUi.Scope.DETAIL;
+    }
+
+    private static boolean extensionsEnabled() {
+        return !com.atom.chat.onboarding.TutorialSandbox.active();
+    }
+
+    private List<UiContributions.Entry<ProfileUi.Action>> profileActions(ProfileUi.ActionArea area) {
+        return ProfileUi.resolveActions(profileScope(), area, extensionsEnabled());
+    }
+
+    private PageContent pageContent() {
+        var rows = infoRows();
+        var actions = profileActions(ProfileUi.ActionArea.IDENTITY);
+        boolean actionList = actions.stream().anyMatch(entry -> entry.value() instanceof ProfileUi.Button);
+        float statsTop = UiTokens.PROFILE_BANNER_MARGIN_TOP + UiTokens.PROFILE_BANNER_H
+                + UiTokens.PROFILE_HERO_BELOW_H;
+        float informationTop = statsTop + UiTokens.PROFILE_TILE_H + UiTokens.SETTINGS_ROW_GAP;
+        float identityTop = contentAboveCard(rows.size());
+        float position = UiTokens.PROFILE_BANNER_MARGIN_TOP;
+        List<PlacedBlock> blocks = new ArrayList<>();
+        for (var entry : ProfileUi.resolveBlocks(profileScope(), extensionsEnabled())) {
+            float naturalTop = position;
+            float height = 2 * UiTokens.PROFILE_ROW_H;
+            if (entry.value() == ProfileUi.OriginalBlock.KEEP) {
+                switch (entry.id()) {
+                    case ProfileUi.INTRO -> {
+                        naturalTop = UiTokens.PROFILE_BANNER_MARGIN_TOP;
+                        height = statsTop - naturalTop;
+                    }
+                    case ProfileUi.STATS -> {
+                        naturalTop = statsTop;
+                        height = UiTokens.PROFILE_TILE_H;
+                    }
+                    case ProfileUi.INFORMATION -> {
+                        naturalTop = informationTop;
+                        height = rows.size() * UiTokens.PROFILE_ROW_H;
+                    }
+                    case ProfileUi.IDENTITY -> {
+                        naturalTop = identityTop;
+                        height = idCardH();
+                        if (actionList) height += actions.size() * (UiTokens.PROFILE_ROW_H + UiTokens.SETTINGS_ROW_GAP);
+                    }
+                }
+            }
+            blocks.add(new PlacedBlock(entry, position, height, naturalTop));
+            position += height;
+            // The stat row originally touches the intro's layout band. Every other
+            // pair of cards has the usual gap, including contributed neighbours.
+            if (entry.value() != ProfileUi.OriginalBlock.KEEP || !entry.id().equals(ProfileUi.INTRO))
+                position += UiTokens.SETTINGS_ROW_GAP;
+        }
+        if (!blocks.isEmpty()) {
+            var last = blocks.get(blocks.size() - 1);
+            position = last.top() + last.height();
+        }
+        return new PageContent(blocks, rows, actions, actionList, position + UiTokens.ROW_CLIP_INSET);
+    }
+
     public float measureContent(UiLayout layout) {
-        return measuredContent = contentAboveCard(infoRows().size()) + idCardH()
-                + UiTokens.ROW_CLIP_INSET;
+        return measuredContent = pageContent().height();
     }
 
     // ------------------------------------------------------------------
@@ -715,28 +783,30 @@ public final class ProfilePage {
      * in the bottom identity card — so what remains is the role (when
      * resolvable) and the current server.
      */
-    private List<InfoRow> infoRows() {
+    private List<ProfileUi.InfoRow> infoRows() {
         MinecraftClient client = MinecraftClient.getInstance();
-        List<InfoRow> rows = new ArrayList<>();
+        List<UiContributions.Entry<ProfileUi.InfoRow>> rows = new ArrayList<>();
         UUID uuid = subjectUuid();
         String name = subjectName();
         Boolean operator = roleResolver != null ? roleResolver.isOperator(uuid, name) : null;
         if (operator != null) {
             // Unknown (null) hides the row instead of guessing a role.
-            rows.add(new InfoRow(tr("atomchat.profile.role"),
-                    tr(operator ? "atomchat.profile.role.op" : "atomchat.profile.role.member")));
+            rows.add(new UiContributions.Entry<>(ProfileUi.ROLE, new ProfileUi.InfoRow(tr("atomchat.profile.role"),
+                    tr(operator ? "atomchat.profile.role.op" : "atomchat.profile.role.member"))));
         }
         String server;
-        if (client.getCurrentServerEntry() != null && client.getCurrentServerEntry().address != null
+        if (client != null && client.getCurrentServerEntry() != null && client.getCurrentServerEntry().address != null
                 && !client.getCurrentServerEntry().address.isBlank()) {
             server = client.getCurrentServerEntry().address;
-        } else if (client.getServer() != null) {
+        } else if (client != null && client.getServer() != null) {
             server = tr("atomchat.profile.server.singleplayer");
         } else {
             server = "-";
         }
-        rows.add(new InfoRow(tr("atomchat.profile.server"), server));
-        return rows;
+        rows.add(new UiContributions.Entry<>(ProfileUi.SERVER,
+                new ProfileUi.InfoRow(tr("atomchat.profile.server"), server)));
+        return ProfileUi.resolveInformation(profileScope(), rows, extensionsEnabled()).stream()
+                .map(UiContributions.Entry::value).toList();
     }
 
     // ------------------------------------------------------------------
@@ -846,8 +916,8 @@ public final class ProfilePage {
     }
 
     /** Row {@code index} inside the info card: full card width, contiguous. */
-    private UiLayout.Rect rowRect(UiLayout layout, int index, float scrollY) {
-        UiLayout.Rect card = infoCardRect(layout, infoRows().size(), scrollY);
+    private UiLayout.Rect rowRect(UiLayout layout, int index, int rowCount, float scrollY) {
+        UiLayout.Rect card = infoCardRect(layout, rowCount, scrollY);
         return new UiLayout.Rect(
                 card.x(),
                 card.y() + index * UiTokens.PROFILE_ROW_H,
@@ -862,8 +932,8 @@ public final class ProfilePage {
      * and scroll extent cannot disagree. Inset by ROW_CLIP_INSET
      * like every other card on the page.
      */
-    private UiLayout.Rect idCardRect(UiLayout layout, float scrollY) {
-        float cardTop = layout.list.y() + contentAboveCard(infoRows().size()) - scrollY;
+    private UiLayout.Rect idCardRect(UiLayout layout, int rowCount, float scrollY) {
+        float cardTop = layout.list.y() + contentAboveCard(rowCount) - scrollY;
         return new UiLayout.Rect(
                 layout.list.x() + UiTokens.ROW_CLIP_INSET, cardTop,
                 layout.list.w() - UiTokens.ROW_CLIP_INSET * 2.0F, idCardH());
@@ -891,10 +961,17 @@ public final class ProfilePage {
                 w, h);
     }
 
-    private UiLayout.Rect menuRect(UiLayout layout, float scrollY) {
+    private UiLayout.Rect menuRect(UiLayout layout, float scrollY,
+                                   List<UiContributions.Entry<ProfileUi.Action>> entries) {
         UiLayout.Rect avatar = avatarRect(layout, scrollY);
-        float w = Math.min(menuWidth(), Math.max(0.0F, layout.list.w()));
-        float h = Math.min(UiTokens.MENU_H, Math.max(0.0F, layout.list.h()));
+        Font font = FontManager.font(UiTokens.FONT_BUTTON);
+        float width = UiTokens.MENU_W;
+        for (var entry : entries) {
+            width = Math.max(width, UiTokens.PROFILE_AVATAR_MENU_TEXT_X + UiTokens.PROFILE_AVATAR_MENU_END_PAD
+                    + SkiaFontRenderer.getStringWidth(font, actionLabel(entry, false)));
+        }
+        float w = Math.min(width, Math.max(0.0F, layout.list.w()));
+        float h = Math.min(entries.size() * (UiTokens.MENU_H / 2.0F), Math.max(0.0F, layout.list.h()));
         float x = Math.max(layout.list.x(), Math.min(avatar.x() + (avatar.w() - w) / 2.0F,
                 layout.list.right() - w));
         float y = avatar.bottom() + UiTokens.PROFILE_AVATAR_MENU_GAP;
@@ -905,175 +982,208 @@ public final class ProfilePage {
         return new UiLayout.Rect(x, y, w, h);
     }
 
-    private float menuWidth() {
-        Font font = FontManager.font(UiTokens.FONT_BUTTON);
-        float w = UiTokens.MENU_W;
-        w = Math.max(w, UiTokens.PROFILE_AVATAR_MENU_TEXT_X + SkiaFontRenderer.getStringWidth(font,
-                tr("atomchat.profile.avatar.change")) + UiTokens.PROFILE_AVATAR_MENU_END_PAD);
-        w = Math.max(w, UiTokens.PROFILE_AVATAR_MENU_TEXT_X + SkiaFontRenderer.getStringWidth(font,
-                tr("atomchat.profile.avatar.clear")) + UiTokens.PROFILE_AVATAR_MENU_END_PAD);
-        return w;
-    }
-
-    private UiLayout.Rect menuItemRect(UiLayout layout, float scrollY, int index) {
-        UiLayout.Rect menu = menuRect(layout, scrollY);
-        float rowH = menu.h() / 2.0F;
+    private static UiLayout.Rect menuItemRect(UiLayout.Rect menu, int index, int count) {
+        float rowH = menu.h() / count;
         return new UiLayout.Rect(menu.x(), menu.y() + index * rowH, menu.w(), rowH);
     }
 
-    // ------------------------------------------------------------------
-    // Interaction
-    // ------------------------------------------------------------------
-
-    /**
-     * Handles a left click. Returns true when the click was consumed (avatar,
-     * former badge, banner, signature line or copy button); false lets the
-     * shell keep it.
-     */
-    private enum PointerAction {
-        DISMISS_AVATAR_MENU, PICK_AVATAR, ARM_CLEAR_AVATAR, CLEAR_AVATAR, MANAGE_AVATAR,
-        PICK_BANNER, CLEAR_BANNER, EDIT_SIGNATURE, FINISH_SIGNATURE, COPY_UUID
+    private List<UiContributions.Entry<ProfileUi.Action>> avatarActions(PlacedBlock intro) {
+        return intro != null && avatarEditable() ? profileActions(ProfileUi.ActionArea.AVATAR_MENU) : List.of();
     }
 
-    private record PointerId(java.util.UUID subject, PointerAction action, boolean editingSignature) {}
+    private static boolean isNative(UiContributions.Entry<ProfileUi.Action> entry, String id) {
+        return entry.id().equals(id) && entry.value() == ProfileUi.OriginalAction.KEEP;
+    }
+
+    private static String actionLabel(UiContributions.Entry<ProfileUi.Action> entry, boolean armed) {
+        if (entry.value() instanceof ProfileUi.Button button) return button.label();
+        return switch (entry.id()) {
+            case ProfileUi.CHANGE_AVATAR -> tr("atomchat.profile.avatar.change");
+            case ProfileUi.RESTORE_SKIN -> tr(armed ? "atomchat.profile.avatar.clear.confirm" : "atomchat.profile.avatar.clear");
+            default -> tr("atomchat.profile.uuid");
+        };
+    }
+
+    private UiContributions.Entry<ProfileUi.Action> avatarActionAt(UiLayout layout, float scrollY, float x, float y,
+            List<UiContributions.Entry<ProfileUi.Action>> actions) {
+        if (actions.isEmpty() || !layout.list.contains(x, y)) return null;
+        var menu = menuRect(layout, scrollY, actions);
+        for (int i = 0; i < actions.size(); i++) {
+            if (menuItemRect(menu, i, actions.size()).contains(x, y)) return actions.get(i);
+        }
+        return null;
+    }
+
+    private static UiLayout.Rect identityActionRect(UiLayout.Rect card, int index) {
+        float gap = UiTokens.SETTINGS_ROW_GAP;
+        return new UiLayout.Rect(card.x(), card.bottom() + gap + index * (UiTokens.PROFILE_ROW_H + gap),
+                card.w(), UiTokens.PROFILE_ROW_H);
+    }
+
+    private UiContributions.Entry<ProfileUi.Action> identityActionAt(PageContent content, UiLayout layout,
+                                                                    float scrollY, float x, float y) {
+        var identity = content.original(ProfileUi.IDENTITY);
+        if (identity == null || !layout.list.contains(x, y) || content.identityActions().isEmpty()) return null;
+        float identityScroll = identity.scroll(scrollY);
+        var card = idCardRect(layout, content.rows().size(), identityScroll);
+        if (!content.identityActionList()) {
+            return copyButtonRect(card).contains(x, y) ? content.identityActions().get(0) : null;
+        }
+        for (int i = 0; i < content.identityActions().size(); i++) {
+            if (identityActionRect(card, i).contains(x, y)) return content.identityActions().get(i);
+        }
+        return null;
+    }
+
+    private enum PointerAction {
+        DISMISS_AVATAR_MENU, PICK_AVATAR, ARM_CLEAR_AVATAR, CLEAR_AVATAR, MANAGE_AVATAR,
+        PICK_BANNER, CLEAR_BANNER, EDIT_SIGNATURE, FINISH_SIGNATURE
+    }
+
+    private ProfileUi.Subject profileSubject() {
+        return new ProfileUi.Subject(subjectUuid(), Objects.toString(subjectName(), "-"));
+    }
+
+    private record PointerId(ProfileUi.Subject subject, ProfileUi.Scope scope, Object action, boolean editingSignature) {}
 
     public com.atom.chat.ui.input.ClickTarget clickTarget(float x, float y, UiLayout layout, float scrollY, int button) {
         if (button != 0 && button != 1) return null;
         syncAvatarInteraction();
-        PointerAction action = pointerAction(x, y, layout, scrollY, button);
+        Object action = pointerAction(x, y, layout, scrollY, button, pageContent());
         if (action == null) return com.atom.chat.ui.input.ClickTarget.blocked();
-        return com.atom.chat.ui.input.ClickTarget.action(new PointerId(subjectUuid(), action, signatureEditing), () -> {
+        var id = new PointerId(profileSubject(), profileScope(), action, signatureEditing);
+        return com.atom.chat.ui.input.ClickTarget.action(id, () -> {
+            Object current = pointerAction(x, y, layout, scrollY, button, pageContent());
+            if (!id.equals(new PointerId(profileSubject(), profileScope(), current, signatureEditing))) return;
             if (button == 0) onClick(x, y, layout, scrollY);
             else onRightClick(x, y, layout, scrollY);
         });
     }
 
-    private PointerAction pointerAction(float x, float y, UiLayout layout, float scrollY, int button) {
-        if (button == 0 && signatureEditing && signatureRect(layout, scrollY).contains(x, y))
-            return PointerAction.FINISH_SIGNATURE;
-        if (avatarMenuOpen) {
-            if (button == 1) return PointerAction.DISMISS_AVATAR_MENU;
-            if (layout.list.contains(x, y) && menuItemRect(layout, scrollY, 0).contains(x, y))
-                return PointerAction.PICK_AVATAR;
-            if (layout.list.contains(x, y) && menuItemRect(layout, scrollY, 1).contains(x, y)) {
-                if (!customAvatarActive()) return null;
-                boolean armed = clearArmIndex == 1 && UiStagger.frameTimeMillis() - clearArmedAt <= CLEAR_ARM_MS;
-                return armed ? PointerAction.CLEAR_AVATAR : PointerAction.ARM_CLEAR_AVATAR;
+    private Object pointerAction(float x, float y, UiLayout layout, float scrollY, int button, PageContent content) {
+        var intro = content.original(ProfileUi.INTRO);
+        if (intro != null) {
+            float introScroll = intro.scroll(scrollY);
+            if (button == 0 && signatureEditing && signatureRect(layout, introScroll).contains(x, y))
+                return PointerAction.FINISH_SIGNATURE;
+            var menu = avatarActions(intro);
+            if (avatarMenuOpen && !menu.isEmpty()) {
+                if (button == 1) return PointerAction.DISMISS_AVATAR_MENU;
+                var action = avatarActionAt(layout, introScroll, x, y, menu);
+                if (action == null) return PointerAction.DISMISS_AVATAR_MENU;
+                if (isNative(action, ProfileUi.RESTORE_SKIN)) {
+                    if (!customAvatarActive()) return null;
+                    return clearAvatarArmed() ? PointerAction.CLEAR_AVATAR : PointerAction.ARM_CLEAR_AVATAR;
+                }
+                return action;
             }
-            return PointerAction.DISMISS_AVATAR_MENU;
-        }
-        if (button == 0 && avatarEditable() && layout.list.contains(x, y)) {
-            if (badgeRect(layout, scrollY).contains(x, y)) return PointerAction.PICK_AVATAR;
-            if (avatarRect(layout, scrollY).contains(x, y)) return PointerAction.MANAGE_AVATAR;
-        }
-        if (onAvatarArea(layout, scrollY, x, y)) return null;
-        if (subjectIsSelf() && bannerRect(layout, scrollY).contains(x, y)) {
-            if (button == 0) return PointerAction.PICK_BANNER;
-            if (customBannerActive()) return PointerAction.CLEAR_BANNER;
+            if (!layout.list.contains(x, y)) return signatureEditing && button == 0 ? PointerAction.FINISH_SIGNATURE : null;
+            if (button == 0 && avatarEditable()) {
+                if (badgeRect(layout, introScroll).contains(x, y)) return PointerAction.PICK_AVATAR;
+                if (!menu.isEmpty() && avatarRect(layout, introScroll).contains(x, y))
+                    return PointerAction.MANAGE_AVATAR;
+            }
+            if (onAvatarArea(layout, introScroll, x, y)) return null;
+            if (subjectIsSelf() && bannerRect(layout, introScroll).contains(x, y)) {
+                if (button == 0) return PointerAction.PICK_BANNER;
+                if (customBannerActive()) return PointerAction.CLEAR_BANNER;
+            }
+            if (button == 0 && subjectIsSelf() && signatureRect(layout, introScroll).contains(x, y))
+                return PointerAction.EDIT_SIGNATURE;
         }
         if (button == 1) return null;
-        if (subjectIsSelf() && signatureRect(layout, scrollY).contains(x, y)) return PointerAction.EDIT_SIGNATURE;
-        if (layout.list.contains(x, y) && copyButtonRect(layout, scrollY).contains(x, y)) return PointerAction.COPY_UUID;
+        var action = identityActionAt(content, layout, scrollY, x, y);
+        if (action != null) return action;
         return signatureEditing ? PointerAction.FINISH_SIGNATURE : null;
     }
 
-    public boolean onClick(float vmx, float vmy, UiLayout layout, float scrollY) {
+    private boolean clearAvatarArmed() {
+        return clearArmed && UiStagger.frameTimeMillis() - clearArmedAt <= CLEAR_ARM_MS;
+    }
+
+    private void dismissAvatarMenu() {
+        avatarMenuOpen = false;
+        clearArmed = false;
+    }
+
+    public boolean onClick(float x, float y, UiLayout layout, float scrollY) {
         syncAvatarInteraction();
+        var content = pageContent();
+        var intro = content.original(ProfileUi.INTRO);
         if (signatureEditing) {
-            // Blur-commit, the quick-phrase editor's rule: any click ends the
-            // edit and commits. A click on the line itself is consumed so it
-            // cannot immediately re-open the editor it just closed.
-            boolean onLine = signatureRect(layout, scrollY).contains(vmx, vmy);
-            endSignatureEdit(true);
-            if (onLine) {
-                return true;
-            }
+            // Keep the original blur-commit rule. Hiding the editor cancels its draft.
+            boolean onLine = intro != null && signatureRect(layout, intro.scroll(scrollY)).contains(x, y);
+            endSignatureEdit(intro != null);
+            if (onLine) return true;
         }
-        if (avatarMenuOpen) {
-            for (int i = 0; i < 2; i++) {
-                if (layout.list.contains(vmx, vmy) && menuItemRect(layout, scrollY, i).contains(vmx, vmy)) {
-                    if (i == 0) {
-                        clearArmIndex = -1;
-                        avatarMenuOpen = false;
-                        handler.openAvatarPicker();
-                        return true;
+        var menu = avatarActions(intro);
+        if (avatarMenuOpen && !menu.isEmpty()) {
+            var action = avatarActionAt(layout, intro.scroll(scrollY), x, y, menu);
+            if (action == null) {
+                dismissAvatarMenu();
+            } else if (isNative(action, ProfileUi.RESTORE_SKIN)) {
+                if (customAvatarActive()) {
+                    if (clearAvatarArmed()) {
+                        dismissAvatarMenu();
+                        handler.clearAvatar();
+                    } else {
+                        clearArmed = true;
+                        clearArmedAt = UiStagger.frameTimeMillis();
                     }
-                    if (!customAvatarActive()) {
-                        // Disabled row: consume the click, keep the menu open.
-                        return true;
-                    }
-                    long now = UiStagger.frameTimeMillis();
-                    if (clearArmIndex != i || now - clearArmedAt > CLEAR_ARM_MS) {
-                        // Arm: the row turns red and the menu stays open.
-                        clearArmIndex = i;
-                        clearArmedAt = now;
-                        return true;
-                    }
-                    clearArmIndex = -1;
-                    avatarMenuOpen = false;
-                    handler.clearAvatar();
+                }
+            } else {
+                dismissAvatarMenu();
+                if (isNative(action, ProfileUi.CHANGE_AVATAR)) handler.openAvatarPicker();
+                else activateAddon(action);
+            }
+            return true;
+        }
+        if (intro != null && layout.list.contains(x, y)) {
+            float introScroll = intro.scroll(scrollY);
+            if (avatarEditable()) {
+                if (badgeRect(layout, introScroll).contains(x, y)) {
+                    handler.openAvatarPicker();
+                    return true;
+                }
+                if (!menu.isEmpty() && avatarRect(layout, introScroll).contains(x, y)) {
+                    clearArmed = false;
+                    avatarMenuOpen = true;
                     return true;
                 }
             }
-            // Any click outside the menu dismisses it; the click is consumed
-            // so it cannot fall through onto the rows underneath.
-            avatarMenuOpen = false;
-            clearArmIndex = -1;
-            return true;
+            if (onAvatarArea(layout, introScroll, x, y)) return true;
+            if (subjectIsSelf() && bannerRect(layout, introScroll).contains(x, y)) {
+                handler.openBannerPicker();
+                return true;
+            }
+            if (subjectIsSelf() && signatureRect(layout, introScroll).contains(x, y)) {
+                handler.beginSignatureEdit();
+                return true;
+            }
         }
-        if (avatarEditable() && layout.list.contains(vmx, vmy) && badgeRect(layout, scrollY).contains(vmx, vmy)) {
-            handler.openAvatarPicker();
-            return true;
-        }
-        if (avatarEditable() && layout.list.contains(vmx, vmy) && avatarRect(layout, scrollY).contains(vmx, vmy)) {
-            // The avatar tap is always the management entry: the menu opens
-            // with or without a custom avatar ("use skin" disabled without
-            // one). The badge is the shortcut straight to the picker.
-            clearArmIndex = -1;
-            avatarMenuOpen = true;
-            return true;
-        }
-        if (onAvatarArea(layout, scrollY, vmx, vmy)) {
-            return true;
-        }
-        if (subjectIsSelf() && bannerRect(layout, scrollY).contains(vmx, vmy)) {
-            // The banner card is the custom-banner entry (the chip names it):
-            // the pick lands in <gameDir>/atomchat/banner.* and hot-loads. The
-            // avatar's top half overlaps this card; the guard above consumes
-            // those points, including the hat outset and former edit badge.
-            handler.openBannerPicker();
-            return true;
-        }
-        if (subjectIsSelf() && signatureRect(layout, scrollY).contains(vmx, vmy)) {
-            // Own signature: click to edit (the placeholder line is the same
-            // entry point when nothing is set yet). Others' lines are inert.
-            handler.beginSignatureEdit();
-            return true;
-        }
-        // Copying happens on the dedicated button after the card's UUID label.
-        return onCopyButton(layout, scrollY, vmx, vmy);
+        var action = identityActionAt(content, layout, scrollY, x, y);
+        if (action == null) return false;
+        if (isNative(action, ProfileUi.COPY_UUID)) copyUuid();
+        else activateAddon(action);
+        return true;
     }
 
-    /**
-     * Handles a right click on the banner card: with a custom banner set it
-     * is cleared (the file is deleted, the accent gradient comes back).
-     * Returns true when consumed. The right side is a deliberate plain
-     * gesture, not the armed two-step: a cleared banner costs one click to
-     * re-pick, unlike the avatar's restore-skin which also discards a cropped
-     * image.
-     */
-    public boolean onRightClick(float vmx, float vmy, UiLayout layout, float scrollY) {
+    private void activateAddon(UiContributions.Entry<ProfileUi.Action> action) {
+        if (action.value() instanceof ProfileUi.Button button)
+            button.activate(profileSubject());
+    }
+
+    public boolean onRightClick(float x, float y, UiLayout layout, float scrollY) {
         syncAvatarInteraction();
-        if (avatarMenuOpen) {
-            avatarMenuOpen = false;
-            clearArmIndex = -1;
+        var intro = pageContent().original(ProfileUi.INTRO);
+        if (avatarMenuOpen && !avatarActions(intro).isEmpty()) {
+            dismissAvatarMenu();
             return true;
         }
-        if (onAvatarArea(layout, scrollY, vmx, vmy)) {
-            return true;
-        }
-        if (subjectIsSelf() && customBannerActive()
-                && bannerRect(layout, scrollY).contains(vmx, vmy)) {
+        if (intro == null || !layout.list.contains(x, y)) return false;
+        float introScroll = intro.scroll(scrollY);
+        if (onAvatarArea(layout, introScroll, x, y)) return true;
+        if (subjectIsSelf() && customBannerActive() && bannerRect(layout, introScroll).contains(x, y)) {
             handler.clearBanner();
             return true;
         }
@@ -1104,6 +1214,12 @@ public final class ProfilePage {
     public void render(Canvas canvas, UiLayout layout, float vmx, float vmy, float scrollY) {
         staggerHits.clear();
         syncAvatarInteraction();
+        var content = pageContent();
+        var intro = content.original(ProfileUi.INTRO);
+        var menu = avatarActions(intro);
+        if (menu.isEmpty()) dismissAvatarMenu();
+        if (intro == null && signatureEditing) endSignatureEdit(false);
+        float introScroll = intro == null ? scrollY : intro.scroll(scrollY);
         long now = UiStagger.frameTimeMillis();
         float dt = Math.min(50.0F, Math.max(1.0F, now - lastFrameMs));
         lastFrameMs = now;
@@ -1120,78 +1236,143 @@ public final class ProfilePage {
         try (var scrollClip = ScrollEdgeFade.clip(canvas, layout.list.x() - CardShadowReach.PAD, layout.list.y(),
                 layout.list.w() + driftClipPad + CardShadowReach.PAD * 2, layout.list.h(),
                 scrollY, measuredContent - layout.list.h())) {
-            // Page-entrance stagger over the page's blocks in reading order:
-            // banner, avatar row, stat tiles, info card, identity card. Each
-            // block fades and lifts from ONE progress value, so nothing is
-            // ever opaque while it is still shifted.
-            drawStaggered(canvas, layout, now, 0, scrollY,
-                    () -> drawBanner(canvas, layout, scrollY));
-            drawStaggered(canvas, layout, now, 1, scrollY, () -> {
-                drawAvatar(canvas, layout, vmx, vmy, scrollY);
-                drawNameSignature(canvas, layout, vmx, vmy, scrollY);
-            });
-            drawStaggered(canvas, layout, now, 2, scrollY,
-                    () -> drawStatTiles(canvas, layout, vmx, vmy, scrollY));
-            drawStaggered(canvas, layout, now, 3, scrollY,
-                    () -> drawInfoRows(canvas, layout, vmx, vmy, scrollY));
-            drawStaggered(canvas, layout, now, 4, scrollY,
-                    () -> drawIdentityCard(canvas, layout, scrollY));
-            if (avatarMenuOpen) staggerHits.add(menuRect(layout, scrollY), 0, 0, 1);
-            drawAvatarMenu(canvas, layout, vmx, vmy, scrollY);
+            drawBlocks(canvas, layout, content, vmx, vmy, scrollY, now);
+            if (!menu.isEmpty()) {
+                var bounds = menuRect(layout, introScroll, menu);
+                if (avatarMenuOpen) staggerHits.add(bounds, 0, 0, 1);
+                drawAvatarMenu(canvas, bounds, menu);
+            }
         }
 
-        UiLayout.Rect avatar = avatarRect(layout, scrollY);
-        boolean overAvatar = avatarEditable() && layout.list.contains(vmx, vmy) && avatar.contains(vmx, vmy);
-        UiLayout.Rect badge = badgeRect(layout, scrollY);
-        boolean overBadge = avatarEditable() && layout.list.contains(vmx, vmy) && badge.contains(vmx, vmy);
+        UiLayout.Rect avatar = avatarRect(layout, introScroll);
+        boolean overAvatar = !menu.isEmpty() && layout.list.contains(vmx, vmy) && avatar.contains(vmx, vmy);
+        UiLayout.Rect badge = badgeRect(layout, introScroll);
+        boolean overBadge = intro != null && avatarEditable()
+                && layout.list.contains(vmx, vmy) && badge.contains(vmx, vmy);
         avatarHover = UiMotion.approach(avatarHover, overAvatar ? 1.0F : 0.0F, dt, UiMotion.HOVER_MS);
         badgeHover = UiMotion.approach(badgeHover, overBadge ? 1.0F : 0.0F, dt, UiMotion.HOVER_MS);
-        boolean overSign = subjectIsSelf() && !signatureEditing
-                && signatureRect(layout, scrollY).contains(vmx, vmy);
+        boolean overSign = intro != null && subjectIsSelf() && !signatureEditing
+                && signatureRect(layout, introScroll).contains(vmx, vmy);
         signatureHover = UiMotion.approach(signatureHover, overSign ? 1.0F : 0.0F, dt, UiMotion.HOVER_MS);
-        boolean overBanner = subjectIsSelf() && !signatureEditing
-                && !onAvatarArea(layout, scrollY, vmx, vmy)
-                && bannerRect(layout, scrollY).contains(vmx, vmy);
+        boolean overBanner = intro != null && subjectIsSelf() && !signatureEditing
+                && !onAvatarArea(layout, introScroll, vmx, vmy)
+                && bannerRect(layout, introScroll).contains(vmx, vmy);
         bannerHover = UiMotion.approach(bannerHover, overBanner ? 1.0F : 0.0F, dt, UiMotion.HOVER_MS);
-        // The avatar, badge and menu bounces below pass pressed = false: the
-        // page is never told which of them is held down, so the hover lift is
-        // the only live half of their language and the press dip stays dormant.
-        // Since the info-card merge the rows carry hover wash only — no press
-        // half of their own.
-        avatarScale.update(overAvatar && avatarEditable(), false, dt, Animations.enabled(), avatar.w());
-        badgeScale.update(overBadge && avatarEditable(), false, dt, Animations.enabled(), badge.w());
-        List<InfoRow> rows = infoRows();
-        for (int i = 0; i < rows.size(); i++) {
-            boolean over = rowRect(layout, i, scrollY).contains(vmx, vmy);
-            float alpha = rowHover.computeIfAbsent(i, k -> 0.0F);
-            rowHover.put(i, UiMotion.approach(alpha, over ? 1.0F : 0.0F, dt, UiMotion.HOVER_MS));
+        avatarScale.update(overAvatar, false, dt, Animations.enabled(), avatar.w());
+        badgeScale.update(overBadge, false, dt, Animations.enabled(), badge.w());
+
+        var information = content.original(ProfileUi.INFORMATION);
+        if (information != null) {
+            float infoScroll = information.scroll(scrollY);
+            int count = content.rows().size();
+            for (int i = 0; i < count; i++) {
+                boolean over = rowRect(layout, i, count, infoScroll).contains(vmx, vmy);
+                float alpha = rowHover.getOrDefault(i, 0.0F);
+                rowHover.put(i, UiMotion.approach(alpha, over ? 1.0F : 0.0F, dt, UiMotion.HOVER_MS));
+            }
+            UiLayout.Rect infoCard = infoCardRect(layout, count, infoScroll);
+            infoCardScale.update(infoCard.contains(vmx, vmy), false, dt, Animations.enabled(), infoCard.w());
         }
-        // The info card rides ONE bounce (the settings about-page's
-        // third-party card language): the pointer anywhere in the card lifts
-        // the whole surface, pressed stays dormant (the rows carry no action
-        // of their own). Hit tests keep the unscaled geometry, the scale is
-        // draw-only.
-        UiLayout.Rect infoCard = infoCardRect(layout, rows.size(), scrollY);
-        infoCardScale.update(infoCard.contains(vmx, vmy), false, dt,
-                Animations.enabled(), infoCard.w());
-        UiLayout.Rect identity = idCardRect(layout, scrollY);
-        boolean overIdentity = layout.list.contains(vmx, vmy) && identity.contains(vmx, vmy);
-        identityHover = UiMotion.approach(identityHover, overIdentity ? 1F : 0F, dt, UiMotion.HOVER_MS);
-        identityCardScale.update(overIdentity, identityPulse > 0F, dt, Animations.enabled(), identity.w());
+        var identity = content.original(ProfileUi.IDENTITY);
+        if (identity != null) {
+            UiLayout.Rect rect = idCardRect(layout, content.rows().size(), identity.scroll(scrollY));
+            boolean over = layout.list.contains(vmx, vmy) && rect.contains(vmx, vmy);
+            identityHover = UiMotion.approach(identityHover, over ? 1F : 0F, dt, UiMotion.HOVER_MS);
+            identityCardScale.update(over, identityPulse > 0F, dt, Animations.enabled(), rect.w());
+        }
         identityPulse = Math.max(0F, identityPulse - dt);
-        for (int i = 0; i < menuItemHover.length; i++) {
-            boolean enabled = i == 0 || customAvatarActive();
-            boolean over = avatarMenuOpen && enabled
-                    && menuItemRect(layout, scrollY, i).contains(vmx, vmy);
-            menuItemHover[i] = UiMotion.approach(menuItemHover[i], over ? 1.0F : 0.0F, dt, UiMotion.HOVER_MS);
-            MenuPopup.updateRowBounce(menuItemScale[i], over, dt,
-                    menuItemRect(layout, scrollY, i).w());
+        var overAction = avatarMenuOpen ? avatarActionAt(layout, introScroll, vmx, vmy, menu) : null;
+        if (!menu.isEmpty()) {
+            var bounds = menuRect(layout, introScroll, menu);
+            for (var action : menu) {
+                boolean over = action.equals(overAction) && (!isNative(action, ProfileUi.RESTORE_SKIN) || customAvatarActive());
+                float alpha = menuItemHover.getOrDefault(action.id(), 0.0F);
+                menuItemHover.put(action.id(), UiMotion.approach(alpha, over ? 1.0F : 0.0F, dt, UiMotion.HOVER_MS));
+                MenuPopup.updateRowBounce(menuItemScale.computeIfAbsent(action.id(), key -> PressScale.bounce()),
+                        over, dt, bounds.w());
+            }
         }
         // Popup fade respects the decorative-motion switch like every other
         // overlay: when animations are off the duration is 0 and the menu
         // simply appears/disappears.
         menuAnim = UiMotion.approach(menuAnim, avatarMenuOpen ? 1.0F : 0.0F, dt,
                 Animations.ms(UiMotion.POPUP_MS));
+    }
+
+    private void drawBlocks(Canvas canvas, UiLayout layout, PageContent content, float x, float y,
+                            float scrollY, long now) {
+        int slot = 0;
+        for (var block : content.blocks()) {
+            float localScroll = block.scroll(scrollY);
+            float top = layout.list.y() + block.top() - scrollY;
+            var band = new UiLayout.Rect(layout.list.x(), top, layout.list.w(), block.height());
+            if (block.entry().value() instanceof ProfileUi.TextBlock text) {
+                drawStaggered(canvas, layout, now, slot++, band, () -> drawAddonCard(canvas, band, text.title(), text.description()));
+                continue;
+            }
+            switch (block.entry().id()) {
+                case ProfileUi.INTRO -> {
+                    drawStaggered(canvas, layout, now, slot++, bannerRect(layout, localScroll),
+                            () -> drawBanner(canvas, layout, localScroll));
+                    float avatarY = avatarHitBounds(layout, localScroll).y();
+                    var avatarBand = new UiLayout.Rect(layout.list.x(), avatarY, layout.list.w(),
+                            signatureRect(layout, localScroll).bottom() - avatarY);
+                    drawStaggered(canvas, layout, now, slot++, avatarBand, () -> {
+                        drawAvatar(canvas, layout, x, y, localScroll);
+                        drawNameSignature(canvas, layout, x, y, localScroll);
+                    });
+                }
+                case ProfileUi.STATS -> drawStaggered(canvas, layout, now, slot++, band,
+                        () -> drawStatTiles(canvas, layout, x, y, localScroll));
+                case ProfileUi.INFORMATION -> drawStaggered(canvas, layout, now, slot++,
+                        infoCardRect(layout, content.rows().size(), localScroll),
+                        () -> drawInfoRows(canvas, layout, x, y, localScroll, content.rows()));
+                case ProfileUi.IDENTITY -> {
+                    var card = idCardRect(layout, content.rows().size(), localScroll);
+                    var actions = content.identityActions();
+                    boolean listed = content.identityActionList();
+                    drawStaggered(canvas, layout, now, slot++, listed ? band : card, () -> {
+                        drawIdentityCard(canvas, layout, card, !listed && !actions.isEmpty());
+                        if (listed) drawIdentityActions(canvas, layout, card, actions, x, y);
+                    });
+                }
+            }
+        }
+    }
+
+    private void drawIdentityActions(Canvas canvas, UiLayout layout, UiLayout.Rect card,
+            List<UiContributions.Entry<ProfileUi.Action>> actions, float x, float y) {
+        for (int i = 0; i < actions.size(); i++) {
+            var rect = identityActionRect(card, i);
+            if (rect.bottom() < layout.list.y() || rect.y() > layout.list.bottom()) continue;
+            var action = actions.get(i);
+            String label = isNative(action, ProfileUi.COPY_UUID)
+                    ? tr("atomchat.profile.uuid") : actionLabel(action, false);
+            AtomChatAppearance.drawCard(canvas, rect.x(), rect.y(), rect.w(), rect.h(),
+                    UiTokens.profileRowRadius(AtomChatAppearance.theme()), rect.contains(x, y) ? 1F : 0F);
+            Font font = FontManager.font(UiTokens.PROFILE_ROW_FONT);
+            float pad = UiTokens.PROFILE_ROW_PAD;
+            SkiaFontRenderer.drawText(canvas, font, SkiaFontRenderer.truncate(font, label, Math.max(0F, rect.w() - 3 * pad)),
+                    rect.x() + pad, SkiaFontRenderer.centerBaselineY(font, rect.y() + rect.h() / 2), textPrimary());
+            drawIconCentered(canvas, isNative(action, ProfileUi.COPY_UUID) ? ROW_COPY_ICON : TablerIcons.ARROW_UP_RIGHT,
+                    rect.right() - pad, rect.y() + rect.h() / 2, UiTokens.CONTEXT_ICON_SIZE, sec(175));
+        }
+    }
+
+    private void drawAddonCard(Canvas canvas, UiLayout.Rect band, String title, String description) {
+        float inset = UiTokens.ROW_CLIP_INSET;
+        var card = new UiLayout.Rect(band.x() + inset, band.y(), band.w() - 2 * inset, band.h());
+        AtomChatAppearance.drawCard(canvas, card.x(), card.y(), card.w(), card.h(),
+                UiTokens.profileRowRadius(AtomChatAppearance.theme()), 0F);
+        float pad = UiTokens.PROFILE_ROW_PAD;
+        Font label = FontManager.font(UiTokens.PROFILE_ROW_FONT);
+        Font value = FontManager.font(UiTokens.PROFILE_ROW_VALUE_FONT);
+        float maxWidth = Math.max(0F, card.w() - pad * 2);
+        float row = UiTokens.PROFILE_ROW_H;
+        SkiaFontRenderer.drawText(canvas, label, SkiaFontRenderer.truncate(label, title, maxWidth),
+                card.x() + pad, SkiaFontRenderer.centerBaselineY(label, card.y() + row / 2), textPrimary());
+        SkiaFontRenderer.drawText(canvas, value, SkiaFontRenderer.truncate(value, description, maxWidth),
+                card.x() + pad, SkiaFontRenderer.centerBaselineY(value, card.y() + row * 1.5F), sec(175));
     }
 
     /**
@@ -1513,7 +1694,9 @@ public final class ProfilePage {
      * the shell keeps the EditBox parked on the docked input bar.
      */
     public SignatureAnchor signatureImeAnchor(UiLayout layout, float scrollY) {
-        return signatureEditing ? signatureEditorAnchor(layout, scrollY) : null;
+        if (!signatureEditing) return null;
+        var intro = pageContent().original(ProfileUi.INTRO);
+        return intro == null ? null : signatureEditorAnchor(layout, intro.scroll(scrollY));
     }
 
     /**
@@ -1582,8 +1765,8 @@ public final class ProfilePage {
      * at most ~4px — well inside the row pad — so the clip never cuts a
      * visible hard edge into a scaled card.
      */
-    private void drawInfoRows(Canvas canvas, UiLayout layout, float vmx, float vmy, float scrollY) {
-        List<InfoRow> rows = infoRows();
+    private void drawInfoRows(Canvas canvas, UiLayout layout, float vmx, float vmy, float scrollY,
+                              List<ProfileUi.InfoRow> rows) {
         if (rows.isEmpty()) {
             return;
         }
@@ -1609,7 +1792,7 @@ public final class ProfilePage {
                         UiTokens.profileRowRadius(AtomChatAppearance.theme()));
                 float pad = UiTokens.PROFILE_ROW_PAD;
                 for (int i = 0; i < rows.size(); i++) {
-                    UiLayout.Rect row = rowRect(layout, i, scrollY);
+                    UiLayout.Rect row = rowRect(layout, i, rows.size(), scrollY);
                     if (row.bottom() < layout.list.y() || row.y() > layout.list.bottom()) {
                         continue;
                     }
@@ -1656,8 +1839,8 @@ public final class ProfilePage {
      * the subject is on the block list, the blocked marker row. There is no
      * "first met" row: the mod keeps no such field anywhere.
      */
-    private void drawIdentityCard(Canvas canvas, UiLayout layout, float scrollY) {
-        UiLayout.Rect card = idCardRect(layout, scrollY);
+    private void drawIdentityCard(Canvas canvas, UiLayout layout, UiLayout.Rect card,
+                                  boolean inlineCopy) {
         if (card.bottom() < layout.list.y() || card.y() > layout.list.bottom()) {
             return;
         }
@@ -1676,13 +1859,13 @@ public final class ProfilePage {
         SkiaFontRenderer.drawText(canvas, labelFont, uuidLabel, card.x() + pad,
                 SkiaFontRenderer.centerBaselineY(labelFont, cy), textPrimary());
         String uuid = subjectUuid() != null ? subjectUuid().toString() : "-";
-        float copySize = s(22);
+        float copySize = inlineCopy ? s(22) : 0F;
         float valueMaxW = card.w() - pad * 2
                 - SkiaFontRenderer.getStringWidth(labelFont, uuidLabel) - s(8) - copySize - s(10);
         SkiaFontRenderer.drawTextRight(canvas, valueFont,
                 SkiaFontRenderer.truncate(valueFont, uuid, Math.max(s(24), valueMaxW)),
                 card.right() - pad, cy, textPrimary());
-        drawCopyButton(canvas, layout, scrollY, lastDtMs);
+        if (inlineCopy) drawCopyButton(canvas, card, lastDtMs);
         // Blocked marker row, only when the subject is actually blocked — the
         // marker red is the destructive-confirm literal the clear-skin row
         // uses, on purpose: this is a warning, not a theme colour.
@@ -1697,20 +1880,11 @@ public final class ProfilePage {
         } finally { canvas.restore(); }
     }
 
-    private void drawAvatarMenu(Canvas canvas, UiLayout layout, float vmx, float vmy, float scrollY) {
-        if (!avatarEditable() || menuAnim < 0.01F) {
-            return;
-        }
-        UiLayout.Rect menu = menuRect(layout, scrollY);
-        float rowH = menu.h() / 2.0F;
+    private void drawAvatarMenu(Canvas canvas, UiLayout.Rect menu,
+                                List<UiContributions.Entry<ProfileUi.Action>> actions) {
+        if (menuAnim < 0.01F) return;
         boolean clearEnabled = customAvatarActive();
-        boolean clearArmed = clearEnabled && clearArmIndex == 1
-                && System.currentTimeMillis() - clearArmedAt <= CLEAR_ARM_MS;
-        String[] labels = {
-                tr("atomchat.profile.avatar.change"),
-                tr(clearArmed ? "atomchat.profile.avatar.clear.confirm" : "atomchat.profile.avatar.clear")
-        };
-        Path[] icons = {AppIcons.ICON_EDIT_PATH, AppIcons.ICON_TAB_PROFILE_PATH};
+        boolean armed = clearEnabled && clearAvatarArmed();
         Font font = FontManager.font(UiTokens.FONT_BUTTON);
         canvas.save();
         try (Paint layer = new Paint()) {
@@ -1728,31 +1902,43 @@ public final class ProfilePage {
             // and shadow tokens. Popups keep their own fixed polarity, so no
             // theme token applies.
             MenuPopup.drawSurface(canvas, menu.x(), menu.y(), menu.w(), menu.h());
-            for (int i = 0; i < labels.length; i++) {
-                float rowY = menu.y() + i * rowH;
-                float cy = rowY + rowH / 2.0F;
+            for (int i = 0; i < actions.size(); i++) {
+                var action = actions.get(i);
+                var rect = menuItemRect(menu, i, actions.size());
+                float cy = rect.y() + rect.h() / 2.0F;
+                boolean restore = isNative(action, ProfileUi.RESTORE_SKIN);
+                boolean clearArmed = restore && armed;
                 // Each item bounces around its own rect centre, so the icon and
                 // label travel with the capsule instead of drifting out of it.
-                MenuPopup.beginRowBounce(canvas, menuItemScale[i], menu.x() + menu.w() / 2.0F, cy);
+                MenuPopup.beginRowBounce(canvas, menuItemScale.computeIfAbsent(action.id(), key -> PressScale.bounce()),
+                        menu.x() + menu.w() / 2.0F, cy);
                 try {
                     // The wash, inset and bounce budget all live in MenuPopup —
                     // the shared language of every right-click menu.
-                    MenuPopup.drawRowWash(canvas, menu.x(), rowY, menu.w(), rowH, menuItemHover[i]);
-                    boolean rowEnabled = i == 0 || clearEnabled;
+                    MenuPopup.drawRowWash(canvas, menu.x(), rect.y(), menu.w(), rect.h(),
+                            menuItemHover.getOrDefault(action.id(), 0.0F));
+                    boolean rowEnabled = !restore || clearEnabled;
                     // Literal ink colours on the fixed dark menu: armed red is the
                     // destructive-confirm language, grey the disabled state, white
                     // the resting label — none of them follow the theme.
                     int labelColor;
-                    if (i == 1 && clearArmed) {
+                    if (clearArmed) {
                         labelColor = Color.makeARGB(255, 235, 64, 52);
                     } else if (!rowEnabled) {
                         labelColor = Color.makeARGB(255, 130, 140, 155);
                     } else {
                         labelColor = Color.makeARGB(255, 255, 255, 255);
                     }
-                    drawIconCentered(canvas, icons[i], menu.x() + UiTokens.PROFILE_AVATAR_MENU_ICON_X, cy,
+                    Path icon = restore ? AppIcons.ICON_TAB_PROFILE_PATH
+                            : isNative(action, ProfileUi.CHANGE_AVATAR) ? AppIcons.ICON_EDIT_PATH : TablerIcons.ARROW_UP_RIGHT;
+                    drawIconCentered(canvas, icon, menu.x() + UiTokens.PROFILE_AVATAR_MENU_ICON_X, cy,
                             UiTokens.CONTEXT_ICON_SIZE, labelColor);
-                    SkiaFontRenderer.drawText(canvas, font, labels[i], menu.x() + UiTokens.PROFILE_AVATAR_MENU_TEXT_X,
+                    String label = actionLabel(action, clearArmed);
+                    if (action.value() instanceof ProfileUi.Button) {
+                        float available = menu.w() - UiTokens.PROFILE_AVATAR_MENU_TEXT_X - UiTokens.PROFILE_AVATAR_MENU_END_PAD;
+                        label = SkiaFontRenderer.truncate(font, label, Math.max(0F, available));
+                    }
+                    SkiaFontRenderer.drawText(canvas, font, label, menu.x() + UiTokens.PROFILE_AVATAR_MENU_TEXT_X,
                             SkiaFontRenderer.centerBaselineY(font, cy), labelColor);
                 } finally {
                     MenuPopup.endRowBounce(canvas);

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "atomchat_session_example",
+  "version": "${version}",
+  "name": "AtomChat Session Example",
+  "description": "An AtomChat example with a local session and a permission-gated channel.",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.atom.chat.example.session.FabricEntry"]
+  },
+  "depends": {
+    "fabricloader": ">=${fabric}",
+    "minecraft": "${minecraft}",
+    "java": ">=${java}",
+    "atomchat": ">=1.0.0-Preview"
+  },
+  "license": "MIT"
+}

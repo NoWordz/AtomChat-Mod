@@ -195,6 +195,47 @@ class ToolMenuInteractionTest {
         assertTrue(tools.onKey(256, 0, 0)); assertFalse(tools.searching());
         assertEquals("draft", host.text); assertEquals(2, host.caret);
     }
+    @Test void searchWheelFollowsTheConversationWithoutWrappingAtTheEdges() {
+        var older = searchMessage("match older", 1000);
+        var middle = searchMessage("match middle", 2000);
+        var newer = searchMessage("match newer", 3000);
+        var selected = new java.util.concurrent.atomic.AtomicReference<com.atom.chat.chat.ChatMessage>();
+        var host = new UiFeatureRenderTest.Host() {
+            @Override public java.util.List<com.atom.chat.chat.ChatMessage> searchMessages() {
+                return java.util.List.of(older, middle, newer);
+            }
+            @Override public boolean revealSearchMessage(com.atom.chat.chat.ChatMessage message) {
+                selected.set(message);
+                return true;
+            }
+        };
+        var tools = new ComposerTools(host);
+        tools.toggle();
+        var bounds = ToolLayout.menu(host.layout);
+        tapTool(tools, bounds.x() + 30, bounds.y() + ToolLayout.MENU_ROW_H / 2, 0);
+        host.text = "match";
+        tools.update();
+        assertSame(newer, selected.get());
+
+        assertTrue(tools.onScroll(0, 0, 0, -1));
+        assertSame(newer, selected.get(), "scroll down at the bottom must stay at the newest match");
+        assertTrue(tools.onScroll(0, 0, 0, 1));
+        assertSame(middle, selected.get());
+        assertTrue(tools.onScroll(0, 0, 0, 1));
+        assertSame(older, selected.get());
+        assertTrue(tools.onScroll(0, 0, 0, 1));
+        assertSame(older, selected.get(), "scroll up at the top must stay at the oldest match");
+        assertTrue(tools.onScroll(0, 0, 0, -1));
+        assertSame(middle, selected.get());
+        assertTrue(tools.onScroll(0, 0, 2, 0));
+        assertSame(middle, selected.get(), "horizontal wheel input must not change the match");
+    }
+
+    private static com.atom.chat.chat.ChatMessage searchMessage(String text, long timestamp) {
+        return com.atom.chat.chat.LocalEcho.build(text, text, null, null, null, "Alice",
+                com.atom.chat.text.RichText.empty()).withDuplicateCount(1, timestamp);
+    }
+
     @Test void openingAnotherComposerBorrowRestoresTheDraftFirst() {
         var host = new UiFeatureRenderTest.Host(); var tools = new ComposerTools(host);
         tools.toggle(); var bounds = ToolLayout.menu(host.layout);

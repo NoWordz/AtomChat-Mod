@@ -1,6 +1,7 @@
 package com.atom.chat.mixin;
 
 import com.atom.chat.net.ReactionCompanionServer;
+import com.atom.chat.net.ReactionPacketIdentity;
 import com.atom.chat.reaction.ReactionMessageTargets;
 import java.util.Collection;
 import net.minecraft.commands.CommandSourceStack;
@@ -23,11 +24,11 @@ public class ReactionPrivateMessageMixin {
             CommandSourceStack original,Collection<ServerPlayer> targets,PlayerChatMessage message) {
         var player=receiver.getPlayer();
         if(player==null) { receiver.sendChatMessage(sent,filtered,bound); return; }
-        try(var scope=ReactionCompanionServer.broadcastDelivery(player,null,((ReactionMessageTargets<?>)targets).currentId())) { receiver.sendChatMessage(sent,filtered,bound); }
+        try(var scope=ReactionCompanionServer.broadcastDelivery(player, ReactionPacketIdentity.source(sent), ((ReactionMessageTargets<?>)targets).currentId())) { receiver.sendChatMessage(sent,filtered,bound); }
     }
     @Redirect(method="sendMessage(Lnet/minecraft/commands/CommandSourceStack;Ljava/util/Collection;Lnet/minecraft/network/chat/PlayerChatMessage;)V",at=@At(value="INVOKE",target="Lnet/minecraft/server/level/ServerPlayer;sendChatMessage(Lnet/minecraft/network/chat/OutgoingChatMessage;ZLnet/minecraft/network/chat/ChatType$Bound;)V"))
     private static void atomchat$incoming(ServerPlayer receiver,OutgoingChatMessage sent,boolean filtered,Bound bound,
             CommandSourceStack original,Collection<ServerPlayer> targets,PlayerChatMessage message) {
-        try(var scope=ReactionCompanionServer.broadcastDelivery(receiver,null,((ReactionMessageTargets<?>)targets).currentId())) { receiver.sendChatMessage(sent,filtered,bound); }
+        try(var scope=ReactionCompanionServer.broadcastDelivery(receiver, ReactionPacketIdentity.source(sent), ((ReactionMessageTargets<?>)targets).currentId())) { receiver.sendChatMessage(sent,filtered,bound); }
     }
 }

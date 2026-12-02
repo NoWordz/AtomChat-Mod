@@ -5,6 +5,9 @@ package com.atom.chat.ui;
 import com.atom.lib.design.atomchat.AppIcons;
 import com.atom.lib.design.atomchat.UiTokens;
 import com.atom.chat.api.card.ItemCardActions;
+import com.atom.chat.api.ui.ContextMenuUi;
+import com.atom.chat.api.ui.UiContributions;
+import com.atom.chat.onboarding.TutorialSandbox;
 import com.atom.chat.chat.BlockList;
 import com.atom.chat.chat.PlayerRef;
 import com.atom.chat.font.FontManager;
@@ -17,7 +20,9 @@ import io.github.humbleui.skija.Paint;
 import io.github.humbleui.skija.Path;
 import io.github.humbleui.types.Rect;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 
 /**
@@ -273,27 +278,71 @@ public final class ContextMenuController<M> {
      * The menu's box for a mode and an image-row decision — the one geometry the
      * drawing and both hit tests measure with.
      */
-    private int menuRows(ContextMenuMode forMode, boolean imageMessage) {
-        Subject<M> shown = subject != null ? subject : lastSubject;
-        int count = builtInRows(forMode, imageMessage, shown);
-        return forMode == ContextMenuMode.BUBBLE && shown != null
-                ? count + shown.itemActions().size() : count;
+    private record MenuRow(String id, int hostSlot, ItemCardActions.Button item, ContextMenuUi.Button addon) {}
+
+    public record AddonAction(String id, ContextMenuUi.Button button, ContextMenuUi.Subject subject) {
+        public void run() { button.activate(subject); }
     }
 
-    private int builtInRows(ContextMenuMode forMode, boolean imageMessage, Subject<M> shown) {
-        return rows(forMode, imageMessage) + (forMode == ContextMenuMode.BUBBLE && shown != null
-                && host.canReact(shown.row()) ? 1 : 0);
+    private List<MenuRow> resolveRows(ContextMenuMode forMode, Subject<M> target) {
+        boolean hasImage = imageRow(forMode, target);
+        List<String> builtIns = switch (forMode) {
+            case AVATAR -> List.of("mention", "whisper", "tp", "block");
+            case PLAYER_CARD -> List.of("profile", "tp", "block");
+            case BUBBLE -> hasImage ? List.of("copy", "quote", "save") : List.of("copy", "quote");
+        };
+        var hostRows = new LinkedHashMap<String, MenuRow>();
+        for (int i = 0; i < builtIns.size(); i++) {
+            String id = ContextMenuUi.builtIn(builtIns.get(i));
+            hostRows.put(id, new MenuRow(id, i, null, null));
+        }
+        if (forMode == ContextMenuMode.BUBBLE && target != null) {
+            if (host.canReact(target.row())) {
+                String id = ContextMenuUi.builtIn("react");
+                hostRows.put(id, new MenuRow(id, builtIns.size(), null, null));
+            }
+            for (var button : target.itemActions()) {
+                hostRows.putIfAbsent(button.id(), new MenuRow(button.id(), -1, button, null));
+            }
+        }
+        var edits = ContextMenuUi.actions(ContextMenuUi.Scope.valueOf(forMode.name()));
+        if (TutorialSandbox.active() || !edits.hasEdits()) return List.copyOf(hostRows.values());
+        List<UiContributions.Entry<ContextMenuUi.Action>> defaults = hostRows.keySet().stream()
+                .map(id -> new UiContributions.Entry<ContextMenuUi.Action>(id, ContextMenuUi.HostAction.KEEP))
+                .toList();
+        var menu = new ArrayList<MenuRow>();
+        for (var entry : edits.resolve(defaults)) {
+            if (entry.value() instanceof ContextMenuUi.Button button) {
+                menu.add(new MenuRow(entry.id(), -1, null, button));
+            } else {
+                var nativeRow = hostRows.get(entry.id());
+                if (nativeRow != null) menu.add(nativeRow);
+            }
+        }
+        return menu;
     }
 
-    /** Gets the locally registered action corresponding to an open message-menu row. */
-    public ItemCardActions.Button itemActionAt(int row) {
-        return itemActionAt(mode, subject, row);
+    private MenuRow currentMenuRow(int index) {
+        var rows = resolveRows(mode, subject);
+        return index >= 0 && index < rows.size() ? rows.get(index) : null;
     }
 
-    private ItemCardActions.Button itemActionAt(ContextMenuMode forMode, Subject<M> shown, int row) {
-        if (forMode != ContextMenuMode.BUBBLE || shown == null || shown.itemActions().isEmpty()) return null;
-        int index = row - builtInRows(forMode, shown.imageMessage(), shown);
-        return index >= 0 && index < shown.itemActions().size() ? shown.itemActions().get(index) : null;
+    public ItemCardActions.Button itemActionAt(int index) {
+        var row = currentMenuRow(index);
+        return row == null ? null : row.item();
+    }
+
+    public int hostActionAt(int index) {
+        var row = currentMenuRow(index);
+        return row == null ? -1 : row.hostSlot();
+    }
+
+    public AddonAction addonActionAt(int index) {
+        var row = currentMenuRow(index);
+        if (row == null || row.addon() == null) return null;
+        return new AddonAction(row.id(), row.addon(),
+                new ContextMenuUi.Subject(ContextMenuUi.Scope.valueOf(mode.name()),
+                        mode == ContextMenuMode.PLAYER_CARD ? currentOrLastPlayer() : subject == null ? null : subject.sender()));
     }
 
     private void ensureMotionRows(int count) {
@@ -304,8 +353,7 @@ public final class ContextMenuController<M> {
         for (int row = previous; row < count; row++) scale[row] = PressScale.bounce();
     }
 
-    private Bounds bounds(ContextMenuMode forMode, boolean imageMessage) {
-        int count = menuRows(forMode, imageMessage);
+    private Bounds bounds(int count) {
         float menuW = UiTokens.MENU_W;
         float menuH = rowHeight() * count;
         UiLayout.Rect panel = host.panelRect();
@@ -315,7 +363,7 @@ public final class ContextMenuController<M> {
     }
     /** Read-only anchor for overlays; shares the production draw and hit geometry. */
     public UiLayout.Rect surfaceRect() {
-        Bounds b=bounds(mode,imageRow(mode,subject));
+        Bounds b=bounds(resolveRows(mode, subject).size());
         float scale=0.94F+0.06F*anim;
         return new UiLayout.Rect(b.x()+b.w()*(1-scale)/2,b.y(),b.w()*scale,b.h()*scale);
     }
@@ -337,7 +385,7 @@ public final class ContextMenuController<M> {
         if (subject == null) {
             return -1;
         }
-        Bounds b = bounds(mode, imageRow(mode, subject));
+        Bounds b = bounds(resolveRows(mode, subject).size());
         if (vmx < b.x() || vmx >= b.x() + b.w() || vmy < b.y() || vmy >= b.y() + b.h()) {
             return -1;
         }
@@ -353,7 +401,7 @@ public final class ContextMenuController<M> {
         if (player == null && lastPlayer == null) {
             return -1;
         }
-        Bounds b = bounds(ContextMenuMode.PLAYER_CARD, false);
+        Bounds b = bounds(resolveRows(ContextMenuMode.PLAYER_CARD, null).size());
         if (vmx < b.x() || vmx >= b.x() + b.w() || vmy < b.y() || vmy >= b.y() + b.h()) {
             return -1;
         }
@@ -384,13 +432,14 @@ public final class ContextMenuController<M> {
         boolean playerMenu = shownMode == ContextMenuMode.PLAYER_CARD;
         Subject<M> shown = subject != null ? subject : lastSubject;
         boolean imageMessage = imageRow(shownMode, shown);
-        Bounds b = bounds(shownMode, imageMessage);
+        var menu = resolveRows(shownMode, shown);
+        Bounds b = bounds(menu.size());
         float menuX = b.x();
         float menuY = b.y();
         float menuW = b.w();
         float menuH = b.h();
         float rowH = rowHeight();
-        int count = menuRows(shownMode, imageMessage);
+        int count = menu.size();
         ensureMotionRows(count);
         for (int row = 0; row < count; row++) {
             float rowY = menuY + row * rowH;
@@ -425,30 +474,36 @@ public final class ContextMenuController<M> {
                     MenuPopup.drawRowWash(canvas, menuX, rowY, menuW, rowH, hov);
                     String label;
                     Path icon;
-                    ItemCardActions.Button itemAction = itemActionAt(shownMode, shown, row);
-                    if (itemAction != null) {
+                    var action = menu.get(row);
+                    int hostSlot = action.hostSlot();
+                    ItemCardActions.Button itemAction = action.item();
+                    if (action.addon() != null) {
+                        label = SkiaFontRenderer.truncate(menuFont, host.label(action.addon().labelKey()),
+                                menuW - labelInset - UiTokens.LIST_PAD_X);
+                        icon = action.addon().icon();
+                    } else if (itemAction != null) {
                         label = SkiaFontRenderer.truncate(menuFont, itemAction.label(), menuW - labelInset - UiTokens.LIST_PAD_X);
                         icon = AppIcons.ICON_TAB_PROFILE_PATH;
-                    } else if (shownMode == ContextMenuMode.BUBBLE && row == rows(shownMode, imageMessage)) {
+                    } else if (shownMode == ContextMenuMode.BUBBLE && hostSlot == rows(shownMode, imageMessage)) {
                         label = host.label("atomchat.context.react");
                         icon = DrawPrimitives.ICON_EMOJI_PATH;
                     } else if (playerMenu) {
-                        label = playerCardContextLabel(row);
-                        icon = playerCardContextIcon(row);
+                        label = playerCardContextLabel(hostSlot);
+                        icon = playerCardContextIcon(hostSlot);
                     } else if (avatarMenu) {
-                        label = avatarContextLabel(row);
-                        icon = avatarContextIcon(row);
+                        label = avatarContextLabel(hostSlot);
+                        icon = avatarContextIcon(hostSlot);
                     } else {
-                        label = bubbleContextLabel(row, imageMessage);
-                        icon = bubbleContextIcon(row, imageMessage);
+                        label = bubbleContextLabel(hostSlot, imageMessage);
+                        icon = bubbleContextIcon(hostSlot, imageMessage);
                     }
                     // Overlay surfaces keep the fixed overlay palette: they sit on
                     // their own opaque dark cards and must not follow the
                     // interface text colour setting.
                     int textColor = Color.makeARGB(255, 255, 255, 255);
-                    if (playerMenu && row == 1 && !host.isPlayerOnline(currentOrLastPlayer())) {
+                    if (playerMenu && hostSlot == 1 && !host.isPlayerOnline(currentOrLastPlayer())) {
                         textColor = Color.makeARGB(110, 255, 255, 255);
-                    } else if (avatarMenu && row == 2) {
+                    } else if (avatarMenu && hostSlot == 2) {
                         PlayerRef avatarPlayer = shown != null ? shown.sender() : null;
                         if (avatarPlayer != null && !host.isPlayerOnline(avatarPlayer)) {
                             textColor = Color.makeARGB(110, 255, 255, 255);

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /** Preview API for AtomChat navigation and pages owned by client add-ons. */
@@ -33,10 +34,15 @@ public final class NavigationUi {
         }
     }
 
-    public record Page(String titleKey, Supplier<? extends View> factory) {
+    public record Page(String titleKey, Supplier<? extends View> factory, BooleanSupplier available) {
         public Page {
             Objects.requireNonNull(titleKey);
             Objects.requireNonNull(factory);
+            Objects.requireNonNull(available);
+        }
+
+        public Page(String titleKey, Supplier<? extends View> factory) {
+            this(titleKey, factory, () -> true);
         }
     }
 
@@ -76,7 +82,15 @@ public final class NavigationUi {
     }
 
     public static Page page(String id) {
-        return id == null ? null : PAGES.get(id);
+        Page page = id == null ? null : PAGES.get(id);
+        if (page == null) return null;
+        try {
+            return page.available().getAsBoolean() ? page : null;
+        } catch (RuntimeException failure) {
+            System.getLogger(NavigationUi.class.getName())
+                    .log(System.Logger.Level.WARNING, "Could not determine page availability for " + id, failure);
+            return null;
+        }
     }
 
     public static List<UiContributions.Entry<Tab>> resolvedTabs() {

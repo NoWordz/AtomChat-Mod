@@ -89,6 +89,8 @@ public class AtomChatClient implements ClientModInitializer {
         // whichever call won, so it is the picker's field diagnostic.
         AtomChat.LOGGER.info(com.atom.chat.diagnostics.AtomChatLog.message("startup", "AWT toolkit: {}"), AwtDisplay.claim());
         AtomChatConfig.get();
+        com.atom.chat.chat.MessageMerge.antiSpamEnabledSupplier =
+                () -> AtomChatConfig.get().antiSpamEnabled;
         com.atom.chat.api.card.CardRuleEngine.loadFrom(
                 com.atom.chat.platform.Platform.configDir().resolve("atomchat").resolve("card_rules.json"));
         CacheDirs.migrateFromOldConfigPaths();

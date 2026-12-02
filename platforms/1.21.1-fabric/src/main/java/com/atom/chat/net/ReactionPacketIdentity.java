@@ -1,6 +1,7 @@
 package com.atom.chat.net;
 import com.atom.chat.reaction.ReactionFingerprint;
 import java.util.UUID;
+import net.minecraft.network.message.SentMessage;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
 import net.minecraft.network.packet.s2c.play.ChatMessageS2CPacket;
@@ -17,6 +18,10 @@ public final class ReactionPacketIdentity {
         if(packet instanceof ProfilelessChatMessageS2CPacket p) return ReactionFingerprint.contentKey("disguised",json(p.message(),registries));
         return null;
     }
+    public static Text source(SentMessage message) {
+        return message instanceof SentMessage.Profileless ? message.content() : null;
+    }
+
     public static Object source(Packet<?> packet) {
         if(packet instanceof GameMessageS2CPacket p) return p.content();
         if(packet instanceof ProfilelessChatMessageS2CPacket p) return p.message();

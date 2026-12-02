@@ -1,5 +1,7 @@
 package com.atom.chat.onboarding;
 
+import com.atom.chat.api.ui.TextUi;
+
 import com.atom.chat.render.CornerGeometry;
 import com.atom.chat.ui.AtomChatAppearance;
 import com.atom.chat.config.AtomChatConfig;
@@ -54,7 +56,9 @@ public final class TutorialOverlay {
         contour = moving.contour();
         float pad=UiTokens.SETTINGS_ROW_PAD,line=UiTokens.DIALOG_LINE_HEIGHT;
         var entry=session.entry();
-        String body=entry.body()!=null?entry.body():tr.apply("atomchat.tutorial."+session.step().key()+".body");
+        String route = "atomchat:tutorial/" + session.step().key();
+        String body = TextUi.resolve(TextUi.Surface.TUTORIAL_BODY, route,
+                entry.body() != null ? entry.body() : tr.apply("atomchat.tutorial." + session.step().key() + ".body"), tr);
         var provisional=TutorialLayout.of(screen,target,screen.h(),panel);
         float textWidth=Math.max(1,provisional.card().w()-pad*2);
         var font=FontManager.font(BODY_FONT_SIZE);
@@ -83,7 +87,8 @@ public final class TutorialOverlay {
             try(var opacity=new Paint().setAlphaf(progress)) {
                 canvas.saveLayer(io.github.humbleui.types.Rect.makeXYWH(box.x(),box.y(),box.w(),box.h()),opacity);
                 CornerGeometry.clip(canvas,box.x(),box.y(),box.w(),box.h(),PickerModalPaint.radius());
-                String title=entry.title()!=null?entry.title():tr.apply("atomchat.tutorial."+session.step().key()+".title");
+                String title = TextUi.resolve(TextUi.Surface.TUTORIAL_TITLE, route,
+                        entry.title() != null ? entry.title() : tr.apply("atomchat.tutorial." + session.step().key() + ".title"), tr);
                 text(canvas,FontManager.font(UiTokens.SETTINGS_TILE_TITLE),title,box.x()+pad,box.y()+pad+line/2,textWidth,0xFFFFFFFF);
                 text(canvas,font,(session.index()+1)+" / "+session.count(),box.x()+pad,box.y()+pad+line*1.5f,textWidth,0xFFB9C3D2);
                 float top=box.y()+pad+line*2,bottom=geometry.buttons().get(0).y()-UiTokens.BUTTON_GAP;

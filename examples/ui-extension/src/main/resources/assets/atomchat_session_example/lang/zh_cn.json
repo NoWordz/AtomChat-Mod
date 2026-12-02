@@ -1,0 +1,19 @@
+{
+  "atomchat_session_example.connection_group": "连接",
+  "atomchat_session_example.session_group": "会话频道",
+  "atomchat_session_example.connection": "会话控制",
+  "atomchat_session_example.channel": "成员频道",
+  "atomchat_session_example.guest": "游客",
+  "atomchat_session_example.member": "已登录 · 可发送",
+  "atomchat_session_example.read_only": "已登录 · 只读",
+  "atomchat_session_example.disconnected": "已断开",
+  "atomchat_session_example.login": "本地登录",
+  "atomchat_session_example.reconnect": "以游客身份重连",
+  "atomchat_session_example.open": "打开频道",
+  "atomchat_session_example.make_read_only": "设为只读",
+  "atomchat_session_example.restore_write": "恢复发送权限",
+  "atomchat_session_example.revoke": "撤销权限",
+  "atomchat_session_example.disconnect": "断开连接",
+  "atomchat_session_example.send": "发送示例消息",
+  "atomchat_session_example.sent": "已发送的示例消息"
+}

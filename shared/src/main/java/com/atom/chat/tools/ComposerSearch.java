@@ -72,9 +72,22 @@ public final class ComposerSearch {
         host.highlightSearchMessage(index >= 0 ? matches.get(index) : null);
     }
     public void move(int direction) {
+        move(direction, true);
+    }
+
+    void wheel(double amount) {
+        // Matches run newest-to-oldest while the conversation puts newer rows below.
+        if (amount > 0) move(1, false);
+        else if (amount < 0) move(-1, false);
+    }
+
+    private void move(int direction, boolean wrap) {
         update();
         if (!active || matches.isEmpty()) return;
-        index = Math.floorMod(index + direction, matches.size());
+        int next = index + direction;
+        if (wrap) next = Math.floorMod(next, matches.size());
+        else if (next < 0 || next >= matches.size()) return;
+        index = next;
         if (!host.revealSearchMessage(matches.get(index))) { source = List.of(); update(); }
         else host.highlightSearchMessage(matches.get(index));
     }

@@ -21,10 +21,14 @@ public final class ExtensionPages implements AutoCloseable {
     }
 
     private NavigationUi.View view(NavPage page) {
+        var definition = NavigationUi.page(page.param());
+        if (definition == null) {
+            closeView(views.remove(page));
+            failed.remove(page);
+            return null;
+        }
         if (failed.contains(page)) return null;
         return views.computeIfAbsent(page, route -> {
-            var definition = NavigationUi.page(route.param());
-            if (definition == null) return null;
             try {
                 return Objects.requireNonNull(definition.factory().get());
             } catch (RuntimeException exception) {
@@ -76,14 +80,17 @@ public final class ExtensionPages implements AutoCloseable {
         if (failed.add(page)) LOGGER.log(System.Logger.Level.WARNING, message + page.param(), exception);
     }
 
-    @Override public void close() {
-        for (var view : views.values()) {
-            try {
-                view.close();
-            } catch (RuntimeException exception) {
-                LOGGER.log(System.Logger.Level.WARNING, "Could not close an add-on page", exception);
-            }
+    private static void closeView(NavigationUi.View view) {
+        if (view == null) return;
+        try {
+            view.close();
+        } catch (RuntimeException exception) {
+            LOGGER.log(System.Logger.Level.WARNING, "Could not close an add-on page", exception);
         }
+    }
+
+    @Override public void close() {
+        views.values().forEach(ExtensionPages::closeView);
         views.clear();
         failed.clear();
     }

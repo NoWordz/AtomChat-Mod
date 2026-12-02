@@ -1,0 +1,78 @@
+plugins {
+    id 'java'
+}
+
+version = '0.1.0'
+
+def matrix = [
+    '1.20.1-forge':    [loader: 'forge',    minecraft: '1.20.1', upper: '1.20.2', java: 17, fabric: '0.16.9'],
+    '1.21.1-neoforge': [loader: 'neoforge', minecraft: '1.21.1', upper: '1.21.2', java: 21, fabric: '0.16.9'],
+    '1.21.1-fabric':   [loader: 'fabric',   minecraft: '1.21.1', java: 21, fabric: '0.16.9'],
+    '1.21.11-fabric':  [loader: 'fabric',   minecraft: '1.21.11', java: 21, fabric: '0.17.3'],
+    '26.1.2-fabric':   [loader: 'fabric',   minecraft: '26.1.2', java: 25, fabric: '0.18.4'],
+    '26.2-fabric':     [loader: 'fabric',   minecraft: '26.2', java: 25, fabric: '0.18.4'],
+    '26.3-fabric':     [loader: 'fabric',   minecraft: '26.3', java: 25, fabric: '0.19.3']
+]
+def targetId = providers.gradleProperty('target').getOrElse('26.2-fabric')
+def target = matrix[targetId]
+if (target == null) throw new GradleException("Unsupported target ${targetId}. Choose from ${matrix.keySet()}.")
+
+def host = providers.gradleProperty('atomchatApi').map { file(it) }.orNull
+if (host == null || !host.exists()) {
+    throw new GradleException('Pass -PatomchatApi=<candidate AtomChat JAR or compiled host classes>.')
+}
+
+layout.buildDirectory = layout.projectDirectory.dir("build/${targetId}")
+base.archivesName = "atomchat-session-example-${targetId}"
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://maven.fabricmc.net/' }
+    maven { url = 'https://maven.neoforged.net/releases' }
+    maven { url = 'https://maven.minecraftforge.net/' }
+}
+
+dependencies {
+    compileOnly files(host)
+    compileOnly 'io.github.humbleui:skija-shared:0.143.18'
+    compileOnly 'io.github.humbleui:types:0.2.0'
+    // The client entry points use loader classes, and the example references
+    // only public AtomChat APIs. No Minecraft mappings or remapping are needed.
+    switch (target.loader) {
+        case 'fabric':
+            compileOnly("net.fabricmc:fabric-loader:${target.fabric}") { transitive = false }
+            break
+        case 'neoforge':
+            compileOnly('net.neoforged.fancymodloader:loader:4.0.44') { transitive = false }
+            compileOnly('net.neoforged:mergetool:2.0.3:api') { transitive = false }
+            break
+        case 'forge':
+            compileOnly 'net.minecraftforge:javafmllanguage:1.20.1-47.4.10@jar'
+            compileOnly 'net.minecraftforge:fmlloader:1.20.1-47.4.10@jar'
+            compileOnly('net.minecraftforge:mergetool:1.1.7:api') { transitive = false }
+            break
+    }
+}
+
+sourceSets.main {
+    java.srcDir "src/${target.loader}/java"
+    resources.srcDir "src/${target.loader}/resources"
+}
+
+tasks.named('processResources') {
+    filteringCharset = 'UTF-8'
+    def metadata = new LinkedHashMap(target) + [version: project.version]
+    inputs.properties(metadata)
+    filesMatching(['fabric.mod.json', 'META-INF/*.toml']) { expand(metadata) }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = target.java
+}
+
+tasks.named('jar') {
+    from '../../LICENSE'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
