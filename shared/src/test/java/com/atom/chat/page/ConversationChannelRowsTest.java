@@ -43,9 +43,14 @@ class ConversationChannelRowsTest {
                     initial.stream().map(ConversationListPage.Row::id).toList());
             assertEquals(group, initial.get(1).groupId());
             available.set(false);
-            list.invalidateRows();
+            NavigationUi.invalidatePage(route);
             assertEquals(List.of(group, ConversationUi.PUBLIC),
                     list.rows().stream().map(ConversationListPage.Row::id).toList());
+            available.set(true);
+            members.unregister(member);
+            assertEquals(List.of(group, ConversationUi.PUBLIC),
+                    list.rows().stream().map(ConversationListPage.Row::id).toList(),
+                    "an unregistered channel must leave the usable rows immediately");
         } finally {
             roots.unregister(group);
             members.unregister(member);

@@ -62,7 +62,9 @@ public final class SessionExample {
         boolean canRead() { return status == Status.MEMBER || status == Status.READ_ONLY; }
 
         void set(Status next) {
+            boolean previousReadAccess = canRead();
             status = next;
+            if (previousReadAccess != canRead()) NavigationUi.invalidatePage(CHANNEL);
             if (!canRead()) sent = 0;
         }
 

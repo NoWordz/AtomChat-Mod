@@ -16,6 +16,13 @@ import java.util.regex.Pattern;
  * order of conflicting edits, regardless of loader initialization order.
  */
 public final class UiContributions<T> {
+    private static final java.util.concurrent.atomic.AtomicLong REVISION =
+            new java.util.concurrent.atomic.AtomicLong();
+
+    public static long revision() { return REVISION.get(); }
+
+    static void changed() { REVISION.incrementAndGet(); }
+
     private static final Pattern ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
 
     public record Entry<T>(String id, T value) {
@@ -111,7 +118,10 @@ public final class UiContributions<T> {
     public synchronized boolean unregister(String editId) {
         boolean removed = edits.remove(editId) != null;
         hasEdits = !edits.isEmpty();
-        if (removed) cachedResult = null;
+        if (removed) {
+            cachedResult = null;
+            changed();
+        }
         return removed;
     }
 
@@ -123,6 +133,7 @@ public final class UiContributions<T> {
         }
         hasEdits = true;
         cachedResult = null;
+        changed();
     }
 
     private static <T> void place(List<Entry<T>> entries, Map<String, Position> positions,

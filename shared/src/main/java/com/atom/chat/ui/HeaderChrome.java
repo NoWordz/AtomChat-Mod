@@ -176,7 +176,9 @@ public final class HeaderChrome {
     public String shellTitleFor(NavPage nav) {
         String title = builtInTitle(nav);
         if (com.atom.chat.onboarding.TutorialSandbox.active()) return title;
-        return TextUi.resolve(TextUi.Surface.HEADER, NavigationUi.route(nav), title, host::label);
+        String route = nav.page() == AppPage.SETTINGS_SECTION && nav.section() != null
+                ? com.atom.chat.api.ui.SettingsUi.sectionRoute(nav.section()) : NavigationUi.route(nav);
+        return TextUi.resolve(TextUi.Surface.HEADER, route, title, host::label);
     }
 
     private String builtInTitle(NavPage nav) {

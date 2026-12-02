@@ -169,6 +169,18 @@ public final class NavStackController {
         return navigation.peek();
     }
 
+    public void exitUnavailableAddon() {
+        NavPage page = topNav();
+        while (page.page().isAddon() && com.atom.chat.api.ui.NavigationUi.page(page.param()) == null) {
+            if (page.isRoot()) {
+                switchRoot(AppPage.CHAT_LIST);
+                return;
+            }
+            popNow();
+            page = topNav();
+        }
+    }
+
     public AppPage topPage() {
         return navigation.peek().page();
     }

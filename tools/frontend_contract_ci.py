@@ -11,17 +11,16 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from urllib.request import urlopen
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACT_RESOURCES = "META-INF/atomlib/frontend/"
 FABRIC_PORT_LOCK = ROOT / "versions/atomlib-fabric-ports.json"
-FABRIC_CONTRACT_RELEASE = (
-    "https://github.com/NoWordz/AtomChat-Mod/releases/download/v1.0.0-Preview/"
-    "atomchat-Fabric-1.21.1-v1.0.0-Preview.jar"
+FABRIC_SETTINGS = ROOT / "versions/frontend-contract/1.21.1-fabric"
+FABRIC_SETTINGS_PATHS = (
+    CONTRACT_RESOURCES + "atomchat-settings/3/design.fcl",
+    CONTRACT_RESOURCES + "atomchat-settings/3/manifest.fcl",
 )
-FABRIC_CONTRACT_RELEASE_SHA256 = "a2e3f5e5233d90928ee169eac1eb5a5afadb03b47189f5db2c3d80a1f375af6e"
 DISTRIBUTION_LIBS = Path("build/atomlib-consumer/libs")
 LOCAL_TARGETS = {"1.20.1-forge", "1.21.1-fabric", "1.21.1-neoforge"}
 
@@ -126,6 +125,44 @@ def stage_pair(product, project, maven, dist, lock_path):
     shutil.copy2(library, dist / library_name)
 
 
+def fabric_settings_seed(maven, version, folder, base_jar=None):
+    # The port needs only these resources. Use the same AtomLib emitter as the
+    # 1.21.1 host, so the checked-in contract and the port build cannot drift.
+    runtime = folder / "runtime"
+    source = folder / "EmitFabricSettings.java"
+    source.write_text(
+        "import java.nio.file.Path;\n"
+        "import com.atom.lib.frontend.checker.ProjectCheck;\n"
+        "class EmitFabricSettings {\n"
+        "  public static void main(String[] args) throws Exception {\n"
+        "    var config = Path.of(args[0]);\n"
+        "    ProjectCheck.emitRuntime(config, config, Path.of(args[1]));\n"
+        "  }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    jars = [maven / "com" / "atom" / "lib" / name / version / f"{name}-{version}.jar"
+            for name in ("atomlib-frontend-checker", "atomlib-core")]
+    java_home = os.environ.get("JAVA_HOME")
+    java = str(Path(java_home) / "bin" / "java.exe") if java_home else "java"
+    subprocess.run([java, "-cp", os.pathsep.join(str(jar) for jar in jars), str(source),
+                    str(FABRIC_SETTINGS / "contract.properties"), str(runtime)], check=True)
+    data = {name: (runtime / name.removeprefix(CONTRACT_RESOURCES)).read_bytes()
+            for name in FABRIC_SETTINGS_PATHS}
+    if data[FABRIC_SETTINGS_PATHS[0]] != (FABRIC_SETTINGS / "fields-candidate.fcl").read_bytes():
+        raise ValueError("Fabric settings design differs from the checked-in candidate")
+    if base_jar is not None:
+        with ZipFile(base_jar) as supplied:
+            for name, contents in data.items():
+                if supplied.read(name) != contents:
+                    raise ValueError(f"Supplied Fabric settings resource differs: {name}")
+    seed = folder / "fabric-settings.jar"
+    with ZipFile(seed, "w") as output:
+        for name, contents in data.items():
+            output.writestr(name, contents)
+    return seed
+
+
 def build_fabric_port(project, maven, dist, contract_jar=None):
     if platform.system() != "Windows":
         raise ValueError("Fabric port distribution requires Windows")
@@ -137,14 +174,7 @@ def build_fabric_port(project, maven, dist, contract_jar=None):
         raise ValueError(f"AtomLib SHA-256 mismatch for {project.name}")
 
     with TemporaryDirectory(prefix="atomchat-fabric-contract-") as temporary:
-        seed = Path(temporary) / "approved-fabric.jar"
-        if contract_jar is None:
-            with urlopen(FABRIC_CONTRACT_RELEASE, timeout=60) as response:
-                seed.write_bytes(response.read())
-        else:
-            shutil.copy2(contract_jar, seed)
-        if sha256(seed.read_bytes()).hexdigest() != FABRIC_CONTRACT_RELEASE_SHA256:
-            raise ValueError("Fabric settings contract input SHA-256 mismatch")
+        seed = fabric_settings_seed(maven, version, Path(temporary), contract_jar)
 
         tasks = [str(project / "gradlew.bat"), "clean", "build", "--no-daemon",
                  f"-PatomlibMavenRepo={maven}", f"-PatomchatSettingsContractJar={seed}"]

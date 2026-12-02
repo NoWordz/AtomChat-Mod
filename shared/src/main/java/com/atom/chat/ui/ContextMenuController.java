@@ -153,6 +153,7 @@ public final class ContextMenuController<M> {
             PressScale.bounce(), PressScale.bounce()};
 
     private float anim;
+    private float scroll;
     private Subject<M> lastSubject;
     private PlayerRef lastPlayer;
     private ContextMenuMode lastMode = ContextMenuMode.BUBBLE;
@@ -166,6 +167,7 @@ public final class ContextMenuController<M> {
     /** Opens the bubble menu on a message row. */
     public void openBubble(Subject<M> target, float menuX, float menuY) {
         mode = ContextMenuMode.BUBBLE;
+        scroll = 0F;
         subject = target;
         x = menuX;
         y = menuY;
@@ -174,6 +176,7 @@ public final class ContextMenuController<M> {
     /** Opens the avatar menu on a message row's sender. */
     public void openAvatar(Subject<M> target, float menuX, float menuY) {
         mode = ContextMenuMode.AVATAR;
+        scroll = 0F;
         subject = target;
         x = menuX;
         y = menuY;
@@ -182,6 +185,7 @@ public final class ContextMenuController<M> {
     /** Opens the player-card menu on a conversation row's player. */
     public void openPlayerCard(PlayerRef target, float menuX, float menuY) {
         mode = ContextMenuMode.PLAYER_CARD;
+        scroll = 0F;
         player = target;
         x = menuX;
         y = menuY;
@@ -355,11 +359,37 @@ public final class ContextMenuController<M> {
 
     private Bounds bounds(int count) {
         float menuW = UiTokens.MENU_W;
-        float menuH = rowHeight() * count;
         UiLayout.Rect panel = host.panelRect();
-        float menuX = Math.min(x, panel.x() + panel.w() - menuW - UiTokens.s(8));
-        float menuY = Math.min(y, panel.y() + panel.h() - menuH - UiTokens.s(8));
+        float inset = UiTokens.s(8);
+        float total = rowHeight() * count;
+        float menuH = Math.min(total, Math.max(0F, panel.h() - 2F * inset));
+        float menuX = Math.min(x, panel.x() + panel.w() - menuW - inset);
+        float menuY = Math.min(y, panel.y() + panel.h() - menuH - inset);
+        if (menuH < total) menuY = Math.max(menuY, panel.y() + inset);
         return new Bounds(menuX, menuY, menuW, menuH);
+    }
+
+    private static float maxScroll(Bounds bounds, int count) {
+        return Math.max(0F, rowHeight() * count - bounds.h());
+    }
+
+    private float scrollFor(Bounds bounds, int count) {
+        return Math.min(scroll, maxScroll(bounds, count));
+    }
+
+    public boolean scrollAt(float x, float y, double amount) {
+        if (amount == 0 || !Double.isFinite(amount) || subject == null && player == null) return false;
+        int count = resolveRows(mode, subject).size();
+        Bounds bounds = bounds(count);
+        if (rowAt(bounds, count, x, y) < 0 || maxScroll(bounds, count) == 0F) return false;
+        scroll = Math.max(0F, Math.min(maxScroll(bounds, count), scrollFor(bounds, count) - (float) amount * rowHeight()));
+        return true;
+    }
+
+    private int rowAt(Bounds bounds, int count, float x, float y) {
+        if (x < bounds.x() || x >= bounds.x() + bounds.w() || y < bounds.y() || y >= bounds.y() + bounds.h()) return -1;
+        int row = (int) ((y - bounds.y() + scrollFor(bounds, count)) / rowHeight());
+        return row < count ? row : -1;
     }
     /** Read-only anchor for overlays; shares the production draw and hit geometry. */
     public UiLayout.Rect surfaceRect() {
@@ -385,11 +415,8 @@ public final class ContextMenuController<M> {
         if (subject == null) {
             return -1;
         }
-        Bounds b = bounds(resolveRows(mode, subject).size());
-        if (vmx < b.x() || vmx >= b.x() + b.w() || vmy < b.y() || vmy >= b.y() + b.h()) {
-            return -1;
-        }
-        return (int) ((vmy - b.y()) / rowHeight());
+        int count = resolveRows(mode, subject).size();
+        return rowAt(bounds(count), count, vmx, vmy);
     }
 
     /**
@@ -398,14 +425,11 @@ public final class ContextMenuController<M> {
      * Player-card menus are always the 3-row layout (profile / tp / block).
      */
     public int hitPlayerCardRow(float vmx, float vmy) {
-        if (player == null && lastPlayer == null) {
+        if (player == null) {
             return -1;
         }
-        Bounds b = bounds(resolveRows(ContextMenuMode.PLAYER_CARD, null).size());
-        if (vmx < b.x() || vmx >= b.x() + b.w() || vmy < b.y() || vmy >= b.y() + b.h()) {
-            return -1;
-        }
-        return (int) ((vmy - b.y()) / rowHeight());
+        int count = resolveRows(ContextMenuMode.PLAYER_CARD, null).size();
+        return rowAt(bounds(count), count, vmx, vmy);
     }
 
     // ------------------------------------------------------------------ drawing
@@ -441,8 +465,11 @@ public final class ContextMenuController<M> {
         float rowH = rowHeight();
         int count = menu.size();
         ensureMotionRows(count);
-        for (int row = 0; row < count; row++) {
-            float rowY = menuY + row * rowH;
+        float offset = scrollFor(b, count);
+        int first = (int) (offset / rowH);
+        int end = Math.min(count, (int) Math.ceil((offset + menuH) / rowH));
+        for (int row = first; row < end; row++) {
+            float rowY = menuY + row * rowH - offset;
             boolean overRow = vmx >= menuX && vmx <= menuX + menuW
                     && vmy >= rowY && vmy <= rowY + rowH;
             hover[row] = UiMotion.approach(hover[row], overRow ? 1.0F : 0.0F, host.frameDt(), UiMotion.HOVER_MS);
@@ -461,10 +488,11 @@ public final class ContextMenuController<M> {
             // every menu in the mod): fixed dark surface (35,39,47), radius
             // and shadow tokens. Fixed polarity by design.
             MenuPopup.drawSurface(canvas, menuX, menuY, menuW, menuH);
+            if (maxScroll(b, count) > 0F) canvas.clipRect(Rect.makeXYWH(menuX, menuY, menuW, menuH));
             Font menuFont = FontManager.font(UiTokens.FONT_BUTTON);
             float labelInset = UiTokens.s(36);
-            for (int row = 0; row < count; row++) {
-                float rowY = menuY + row * rowH;
+            for (int row = first; row < end; row++) {
+                float rowY = menuY + row * rowH - offset;
                 float hov = hover[row];
                 // One bounce per row, the shared menu language: wash, icon and
                 // label all travel with the row's own PressScale, centred on

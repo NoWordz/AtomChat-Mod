@@ -202,6 +202,8 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         nativeMessageRevision=com.atom.chat.chat.NativeMessageSync.revision();
     }
     private void syncNativeMessages(){
+        if (extensionPages != null) extensionPages.releaseUnavailable();
+        if (navStack != null) navStack.exitUnavailableAddon();
         long current=com.atom.chat.chat.NativeMessageSync.revision();if(nativeMessageRevision==current)return;nativeMessageRevision=current;
         if(contextMenu!=null)contextMenu.invalidate(com.atom.chat.chat.NativeMessageSync::deleted);
         if(messageWiring!=null)messageWiring.clearClick();
@@ -4751,6 +4753,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
             }
             float mx = toVirtualX(mouseX);
             float my = toVirtualY(mouseY);
+            if (contextMenu.scrollAt(mx, my, verticalAmount)) return true;
             // Dragging a slider must not scroll the list underneath it.
             if (settingsSectionPage.isDraggingSlider()) {
                 return true;
@@ -5225,6 +5228,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
             }
             float mx = toVirtualX(mouseX);
             float my = toVirtualY(mouseY);
+            if (contextMenu.scrollAt(mx, my, verticalAmount)) return true;
             // Suggestion popup scrolls first when open.
             if (suggestorWiring.mouseScrolled(mouseX,mouseY,verticalAmount)) {
                 return true;

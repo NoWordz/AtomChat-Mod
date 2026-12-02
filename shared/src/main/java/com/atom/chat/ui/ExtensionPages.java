@@ -12,7 +12,8 @@ import java.util.Objects;
 /** Owns each add-on page instance for the lifespan of one AtomChat screen. */
 public final class ExtensionPages implements AutoCloseable {
     private static final System.Logger LOGGER = System.getLogger(ExtensionPages.class.getName());
-    private final Map<NavPage, NavigationUi.View> views = new HashMap<>();
+    private record OpenView(long revision, NavigationUi.View view) {}
+    private final Map<NavPage, OpenView> views = new HashMap<>();
     private final java.util.Set<NavPage> failed = new java.util.HashSet<>();
     private final NavigationUi.Context context;
 
@@ -20,22 +21,39 @@ public final class ExtensionPages implements AutoCloseable {
         this.context = context;
     }
 
+    /** Release stale views even when the user has navigated to another page. */
+    public void releaseUnavailable() {
+        var entries = views.entrySet().iterator();
+        while (entries.hasNext()) {
+            var entry = entries.next();
+            var page = entry.getKey();
+            var open = entry.getValue();
+            if (open.revision() != NavigationUi.pageRevision(page.param()) || NavigationUi.page(page.param()) == null) {
+                entries.remove();
+                failed.remove(page);
+                closeView(open);
+            }
+        }
+    }
+
     private NavigationUi.View view(NavPage page) {
         var definition = NavigationUi.page(page.param());
-        if (definition == null) {
+        long revision = NavigationUi.pageRevision(page.param());
+        var current = views.get(page);
+        if (current != null && (definition == null || current.revision() != revision)) {
             closeView(views.remove(page));
             failed.remove(page);
-            return null;
         }
-        if (failed.contains(page)) return null;
-        return views.computeIfAbsent(page, route -> {
+        if (definition == null || failed.contains(page)) return null;
+        var open = views.computeIfAbsent(page, route -> {
             try {
-                return Objects.requireNonNull(definition.factory().get());
-            } catch (RuntimeException exception) {
+                return new OpenView(revision, Objects.requireNonNull(definition.factory().get()));
+            } catch (RuntimeException | LinkageError exception) {
                 fail(route, "Could not create page ", exception);
                 return null;
             }
         });
+        return open == null ? null : open.view();
     }
 
     private static NavigationUi.Viewport viewport(UiLayout.Rect rect, float mx, float my, float scroll) {
@@ -48,7 +66,7 @@ public final class ExtensionPages implements AutoCloseable {
         try {
             float measured = view.contentHeight(viewport(rect, -1, -1, 0), context);
             return Float.isFinite(measured) ? Math.max(measured, 0F) : 0;
-        } catch (RuntimeException exception) {
+        } catch (RuntimeException | LinkageError exception) {
             fail(page, "Could not measure page ", exception);
             return 0;
         }
@@ -59,7 +77,7 @@ public final class ExtensionPages implements AutoCloseable {
         if (view == null) return;
         try (var scrollClip = ScrollEdgeFade.clip(canvas, rect.x(), rect.y(), rect.w(), rect.h(), scroll, maxScroll)) {
             view.render(canvas, viewport(rect, mx, my, scroll), context);
-        } catch (RuntimeException exception) {
+        } catch (RuntimeException | LinkageError exception) {
             fail(page, "Could not draw page ", exception);
         }
     }
@@ -70,21 +88,21 @@ public final class ExtensionPages implements AutoCloseable {
         if (view == null) return false;
         try {
             return view.clicked(viewport(rect, mx, my, scroll), context, button);
-        } catch (RuntimeException exception) {
+        } catch (RuntimeException | LinkageError exception) {
             fail(page, "Page click failed: ", exception);
             return false;
         }
     }
 
-    private void fail(NavPage page, String message, RuntimeException exception) {
+    private void fail(NavPage page, String message, Throwable exception) {
         if (failed.add(page)) LOGGER.log(System.Logger.Level.WARNING, message + page.param(), exception);
     }
 
-    private static void closeView(NavigationUi.View view) {
-        if (view == null) return;
+    private static void closeView(OpenView open) {
+        if (open == null) return;
         try {
-            view.close();
-        } catch (RuntimeException exception) {
+            open.view().close();
+        } catch (RuntimeException | LinkageError exception) {
             LOGGER.log(System.Logger.Level.WARNING, "Could not close an add-on page", exception);
         }
     }

@@ -281,6 +281,7 @@ public final class ConversationListPage {
     private long rowsBuiltAt = Long.MIN_VALUE / 2L;
     private boolean rowsDirty = true;
     private long channelRevision = -1;
+    private long extensionRevision = -1;
     private final ChannelFeed channelFeed = new ChannelFeed();
 
     public ChannelFeed channelFeed() { return channelFeed; }
@@ -289,9 +290,12 @@ public final class ConversationListPage {
     public List<Row> rows() {
         long now = UiStagger.frameTimeMillis();
         long revision = ChannelInbox.INSTANCE.revision(System.nanoTime());
-        if (rowsDirty || channelRevision != revision || now - rowsBuiltAt >= ROWS_REBUILD_MS) {
+        long uiRevision = UiContributions.revision();
+        if (rowsDirty || channelRevision != revision || extensionRevision != uiRevision
+                || now - rowsBuiltAt >= ROWS_REBUILD_MS) {
             cachedRows = buildRows();
             channelRevision = revision;
+            extensionRevision = uiRevision;
             rowsBuiltAt = now;
             rowsDirty = false;
         }

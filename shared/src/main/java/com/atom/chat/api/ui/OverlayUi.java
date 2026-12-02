@@ -47,6 +47,12 @@ public final class OverlayUi {
         return !TutorialSandbox.active() && layers(surface).hasEdits();
     }
 
+    public static boolean hostVisible(Surface surface) {
+        if (!extended(surface)) return true;
+        return layers(surface).resolve(DEFAULTS.get(surface)).stream().anyMatch(entry ->
+                entry.id().equals(builtIn(surface)) && entry.value() == HostLayer.KEEP);
+    }
+
     public static void paint(Surface surface, Canvas canvas, UiLayout.Rect bounds, Runnable paintHost) {
         for (var entry : layers(surface).resolve(DEFAULTS.get(surface))) {
             if (entry.value() instanceof Drawing layer) {
@@ -54,7 +60,7 @@ public final class OverlayUi {
                 try {
                     canvas.clipRect(Rect.makeXYWH(bounds.x(), bounds.y(), bounds.w(), bounds.h()));
                     layer.draw(canvas, bounds);
-                } catch (RuntimeException failure) {
+                } catch (RuntimeException | LinkageError failure) {
                     LOGGER.log(System.Logger.Level.WARNING, "Could not draw HUD layer " + entry.id(), failure);
                 } finally {
                     canvas.restoreToCount(save);

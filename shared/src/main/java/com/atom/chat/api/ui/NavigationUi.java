@@ -22,6 +22,19 @@ public final class NavigationUi {
 
     private static final UiContributions<Tab> TABS = new UiContributions<>();
     private static final Map<String, Page> PAGES = new ConcurrentHashMap<>();
+    private static final Map<String, Long> PAGE_REVISIONS = new ConcurrentHashMap<>();
+
+    /** Retire existing views when the add-on replaces or ends a page's session. */
+    public static void invalidatePage(String id) {
+        if (id != null && PAGES.containsKey(id)) {
+            PAGE_REVISIONS.merge(id, 1L, Long::sum);
+            UiContributions.changed();
+        }
+    }
+
+    public static long pageRevision(String id) {
+        return id == null ? 0L : PAGE_REVISIONS.getOrDefault(id, 0L);
+    }
     private static final List<UiContributions.Entry<Tab>> DEFAULT_TABS = List.of(
             new UiContributions.Entry<>(CHAT, new Tab(CHAT, AppIcons.ICON_TAB_CHAT_PATH)),
             new UiContributions.Entry<>(PROFILE, new Tab(PROFILE, AppIcons.ICON_TAB_PROFILE_PATH)),
@@ -86,7 +99,7 @@ public final class NavigationUi {
         if (page == null) return null;
         try {
             return page.available().getAsBoolean() ? page : null;
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException | LinkageError failure) {
             System.getLogger(NavigationUi.class.getName())
                     .log(System.Logger.Level.WARNING, "Could not determine page availability for " + id, failure);
             return null;

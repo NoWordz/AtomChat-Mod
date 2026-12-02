@@ -87,7 +87,8 @@ public final class NotificationHudOverlay {
                 float guiScale=(float)client.getWindow().getScaleFactor();
                 // Both passes consume the same evaluated animation frame. The GL pass
                 // samples world RGB without depending on shader-pack framebuffer alpha.
-                var frame = banner ? NotificationBanner.INSTANCE.prepareHud(width, height) : null;
+                boolean hostBanner = banner && OverlayUi.hostVisible(OverlayUi.Surface.NOTIFICATIONS);
+                var frame = hostBanner ? NotificationBanner.INSTANCE.prepareHud(width, height) : null;
                 GRAPHICS.checkFrameBufferId();
                 GRAPHICS.draw(() -> {
                     if (paintExit && exit.blur() && PanelBlurRenderer.isAvailable()) {
@@ -103,7 +104,7 @@ public final class NotificationHudOverlay {
                     if (frame != null && bannerBlur > 0F) {
                         PanelBlurRenderer.renderMasked(frame.blurMasks(density, guiScale), bannerBlur);
                     }
-                    if (banner) {
+                    if (hostBanner) {
                         com.atom.chat.render.NativeFontRenderer.beginFrame();
                         NotificationBanner.INSTANCE.requestFonts();
                         com.atom.chat.render.NativeFontRenderer.prepare();
@@ -116,12 +117,12 @@ public final class NotificationHudOverlay {
                                         com.atom.chat.wallpaper.WallpaperStore.current()) : null;
                                 exit.draw(canvas, GRAPHICS.contextIdentity(), now, GRAPHICS.requireSurface(), cardWorld, wallpaper);
                             }
-                            if (frame != null) {
+                            if (banner) {
                                 if (OverlayUi.extended(OverlayUi.Surface.NOTIFICATIONS)) {
                                     OverlayUi.paint(OverlayUi.Surface.NOTIFICATIONS, canvas,
                                             new com.atom.chat.ui.UiLayout.Rect(0, 0, width, height),
-                                            () -> NotificationBanner.INSTANCE.renderInHud(canvas, frame));
-                                } else {
+                                            () -> { if (frame != null) NotificationBanner.INSTANCE.renderInHud(canvas, frame); });
+                                } else if (frame != null) {
                                     NotificationBanner.INSTANCE.renderInHud(canvas, frame);
                                 }
                             }

@@ -295,6 +295,16 @@ class ContextMenuControllerTest {
         assertEquals(-1, menu.hitPlayerCardRow(100.0F, 100.0F));
     }
 
+    @Test
+    void dismissalStopsPlayerMenuActionsBeforeTheClosingFrame() {
+        setUp();
+        menu.openPlayerCard(ALICE, 30F, 40F);
+        float firstRow = 40F + host.rowHeight() / 2F;
+        assertEquals(0, menu.hitPlayerCardRow(35F, firstRow));
+        menu.close();
+        assertEquals(-1, menu.hitPlayerCardRow(35F, firstRow));
+    }
+
     // --------------------------------------------------- 2. close must not recurse
 
     @Test
