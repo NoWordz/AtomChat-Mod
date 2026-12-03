@@ -35,11 +35,12 @@ AtomChat adds a phone-style chat panel and a customizable chat HUD to Minecraft.
 | 1.21.11 | Fabric Loader 0.17.3+ | 21 | Client, optional on server | Fabric API 0.139.4+, AtomLib on client |
 | 1.21.1 | Fabric Loader 0.16.9+ | 21 | Client, optional on server | Fabric API, AtomLib on client |
 | 1.21.1 | NeoForge 21.1+ | 21 | Client, optional on server | AtomLib on client |
+| 1.20.1 | Fabric Loader 0.16.10+ | 17 | Client, optional on server | Fabric API 0.92.6+, AtomLib on client |
 | 1.20.1 | Forge 47+ | 17 | Client, optional on server | AtomLib on client |
 
 The table lists dependency minimums for main-branch builds. Existing GitHub Releases files retain their original dependency requirements.
 
-1. Download the AtomChat and AtomLib JARs for your Minecraft version and loader. For Fabric 1.21.11, 26.1.2, 26.2, and 26.3, use the [AtomChat preview](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.0.0-Preview) and its [matching AtomLib release](https://github.com/NoWordz/AtomLib-Mod/releases/tag/v0.8.0). For the other three combinations, the preview and [stable releases](https://github.com/NoWordz/AtomChat-Mod/releases/latest) each include their matching AtomLib JARs.
+1. Download the JARs for your Minecraft version and loader from the [AtomChat preview](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.0.0-Preview.r1) and the [matching AtomLib release](https://github.com/NoWordz/AtomLib-Mod/releases/tag/v0.8.0). If you use a [stable AtomChat release](https://github.com/NoWordz/AtomChat-Mod/releases/latest), use the AtomLib JAR listed on that release page.
 2. Put both JARs in your client instance's `mods/` folder. On Fabric, also install Fabric API for your Minecraft version.
 3. To enable server features, add the matching AtomChat JAR to the server's `mods/` folder and restart. Fabric servers also need Fabric API. [Server owner guide](docs/wiki/Server-Owner-Guide.md)
 

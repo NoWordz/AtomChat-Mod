@@ -35,11 +35,12 @@ AtomChat 为 Minecraft 加入手机风格的聊天面板和可自定义的聊天
 | 1.21.11 | Fabric Loader 0.17.3+ | 21 | 客户端，服务端可选 | Fabric API 0.139.4+，客户端需 AtomLib |
 | 1.21.1 | Fabric Loader 0.16.9+ | 21 | 客户端，服务端可选 | Fabric API，客户端需 AtomLib |
 | 1.21.1 | NeoForge 21.1+ | 21 | 客户端，服务端可选 | 客户端需 AtomLib |
+| 1.20.1 | Fabric Loader 0.16.10+ | 17 | 客户端，服务端可选 | Fabric API 0.92.6+，客户端需 AtomLib |
 | 1.20.1 | Forge 47+ | 17 | 客户端，服务端可选 | 客户端需 AtomLib |
 
 表中依赖下限适用于主线构建。现有 GitHub Releases 附件仍使用打包时的依赖要求。
 
-1. 从发行页下载与游戏版本、加载器匹配的 AtomChat 和 AtomLib JAR。Fabric 1.21.11、26.1.2、26.2、26.3 请选 [AtomChat 预览版](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.0.0-Preview) 与 [配套 AtomLib](https://github.com/NoWordz/AtomLib-Mod/releases/tag/v0.8.0)。表中其余三个组合的 AtomLib 随 AtomChat 一起提供，在所选的预览版或 [稳定版](https://github.com/NoWordz/AtomChat-Mod/releases/latest) 发行页下载即可。
+1. 从 [AtomChat 预览版](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.0.0-Preview.r1) 和 [配套 AtomLib](https://github.com/NoWordz/AtomLib-Mod/releases/tag/v0.8.0) 下载与游戏版本、加载器匹配的 JAR。若使用 [AtomChat 稳定版](https://github.com/NoWordz/AtomChat-Mod/releases/latest)，请使用该发行页提供的 AtomLib。
 2. 把两份 JAR 放进客户端实例的 `mods/`。Fabric 还需要安装对应 Minecraft 版本的 Fabric API。
 3. 如需启用服务器功能，在服务器的 `mods/` 里放入匹配的 AtomChat JAR 并重启。Fabric 服务端也需要 Fabric API。 [服主手册](docs/wiki/服主手册.md)
 
