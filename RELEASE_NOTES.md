@@ -5,6 +5,7 @@
 **新增**
 
 - 附属模组可以在聊天列表添加频道和折叠组，并扩展个人资料、设置等界面。
+- 支持 Minecraft 1.20.1 Fabric，客户端需安装 Fabric API 和同版本的 AtomLib 0.8.0 或更新版本。
 
 **更改**
 
@@ -12,6 +13,8 @@
 
 **修复**
 
+- 修复 WATUT 截图重绘时 HUD 布局编辑器的背景闪烁。
+- 改进全屏选取文件及返回游戏时的焦点和输入恢复。
 - 恢复四个新版 Fabric 目标的防刷屏与调试命令。
 - 搜索消息时向上滚动查看更早的结果，向下查看更新的结果。
 - 修复旧 1.21.1 端私聊反应只回给一方及 Fabric 头像更新范围的问题。
@@ -22,6 +25,7 @@
 **Added**
 
 - Add-ons can create channels and foldable groups and extend profiles, settings, and other screens.
+- Added Fabric support for Minecraft 1.20.1, with Fabric API and a matching AtomLib 0.8.0 or later required on the client.
 
 **Changed**
 
@@ -29,6 +33,8 @@
 
 **Fixed**
 
+- Fixed background flicker in the HUD layout editor during WATUT screenshot capture.
+- Improved focus and input recovery when returning to the fullscreen game from the file picker.
 - Restored duplicate-message folding and the debug command on the four newer Fabric targets.
 - Scroll up to find older search matches and down to find newer ones.
 - Fixed one-sided private-chat reactions on 1.21.1 and restricted Fabric avatar updates to compatible clients.

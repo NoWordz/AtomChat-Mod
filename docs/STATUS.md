@@ -1,5 +1,12 @@
 # AtomChat 当前状态
 
+## 2026-12-03 · Preview.r1 与 Fabric 1.20.1
+
+- 八个目标的 AtomChat 版本为 `1.0.0-Preview.r1`。Fabric 1.20.1 客户端配套 AtomLib 0.8.0，专服可单装 AtomChat 与 Fabric API。
+- BBS 用户确认 HUD 布局编辑器背景闪烁已解决。WATUT 周期截图的离屏绘制不再向游戏主画面重复叠加暗层。双缓冲区测试在 720p 和 1440p 均复现旧缺陷并验证修复。
+- Fabric 1.20.1 与 Forge 1.20.1 的十个固定渲染场景逐像素一致。回环专服验证公私聊、消息守卫、回显、分享、权限、资源及媒体，另测 No Chat Reports 及 Paper 上的 TrChat、EssentialsXChat 和 AntiPopup。未配套 AtomChat 的部分聊天插件会产生发送者即时气泡与服务端系统回显并存的情况。
+- GitHub Release 的七端工作流配合本机验收的 Fabric 1.20.1 产物发版。CurseForge 使用同一批安装包。
+
 ## 2026-11-30 · Fabric 四目标同版补发
 
 - AtomChat 沿用 1.0.0-Preview。已在现有发行页补发 Fabric 1.21.11、26.1.2、26.2、26.3，并各自配对同 Minecraft 版本的 AtomLib 0.8.0。四个完整包的本机构建、测试及包检查通过。 [安装包](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.0.0-Preview)
