@@ -1480,16 +1480,8 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
 
                 @Override
                 public Path pickSavePath(String suggestedName) {
-                    // D14's dialog plumbing, in the order the save path always
-                    // spelled out: suspend auto-iconify around the picker, hand
-                    // OS focus back, and only then let the caller download.
-                    suppressAutoIconify();
-                    Path target;
-                    try {
-                        target = FilePicker.pickSavePath(suggestedName);
-                    } finally {
-                        restoreAutoIconify();
-                    }
+                    Path target = FilePicker.pickSavePath(suggestedName,
+                            AtomChatScreen.this::suppressAutoIconify, AtomChatScreen.this::restoreAutoIconify);
                     refocusWindow();
                     return target;
                 }

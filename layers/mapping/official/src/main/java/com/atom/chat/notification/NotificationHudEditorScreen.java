@@ -6,6 +6,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
+import org.lwjgl.opengl.GL11C;
+import org.lwjgl.opengl.GL30C;
 
 /** Thin native screen bridge; geometry and interaction live in the shared editor. */
 public final class NotificationHudEditorScreen extends Screen {
@@ -44,6 +46,10 @@ public final class NotificationHudEditorScreen extends Screen {
     private float vx(double x) { return ScreenMetrics.toVirtualX(minecraft.getWindow(),x); }
     private float vy(double y) { return ScreenMetrics.toVirtualY(minecraft.getWindow(),y); }
     @Override public void render(GuiGraphics gui,int mx,int my,float delta) {
+        // WATUT and other capture passes may render this screen with their own target bound.
+        // SkiaGraphics always paints into Minecraft's main target, so skip those passes.
+        if (GL11C.glGetInteger(GL30C.GL_DRAW_FRAMEBUFFER_BINDING)
+                != minecraft.getMainRenderTarget().frameBufferId) return;
         gui.flush(); graphics.checkFrameBufferId();
         if(!minecraft.isWindowActive()) cancelPointer();
         graphics.draw(null,ScreenMetrics.uiDensity(minecraft.getWindow()),

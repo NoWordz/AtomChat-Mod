@@ -137,7 +137,7 @@ public final class EnvironmentSummary {
         rows.put("skija", skijaLine(loader, artifact));
         try {
             Class<?> bridge=Class.forName("com.atom.lib.client.render.MinecraftRenderBridge",false,loader);
-            rows.put("atomlib",originOf(bridge)+" | version="+bridge.getPackage().getImplementationVersion());
+            rows.put("atomlib", originOf(bridge) + " | version=" + text(bridge.getPackage().getImplementationVersion()));
         } catch (Throwable unavailable) {
             rows.put("atomlib", "bridge unavailable ("+unavailable.getClass().getSimpleName()+")");
         }

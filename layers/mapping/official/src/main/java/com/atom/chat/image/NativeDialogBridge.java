@@ -7,7 +7,10 @@ import net.minecraft.client.Minecraft;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 
 /**
@@ -25,7 +28,7 @@ import java.util.function.Consumer;
  *       {@link #restoreAutoIconify()} must stay a pair around exactly the
  *       dialog's lifetime, and they must be balanced: a suspension that never
  *       gets restored leaves the game unable to iconify at all;</li>
- *   <li><b>the focus hand-back order.</b> {@link #refocusWindow()} releases the
+ *   <li><b>the focus hand-back order.</b> {@link #restoreAutoIconify()} releases the
  *       keys and mouse button the dialog swallowed <em>before</em> asking GLFW
  *       for focus again — the picker was opened by a press, and that press is
  *       still down as far as the game knows, so clearing it first is what keeps
@@ -80,6 +83,10 @@ public final class NativeDialogBridge {
      * asserted offline.
      */
     public interface NativeWindow {
+        boolean autoIconify();
+
+        boolean focused();
+
         /** Writes {@code GLFW_AUTO_ICONIFY}; must be called from the render thread. */
         void setAutoIconify(boolean value);
 
@@ -100,6 +107,18 @@ public final class NativeDialogBridge {
     /** The production native surfaces, reading the window through the host's client handle. */
     private static NativeWindow glfwWindow(Host host) {
         return new NativeWindow() {
+            @Override
+            public boolean autoIconify() {
+                return GLFW.glfwGetWindowAttrib(host.client().getWindow().getWindow(),
+                        GLFW.GLFW_AUTO_ICONIFY) == GLFW.GLFW_TRUE;
+            }
+
+            @Override
+            public boolean focused() {
+                return GLFW.glfwGetWindowAttrib(host.client().getWindow().getWindow(),
+                        GLFW.GLFW_FOCUSED) == GLFW.GLFW_TRUE;
+            }
+
             @Override
             public void setAutoIconify(boolean value) {
                 try {
@@ -147,9 +166,16 @@ public final class NativeDialogBridge {
      * before {@code init()}, the same exception.
      */
     private final Consumer<Runnable> renderHop;
+    // All panels use Minecraft's one window. Only touched on the render thread.
+    private static final DialogState GAME_DIALOGS = new DialogState();
+    private static final class DialogState {
+        int open;
+        boolean restoreIconify;
+    }
+    private final DialogState dialogs;
 
     public NativeDialogBridge(Host host) {
-        this(host, glfwWindow(host), task -> host.client().execute(task));
+        this(host, glfwWindow(host), task -> host.client().execute(task), GAME_DIALOGS);
     }
 
     /**
@@ -157,9 +183,14 @@ public final class NativeDialogBridge {
      * the production values are the ones the public constructor passes in.
      */
     NativeDialogBridge(Host host, NativeWindow nativeWindow, Consumer<Runnable> renderHop) {
+        this(host, nativeWindow, renderHop, new DialogState());
+    }
+
+    private NativeDialogBridge(Host host, NativeWindow nativeWindow, Consumer<Runnable> renderHop, DialogState dialogs) {
         this.host = host;
         this.nativeWindow = nativeWindow;
         this.renderHop = renderHop;
+        this.dialogs = dialogs;
     }
 
     /**
@@ -190,28 +221,77 @@ public final class NativeDialogBridge {
      * lasts exactly as long as the picker is open.
      */
     public void suppressAutoIconify() {
-        setAutoIconify(false);
+        var ready = new CompletableFuture<Void>();
+        renderHop.accept(() -> {
+            if (ready.isDone()) return;
+            try {
+                if (dialogs.open == 0 && !dialogs.restoreIconify && nativeWindow.autoIconify()) {
+                    nativeWindow.setAutoIconify(false);
+                    if (nativeWindow.autoIconify()) {
+                        throw new IllegalStateException("GLFW kept fullscreen auto-iconify enabled");
+                    }
+                    dialogs.restoreIconify = true;
+                }
+                dialogs.open++;
+                if (!ready.complete(null)) finishDialog(false);
+            } catch (RuntimeException | Error failure) {
+                ready.completeExceptionally(failure);
+            }
+        });
+        try {
+            ready.get(2, TimeUnit.SECONDS);
+        } catch (InterruptedException | TimeoutException failure) {
+            if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
+            // A callback that won the race with the timeout must unwind its
+            // window change as well. No dialog has acquired input here.
+            if (!ready.completeExceptionally(failure) && !ready.isCompletedExceptionally()) {
+                renderHop.accept(() -> finishDialog(false));
+            }
+            throw new IllegalStateException("The window did not prepare for the file dialog", failure);
+        } catch (ExecutionException failure) {
+            throw new IllegalStateException("The window could not prepare for the file dialog", failure.getCause());
+        }
     }
 
     public void restoreAutoIconify() {
-        setAutoIconify(true);
+        runOnRender(() -> finishDialog(true));
     }
 
-    private void setAutoIconify(boolean value) {
-        runOnRender(() -> nativeWindow.setAutoIconify(value));
+    private void finishDialog(boolean shown) {
+        if (dialogs.open == 0 || --dialogs.open != 0) return;
+        try {
+            if (shown) releaseDialogInput();
+        } finally {
+            restoreWhenFocused(dialogs, nativeWindow);
+        }
     }
 
     /**
-     * Returns OS focus to the game window after the native picker closes, and
-     * clears any key/button state the dialog left behind. GLFW window calls are
-     * not thread-safe, so the work hops onto the render thread.
+     * Checks the focus hand-back after the picker worker wakes. A picker that
+     * timed out before opening must leave the current foreground app alone.
      */
     public void refocusWindow() {
-        renderHop.accept(() -> {
-            nativeWindow.releaseKeys();
-            nativeWindow.clearMousePress();
-            nativeWindow.focus();
-        });
+        renderHop.accept(() -> restoreWhenFocused(dialogs, nativeWindow));
+    }
+
+    /** GLFW can grant focus after the dialog's close callback returns. */
+    public static void onWindowFocused(Minecraft client) {
+        if (GAME_DIALOGS.open == 0 && GAME_DIALOGS.restoreIconify) {
+            restoreWhenFocused(GAME_DIALOGS, glfwWindow(() -> client));
+        }
+    }
+
+    private static void restoreWhenFocused(DialogState state, NativeWindow window) {
+        if (state.open == 0 && state.restoreIconify && window.focused()) {
+            window.setAutoIconify(true);
+            state.restoreIconify = false;
+        }
+    }
+
+    private void releaseDialogInput() {
+        nativeWindow.releaseKeys();
+        nativeWindow.clearMousePress();
+        if (!nativeWindow.focused()) nativeWindow.focus();
     }
 
     /**

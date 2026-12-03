@@ -11,6 +11,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Minecraft.class)
 public class MinecraftClientMixin {
+    @Inject(method = "setWindowActive", at = @At("TAIL"))
+    private void atomchat$restoreDialogFocus(boolean active, CallbackInfo ci) {
+        if (active) com.atom.chat.image.NativeDialogBridge.onWindowFocused((Minecraft) (Object) this);
+    }
+
     @Inject(method = "close", at = @At("HEAD"))
     private void atomchat$finishDiagnostics(CallbackInfo ci) {
         com.atom.chat.diagnostics.AtomChatLog.finishDiagnostics();

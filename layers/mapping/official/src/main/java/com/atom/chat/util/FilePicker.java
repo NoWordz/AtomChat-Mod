@@ -63,8 +63,10 @@ public final class FilePicker {
         AtomicReference<Path> result = new AtomicReference<>();
         CountDownLatch done = new CountDownLatch(1);
         SwingUtilities.invokeLater(() -> {
+            boolean prepared = false;
             try {
                 if (beforeShow != null) beforeShow.run();
+                prepared = true;
                 Predicate<String> accept = nameFilter != null ? nameFilter : ImageFiles::isImageName;
                 String filter = tr(nameFilter == null ? "atomchat.picker.filter.image" : "atomchat.picker.filter.emote");
                 var nativeChoice = WindowsFileDialog.choose(Minecraft.getInstance().getWindow().getWindow(),
@@ -82,7 +84,7 @@ public final class FilePicker {
                 AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("compat", "Image picker failed"), t);
             } finally {
                 try {
-                    if (afterShow != null) {
+                    if (prepared && afterShow != null) {
                         afterShow.run();
                     }
                 } finally {
@@ -104,11 +106,18 @@ public final class FilePicker {
      * {@code null} when the user cancels.
      */
     public static Path pickSavePath(String suggestedName) {
+        return pickSavePath(suggestedName, null, null);
+    }
+
+    public static Path pickSavePath(String suggestedName, Runnable beforeShow, Runnable afterShow) {
         AwtDisplay.claim();
         AtomicReference<Path> result = new AtomicReference<>();
         CountDownLatch done = new CountDownLatch(1);
         SwingUtilities.invokeLater(() -> {
+            boolean prepared = false;
             try {
+                if (beforeShow != null) beforeShow.run();
+                prepared = true;
                 var nativeChoice = WindowsFileDialog.choose(Minecraft.getInstance().getWindow().getWindow(),
                         defaultDirectory(), tr("atomchat.picker.save.title"), ImageFileNames.sanitize(suggestedName),
                         null, null);
@@ -148,7 +157,11 @@ public final class FilePicker {
             } catch (Throwable t) {
                 AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("compat", "Image save dialog failed"), t);
             } finally {
-                done.countDown();
+                try {
+                    if (prepared && afterShow != null) afterShow.run();
+                } finally {
+                    done.countDown();
+                }
             }
         });
         try {

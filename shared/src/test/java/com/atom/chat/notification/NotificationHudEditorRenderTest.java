@@ -12,6 +12,48 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NotificationHudEditorRenderTest {
+    @org.junit.jupiter.api.BeforeAll
+    static void bootstrap() throws ReflectiveOperationException {
+        com.atom.chat.testing.MinecraftTestBootstrap.ensureInitialized();
+    }
+
+    @Test void backdropDimsTheWorldAndFadesOnExit(@TempDir Path dir) throws Exception {
+        Platform.install(new Platform.Provider() {
+            public Path configDir() { return dir.resolve("config"); }
+            public Path gameDir() { return dir; }
+            public boolean isModLoaded(String id) { return false; }
+        });
+        var field = AtomChatConfig.class.getDeclaredField("instance");
+        field.setAccessible(true);
+        Object previous = field.get(null);
+        field.set(null, new AtomChatConfig());
+        try (var surface = Surface.makeRasterN32Premul(1280, 800)) {
+            var canvas = surface.getCanvas();
+            var editor = new NotificationHudEditor(key -> key);
+            int base = canvas.getSaveCount();
+            canvas.clear(0xFF508CB4);
+            editor.render(canvas, 1280, 800, -1, -1, 1000);
+            int steady = cornerPixel(surface);
+            assertEquals(0xFF30546C, steady, "the world is dimmed by 40 percent");
+
+            canvas.clear(0xFF508CB4);
+            editor.requestClose();
+            editor.render(canvas, 1280, 800, -1, -1, 16);
+            assertTrue((cornerPixel(surface) & 0xFF) > (steady & 0xFF), "world brightens as the dim fades");
+            assertEquals(base, canvas.getSaveCount());
+        } finally {
+            field.set(null, previous);
+        }
+    }
+
+    private static int cornerPixel(Surface surface) {
+        try (var pixels = new Bitmap()) {
+            pixels.allocN32Pixels(1, 1);
+            assertTrue(surface.readPixels(pixels, 8, 8));
+            return pixels.getColor(0, 0);
+        }
+    }
+
     @Test void realPreviewBalancesFramesAndEditsOnlyCommitOnSave(@TempDir Path dir) throws Exception {
         Platform.install(new Platform.Provider() {
             public Path configDir(){return dir.resolve("config");}

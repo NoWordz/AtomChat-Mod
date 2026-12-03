@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -38,15 +39,32 @@ class NativeDialogBridgeTest {
         /** Counted down by the last call of {@link NativeDialogBridge#refocusWindow()}. */
         final CountDownLatch focused = new CountDownLatch(1);
         boolean clipboardFails;
+        boolean autoIconify = true;
+        boolean hasFocus;
+        boolean grantFocus = true;
+        Runnable duringDisable = () -> {};
+
+        @Override
+        public boolean autoIconify() {
+            return autoIconify;
+        }
+
+        @Override
+        public boolean focused() {
+            return hasFocus;
+        }
 
         @Override
         public void setAutoIconify(boolean value) {
             calls.add("autoIconify:" + value);
+            if (!value) duringDisable.run();
+            autoIconify = value;
         }
 
         @Override
         public void focus() {
             calls.add("focus");
+            hasFocus = grantFocus;
             focused.countDown();
         }
 
@@ -114,8 +132,83 @@ class NativeDialogBridgeTest {
         bridge.suppressAutoIconify();
         bridge.restoreAutoIconify();
 
-        assertEquals(List.of("autoIconify:false", "autoIconify:true"), window.calls,
-                "suspension and restore must come out as a pair, through the render hop");
+        bridge.refocusWindow();
+        assertEquals(List.of("autoIconify:false", "releaseKeys", "clearMousePress", "focus", "autoIconify:true"),
+                window.calls, "GLFW must regain focus before fullscreen auto-iconify is restored");
+    }
+
+    @Test
+    void overlappingDialogsKeepIconificationSuspendedAndRestoreTheOriginalSetting() {
+        StubWindow window = new StubWindow();
+        window.autoIconify = false;
+        NativeDialogBridge bridge = new NativeDialogBridge(NO_HOST, window, Runnable::run);
+
+        bridge.suppressAutoIconify();
+        bridge.suppressAutoIconify();
+        bridge.restoreAutoIconify();
+        bridge.refocusWindow();
+        assertFalse(window.hasFocus, "the other dialog still owns input");
+        assertFalse(window.autoIconify);
+        bridge.restoreAutoIconify();
+        assertTrue(window.hasFocus);
+        assertFalse(window.autoIconify, "retain the previous GLFW setting");
+    }
+
+    @Test
+    void autoIconifyWaitsUntilFocusIsActuallyBack() {
+        StubWindow window = new StubWindow();
+        window.grantFocus = false;
+        NativeDialogBridge bridge = new NativeDialogBridge(NO_HOST, window, Runnable::run);
+        bridge.suppressAutoIconify();
+        bridge.restoreAutoIconify();
+        assertFalse(window.autoIconify);
+
+        window.hasFocus = true;
+        bridge.refocusWindow();
+        assertTrue(window.autoIconify);
+    }
+
+    @Test
+    void aLateWindowPreparationCannotOpenOrLeaveTheWindowSuppressed() {
+        StubWindow window = new StubWindow();
+        AtomicReference<Runnable> queued = new AtomicReference<>();
+        NativeDialogBridge bridge = new NativeDialogBridge(NO_HOST, window, queued::set);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, bridge::suppressAutoIconify);
+        queued.get().run();
+        bridge.refocusWindow();
+        queued.get().run();
+        assertTrue(window.autoIconify);
+        assertTrue(window.calls.isEmpty());
+    }
+
+    @Test
+    void aPreparationAlreadyInProgressStillUnwindsWithoutTakingFocusAfterTimeout() throws Exception {
+        StubWindow window = new StubWindow();
+        window.hasFocus = true;
+        CountDownLatch finishDisable = new CountDownLatch(1);
+        window.duringDisable = () -> {
+            try {
+                assertTrue(finishDisable.await(8, TimeUnit.SECONDS));
+            } catch (InterruptedException e) {
+                throw new AssertionError(e);
+            }
+        };
+        AtomicReference<Thread> worker = new AtomicReference<>();
+        NativeDialogBridge bridge = new NativeDialogBridge(NO_HOST, window, task -> {
+            Thread thread = new Thread(task, "stub-slow-render");
+            thread.setDaemon(true);
+            worker.set(thread);
+            thread.start();
+        });
+        try {
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, bridge::suppressAutoIconify);
+        } finally {
+            finishDisable.countDown();
+        }
+        worker.get().join(3000);
+        assertFalse(worker.get().isAlive());
+        assertTrue(window.autoIconify);
+        assertEquals(List.of("autoIconify:false", "autoIconify:true"), window.calls);
     }
 
     @Test
@@ -173,17 +266,18 @@ class NativeDialogBridgeTest {
     }
 
     @Test
-    void refocusClearsKeysAndButtonBeforeAskingForFocus() throws Exception {
+    void closingTheDialogClearsKeysAndButtonBeforeAskingForFocus() throws Exception {
         StubWindow window = new StubWindow();
         List<String> order = new ArrayList<>();
         NativeDialogBridge bridge = new NativeDialogBridge(NO_HOST, window, detachedHop(order));
 
-        bridge.refocusWindow();
+        bridge.suppressAutoIconify();
+        bridge.restoreAutoIconify();
 
         // The hop is asynchronous (like client.execute): the third call is the signal.
         assertTrue(window.focused.await(5, TimeUnit.SECONDS), "the hop must land: " + window.calls);
-        assertEquals(List.of("releaseKeys", "clearMousePress", "focus"), window.calls,
+        assertEquals(List.of("autoIconify:false", "releaseKeys", "clearMousePress", "focus", "autoIconify:true"), window.calls,
                 "the swallowed press must be cleared before focus is asked for");
-        assertEquals(List.of("hop"), order);
+        assertEquals(List.of("hop", "hop"), order);
     }
 }
