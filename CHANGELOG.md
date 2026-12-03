@@ -13,8 +13,8 @@
 
 **修复**
 
-- HUD 布局编辑器在 WATUT 离屏重绘时跳过主画面合成，消除背景二次变暗。
-- 更新原生文件选择器的全屏焦点管理及返回游戏时的输入状态恢复。
+- Fabric 1.20.1 的 HUD 布局编辑器在 WATUT 离屏重绘时跳过主画面合成，消除背景二次变暗。
+- 更新 Fabric 1.20.1 原生文件选择器的全屏焦点管理及返回游戏时的输入状态恢复。
 - 恢复 Fabric 1.21.11、26.1.2、26.2 和 26.3 的防刷屏开关及调试命令。
 - 修复搜索消息时滚轮方向反转与结果首尾跳转。
 - 修复 Fabric 与 NeoForge 1.21.1 的无签名私聊反应只回给一方。
@@ -34,8 +34,8 @@
 
 **Fixed**
 
-- The HUD layout editor skips main-framebuffer compositing during WATUT offscreen capture, preventing a second dimming pass.
-- Updated fullscreen focus handling in the native file picker and restored input state on return to the game.
+- On Fabric 1.20.1, the HUD layout editor skips main-framebuffer compositing during WATUT offscreen capture, preventing a second dimming pass.
+- Updated fullscreen focus handling in the Fabric 1.20.1 native file picker and restored input state on return to the game.
 - Restored duplicate-message folding and the debug command on Fabric 1.21.11, 26.1.2, 26.2, and 26.3.
 - Corrected search-wheel direction and stopped wrapping at either end.
 - Restored reactions on unsigned private messages for both participants on Fabric and NeoForge 1.21.1.
