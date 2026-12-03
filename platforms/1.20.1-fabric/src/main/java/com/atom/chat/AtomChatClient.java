@@ -59,8 +59,7 @@ public final class AtomChatClient implements ClientModInitializer {
         });
         onClientSetup();
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
-            PlayClient.join(handler);
-            onPlayerJoin(client);
+            if (PlayClient.join(handler)) onPlayerJoin(client);
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             if (PlayClient.disconnect(handler)) {

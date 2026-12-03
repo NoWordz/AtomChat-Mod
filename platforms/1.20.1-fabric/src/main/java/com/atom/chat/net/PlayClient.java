@@ -19,10 +19,18 @@ public final class PlayClient {
 
     private PlayClient() {}
 
-    public static void join(ClientPacketListener handler) {
+    public static boolean join(ClientPacketListener handler) {
+        Connection connection = handler.getConnection();
+        if (!connection.isConnected()) return false;
         ACTIVE.set(handler);
+        // channelInactive can run before ACTIVE is set and miss this session.
+        if (!connection.isConnected()) {
+            ACTIVE.compareAndSet(handler, null);
+            return false;
+        }
         initialPackPending = !canSend(PackPayloads.CHANNEL);
         initialAdminPending = !canSend(ConfigAdminPayloads.channel);
+        return true;
     }
 
     public static boolean disconnect(ClientPacketListener handler) {

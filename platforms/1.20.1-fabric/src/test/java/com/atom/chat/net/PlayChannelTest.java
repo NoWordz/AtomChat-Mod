@@ -53,4 +53,20 @@ class PlayChannelTest {
             frames.forEach(FriendlyByteBuf::release);
         }
     }
+
+    @Test
+    void incompletePacketsExpireEvenWhileTheConnectionStaysOpen() {
+        var channel = AvatarPayloads.CHANNEL;
+        var reader = new PlayChannel.ServerboundReader();
+        var frames = new ArrayList<FriendlyByteBuf>();
+        var avatar = new AvatarPayloads.AvatarUploadPayload(java.util.UUID.randomUUID(), new byte[64 * 1024]);
+        channel.encodeServerbound(avatar, frames::add);
+        try {
+            assertNull(channel.decodeServerbound(reader, frames.get(0)));
+            reader.expire(System.nanoTime() + 11_000_000_000L);
+            assertThrows(IllegalArgumentException.class, () -> channel.decodeServerbound(reader, frames.get(1)));
+        } finally {
+            frames.forEach(FriendlyByteBuf::release);
+        }
+    }
 }
