@@ -1,0 +1,25 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.atom.chat.mixin",
+  "plugin": "com.atom.chat.mixin.AtomChatMixinPlugin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "mixins.atomchat.refmap.json",
+  "client": [
+    "MinecraftClientMixin",
+    "ChatHudMixin",
+    "MessageHandlerMixin",
+    "TrChatChannelPacketMixin",
+    "MouseHandlerAccessor",
+    "SuggestionWindowAccessor",
+    "ComposerSuggestionAccessor",
+    "NativeFontAccess",
+    "NativeFontStorageAccess",
+    "NativeFontManagerMixin",
+    "NativeFontPreparationAccess",
+    "NativeFontStorageMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

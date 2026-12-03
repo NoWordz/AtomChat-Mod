@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "group": "com.atom.lib",
+  "version": "0.8.0",
+  "compatibility_range": "[0.8.0,)",
+  "targets": {
+    "1.20.1-fabric": {
+      "artifact": "atomlib-1.20.1-fabric",
+      "yoga": "3.3.1"
+    }
+  },
+  "sha256": {
+    "1.20.1-fabric": "cddfe662f238a3fbd0e8290b3450232f612688470a1e70f9ac48372ceec65751"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.atom.chat.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "mixins.atomchat.refmap.json",
+  "client": [
+    "ChatInputSuggestorAccessor",
+    "ReactionClientPacketMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "mixins": [
+    "ReactionServerSendMixin",
+    "ReactionSystemBroadcastMixin",
+    "ShareChatIntakeMixin",
+    "ReactionPrivateMessageMixin"
+  ]
+}

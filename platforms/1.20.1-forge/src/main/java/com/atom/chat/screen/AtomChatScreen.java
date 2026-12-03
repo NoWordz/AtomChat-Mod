@@ -2664,12 +2664,12 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
 
         @Override
         public void setFieldHeight(int h) {
-            input.setHeight(h);
+            ComposerFieldHeight.set(input, h);
         }
 
         @Override
         public int cursorPosition() {
-            return input.cursorPos;
+            return input.getCursorPosition();
         }
 
         @Override

@@ -3,7 +3,8 @@ import java.security.MessageDigest
 
 def target = projectDir.name
 def targets = new JsonSlurper().parse(new File(atomchatRepoRoot, 'versions/targets.json'))
-def lockName = targets[target]?.fabric_port ? 'atomlib-fabric-ports.json' : 'atomlib.json'
+def lockName = targets[target]?.local_candidate ? "atomlib-${target}.json" :
+        targets[target]?.fabric_port ? 'atomlib-fabric-ports.json' : 'atomlib.json'
 def lock = new JsonSlurper().parse(new File(atomchatRepoRoot, "versions/${lockName}"))
 def definition = lock.targets[target]
 if (definition == null) throw new GradleException("No AtomLib input for ${target}")

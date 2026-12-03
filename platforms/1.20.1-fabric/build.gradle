@@ -1,0 +1,99 @@
+plugins {
+    id 'fabric-loom' version '1.7.4'
+}
+
+apply from: '../../gradle/atomchat-native-platform.gradle'
+apply from: '../../gradle/atomchat-layers.gradle'
+apply from: '../../gradle/atomchat-atomlib.gradle'
+
+version = mod_version
+group = maven_group
+base.archivesName = 'AtomChat-Fabric-1.20.1'
+
+dependencies {
+    minecraft "com.mojang:minecraft:$minecraft_version"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:$loader_version"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:$fabric_api_version"
+    include(implementation(atomchatBundledFlatLaf))
+
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation "io.github.humbleui:$atomchatTestNativeArtifact:$skija_version"
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testRuntimeOnly 'org.lwjgl:lwjgl-yoga:3.3.1'
+}
+
+// Both loaders use the 1.20.1 Mojang names. Reuse the screen, input, message
+// and rendering code directly. The Fabric versions replace loader adapters.
+def referenceSources = file('../1.20.1-forge/src/main/java')
+def platformSources = file('src/main/java')
+sourceSets.main.java.srcDir referenceSources
+sourceSets.main.java.exclude { entry ->
+    entry.file.toPath().startsWith(referenceSources.toPath()) &&
+            (entry.path == 'com/atom/chat/platform/ForgePlatform.java' ||
+                    new File(platformSources, entry.path).isFile())
+}
+
+loom {
+    accessWidenerPath = file('src/main/resources/atomchat.accesswidener')
+    mixin { defaultRefmapName = 'mixins.atomchat.refmap.json' }
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(17)
+}
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.encoding = 'UTF-8'
+}
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+}
+
+tasks.named('processResources', ProcessResources) {
+    from('../1.20.1-forge/src/main/resources') {
+        include 'assets/**', 'pack.mcmeta', 'LICENSE'
+    }
+    def jsonContents = { String value ->
+        String quoted = groovy.json.JsonOutput.toJson(value)
+        quoted.substring(1, quoted.length() - 1)
+    }
+    def metadata = [
+            version: project.version,
+            atomlib_fabric_range: atomlibFabricRange,
+            mod_description: jsonContents(mod_description + '\n\nCredits: ' + mod_credits),
+            mod_authors: mod_authors.split(' & ').collect(jsonContents).join('","'),
+            mod_repository_url: jsonContents(mod_repository_url),
+            mod_issues_url: jsonContents(mod_issues_url),
+    ]
+    inputs.properties metadata
+    filesMatching('fabric.mod.json') { expand metadata }
+
+    // These are the loader-neutral settings design and manifest from Forge r1.
+    def reference = providers.gradleProperty('atomchatSettingsContractJar')
+    def settingsResources = ['design.fcl', 'manifest.fcl'].collect {
+        "META-INF/atomlib/frontend/atomchat-settings/3/$it".toString()
+    }
+    if (reference.isPresent()) {
+        def referenceJar = file(reference.get())
+        inputs.file(referenceJar)
+        doFirst {
+            new java.util.zip.ZipFile(referenceJar).withCloseable { archive ->
+                if (settingsResources.any { archive.getEntry(it) == null }) {
+                    throw new GradleException("Missing AtomChat r1 settings resources in $referenceJar")
+                }
+            }
+        }
+        from(zipTree(referenceJar)) { include settingsResources }
+    }
+}
+
+tasks.named('remapJar') {
+    doFirst {
+        if (!providers.gradleProperty('atomchatSettingsContractJar').isPresent()) {
+            throw new GradleException('Pass -PatomchatSettingsContractJar=<AtomChat Forge 1.20.1 Preview.r1 jar>')
+        }
+    }
+    archiveFileName = base.archivesName.get() + '-v' + project.version + '.jar'
+}

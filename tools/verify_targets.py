@@ -638,7 +638,7 @@ def main() -> int:
                 "suffix": "" if t["buildable"] else "-未验证",
             }
             for name, t in targets.items()
-            if isinstance(t, dict) and (ROOT / t.get("project", "")).is_dir()
+            if isinstance(t, dict) and (ROOT / t.get("project", "")).is_dir() and not t.get("local_candidate")
         ]
         matrix.sort(key=lambda e: e["target"])
         with open(args.matrix_out, "w", encoding="utf-8") as f:
