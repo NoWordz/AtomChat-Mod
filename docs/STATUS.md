@@ -1,5 +1,10 @@
 # AtomChat 当前状态
 
+## 2026-12-04 · Windows 三端恢复打包
+
+- 移除了 AtomChat 对旧界面方法快照和独立审定提交的依赖。设置设计和运行时清单继续使用 AtomLib 0.8.0 的格式，三端新生成的两份资源均与已发布 r1 包中的字节一致。
+- Forge 1.20.1、Fabric 1.21.1、NeoForge 1.21.1 定向 Windows 构建、安装包检查和每端 196 个零容差设置场景通过。主线完整 Build 亦通过。 [Windows 定向构建](https://github.com/NoWordz/AtomChat-Mod/actions/runs/47263708380) · [主线构建](https://github.com/NoWordz/AtomChat-Mod/actions/runs/47263707557)
+
 ## 2026-12-03 · Preview.r1 与 Fabric 1.20.1
 
 - 八个目标的 AtomChat 版本为 `1.0.0-Preview.r1`。Fabric 1.20.1 客户端配套 AtomLib 0.8.0，专服可单装 AtomChat 与 Fabric API。
