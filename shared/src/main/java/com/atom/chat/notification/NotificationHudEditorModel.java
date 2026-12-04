@@ -45,6 +45,7 @@ public final class NotificationHudEditorModel {
     }
     public void nudge(float dx,float dy) { offsetX+=dx; offsetY+=dy; }
     public void end() { dragging=false; resizing=false; }
+    public boolean dragging() { return dragging; }
     public void reset() { anchor=Anchor.TOP_CENTER; offsetX=offsetY=0; scale=1; end(); }
     public Anchor anchor() { return anchor; }
     public float offsetX() { return offsetX; }

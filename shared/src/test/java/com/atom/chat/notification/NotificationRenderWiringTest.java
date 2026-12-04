@@ -53,7 +53,8 @@ class NotificationRenderWiringTest {
             Path renderer = root.resolve("platforms/" + target + "/src/main/java/com/atom/chat/render/PanelBlurRenderer.java");
             String blur = Files.readString(renderer);
             assertFalse(blur.contains("BlurMotionGate"), target);
-            assertTrue(blur.contains("boolean full = true;"), target);
+            assertTrue(blur.contains("int blurTex = refreshBlur("), target);
+            assertTrue(blur.contains("blit(mainFbo,"), target);
         }
         for (String path : List.of("layers/mapping/official/src/main/java/com/atom/chat/notification/NotificationBanner.java",
                 "platforms/1.21.1-fabric/src/main/java/com/atom/chat/notification/NotificationBanner.java")) {

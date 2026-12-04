@@ -4,6 +4,7 @@ package com.atom.chat.ui;
 import com.atom.chat.render.CornerGeometry;
 import com.atom.chat.render.SoftShadow;
 import com.atom.chat.render.UiPixelSnap;
+import com.atom.lib.design.atomchat.SkiaDraw;
 import com.atom.lib.design.atomchat.UiTokens;
 import io.github.humbleui.skija.Canvas;
 import io.github.humbleui.skija.Paint;
@@ -79,6 +80,15 @@ public final class PanelBackground {
         float half = width / 2;
         int base = config.panelOutlineColor;
         int alpha = base & 0xFF000000;
+        var keys = sideKeys(panel, width);
+        if (keys != null) {
+            int keyColor = SkiaDraw.lerpColor(base, alpha, .18F);
+            try (var paint = new Paint().setColor(keyColor).setAntiAlias(CornerGeometry.ANTIALIAS)) {
+                canvas.drawRRect(keys.upperVolume(), paint);
+                canvas.drawRRect(keys.lowerVolume(), paint);
+                canvas.drawRRect(keys.power(), paint);
+            }
+        }
         try (var light = io.github.humbleui.skija.Shader.makeLinearGradient(
                 panel.x(), panel.y(), panel.x(), panel.bottom(),
                 // The outline is a coloured frame, so reflection must not bleach a dark choice grey.
@@ -91,6 +101,41 @@ public final class PanelBackground {
                 .setAntiAlias(CornerGeometry.ANTIALIAS).setShader(light)) {
             canvas.drawRRect(contour(panel, half), paint);
         }
+    }
+
+    record SideKeys(RRect upperVolume, RRect lowerVolume, RRect power) {}
+
+    public static boolean containsFrame(UiLayout.Rect panel, float x, float y) {
+        if (panel.contains(x, y)) return true;
+        SideKeys keys = sideKeys(panel, renderOutlineInset());
+        return keys != null && (contains(keys.upperVolume(), x, y)
+                || contains(keys.lowerVolume(), x, y) || contains(keys.power(), x, y));
+    }
+
+    private static boolean contains(RRect key, float x, float y) {
+        return x >= key.getLeft() && x <= key.getRight() && y >= key.getTop() && y <= key.getBottom();
+    }
+
+    static SideKeys sideKeys(UiLayout.Rect panel, float rimWidth) {
+        if (rimWidth <= 0F || panel.w() <= rimWidth || panel.h() <= rimWidth) return null;
+        RRect outer = contour(panel, 0F);
+        float straightTop = outer.getTop() + outer._radii[0];
+        float straightHeight = outer.getBottom() - outer._radii[0] - straightTop;
+        if (straightHeight <= 0F) return null;
+
+        float projection = Math.min(UiTokens.s(2.5F), Math.min(panel.w() * .02F, straightHeight * .12F));
+        float overlap = Math.min(rimWidth, projection);
+        float volumeHeight = Math.min(UiTokens.s(19F), straightHeight * .17F);
+        float gap = Math.min(UiTokens.s(5F), straightHeight * .06F);
+        float powerHeight = Math.min(UiTokens.s(26F), straightHeight * .23F);
+        float volumeTop = straightTop + straightHeight * .12F;
+        float powerTop = straightTop + straightHeight * .27F;
+        float keyWidth = projection + overlap;
+        float volumeX = outer.getLeft() - projection;
+        float radius = projection / 2F;
+        return new SideKeys(RRect.makeXYWH(volumeX, volumeTop, keyWidth, volumeHeight, radius),
+                RRect.makeXYWH(volumeX, volumeTop + volumeHeight + gap, keyWidth, volumeHeight, radius),
+                RRect.makeXYWH(outer.getRight() - overlap, powerTop, keyWidth, powerHeight, radius));
     }
 
     /** Clip panel-local overlays to the rendered shell. The caller owns canvas save/restore. */

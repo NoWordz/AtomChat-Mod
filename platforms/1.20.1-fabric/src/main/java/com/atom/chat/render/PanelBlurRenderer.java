@@ -633,35 +633,37 @@ public final class PanelBlurRenderer {
         int glY0 = fbHeight - (y + h);
         int glY1 = fbHeight - y;
 
-        // r15 on-demand blur: the frame slot stays, but the shared gate decides
-        // whether a due slot actually runs. A still scene (camera + panel chrome)
-        // drops to the <=500ms fallback cadence; any motion restores the
-        // every-2-frames refresh. A denied slot simply reuses lastBlurTex.
-        boolean full = true;
-        if (full) {
-            blit(mainFbo, x, glY0, x + w, glY1, inputFbo, 0, 0, sampleW, sampleH);
-            if (capacityMode) {
-                extendEdge(inputFbo, sampleW, sampleH, texW, texH);
-            }
+        blit(mainFbo, x, glY0, x + w, glY1, inputFbo, 0, 0, sampleW, sampleH);
+        var shader = kawaseShader;
+        var validUv = shader == null ? null : shader.getUniform("u_ValidUv");
+        // Resource packs can supply the previous program without the valid-UV uniform.
+        boolean clampInShader = RenderBatching.enabled() && validUv != null;
+        if (capacityMode && !clampInShader) extendEdge(inputFbo, sampleW, sampleH, texW, texH);
+        if (validUv != null) validUv.set(clampInShader ? tmx : 0F, clampInShader ? tmy : 0F);
 
-            // Convert device-pixel offsets using the actual ratios, including odd dimensions.
-            float scaleX = (float) sampleW / w;
-            float scaleY = (float) sampleH / h;
-            int srcTex = inputTex;
+        float scaleX = (float) sampleW / w;
+        float scaleY = (float) sampleH / h;
+        int srcTex = inputTex;
+        int dstFbo = inputFbo;
+        if (RenderBatching.enabled()) GL30.glViewport(0, 0, vpW, vpH);
+        boolean blendWasOn = RenderBatching.enabled() && GL11C.glIsEnabled(GL11C.GL_BLEND);
+        try {
             for (int i = 0; i < KawaseBlur.PASSES; i++) {
-                int dstFbo = (i % 2 == 0) ? tempFbo : resultFbo;
+                dstFbo = (i % 2 == 0) ? tempFbo : resultFbo;
                 float spacing = KawaseBlur.spacing(i, strength);
-                kawasePass(dstFbo, srcTex, vpW, vpH, capacityMode, tmx, tmy, spacing * scaleX, spacing * scaleY);
-                if (capacityMode) {
-                    extendEdge(dstFbo, sampleW, sampleH, texW, texH);
-                }
+                kawasePass(dstFbo, srcTex, capacityMode, tmx, tmy, spacing * scaleX, spacing * scaleY);
+                if (capacityMode && !clampInShader) extendEdge(dstFbo, sampleW, sampleH, texW, texH);
                 srcTex = (i % 2 == 0) ? tempTex : resultTex;
             }
-            lastBlurTex = srcTex;
-            lastQuality = quality;
-            lastStrength = strength;
-            recreated = false;
+            // The rounded compositor is shared with the legacy shader and still samples the padded edge.
+            if (capacityMode && clampInShader) extendEdge(dstFbo, sampleW, sampleH, texW, texH);
+        } finally {
+            if (RenderBatching.enabled()) restoreKawaseBlend(blendWasOn);
         }
+        lastBlurTex = srcTex;
+        lastQuality = quality;
+        lastStrength = strength;
+        recreated = false;
 
         GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, oldFbo);
         GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, oldFbo);
@@ -680,7 +682,7 @@ public final class PanelBlurRenderer {
         return lastBlurTex;
     }
 
-    private static void kawasePass(int dstFbo, int srcTex, int viewportW, int viewportH,
+    private static void kawasePass(int dstFbo, int srcTex,
                                    boolean scaled, float texMaxX, float texMaxY, float spacingX, float spacingY) {
         ShaderInstance sh = kawaseShader;
         if (sh == null) {
@@ -692,14 +694,10 @@ public final class PanelBlurRenderer {
             return;
         }
 
-        // P0-C: this pass binds its own FBO / viewport. The next pass, the
-        // extendEdge() blit and the refreshBlur() tail all set or restore what
-        // they need, so per-pass save of FBO / viewport was a redundant sync.
-        // The blend query chain is KEPT (it hands the external blend bit back).
-        boolean blendWasOn = GL11C.glIsEnabled(GL11C.GL_BLEND);
-
         GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, dstFbo);
-        GL30.glViewport(0, 0, viewportW, viewportH);
+        boolean legacy = !RenderBatching.enabled();
+        boolean blendWasOn = legacy && GL11C.glIsEnabled(GL11C.GL_BLEND);
+        if (legacy) GL30.glViewport(0, 0, vpW, vpH);
 
         RenderSystem.disableBlend();
         RenderSystem.setShaderTexture(0, srcTex);
@@ -720,17 +718,11 @@ public final class PanelBlurRenderer {
         bb.vertex(x1, y1, 0.0F).endVertex();
         bb.vertex(-1.0F, y1, 0.0F).endVertex();
         BufferUploader.drawWithShader(bb.end());
+        if (legacy) restoreKawaseBlend(blendWasOn);
+    }
 
-        // Same rule as drawRoundedQuad: each pass hands back the blend bit it
-        // found, so five passes and zero passes leave identical global state.
-        if (blendWasOn) {
-            RenderSystem.enableBlend();
-        } else {
-            RenderSystem.disableBlend();
-        }
-
-        // P0-C: no per-pass FBO / viewport restore. refreshBlur()'s tail and
-        // render()'s finally restore the external state once (with the GL +
-        // GlStateManager cache mirror), which is where it actually matters.
+    private static void restoreKawaseBlend(boolean blendWasOn) {
+        if (blendWasOn) RenderSystem.enableBlend();
+        else RenderSystem.disableBlend();
     }
 }

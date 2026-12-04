@@ -135,11 +135,15 @@ public final class DrawPrimitives {
     public static final Path ICON_SAVE_PATH = TablerIcons.DOWNLOAD;
     public static final Path ICON_MENTION_PATH = Path.makeFromSVGString(ICON_MENTION_SVG);
     public static final Path ICON_WHISPER_PATH = TablerIcons.MESSAGE_DOTS;
-    public static final Path ICON_TP_PATH = TablerIcons.ARROW_UP_RIGHT;
+    public static final Path ICON_TP_PATH = Path.makeFromSVGString(
+            "M10 2a5.5 5.5 0 0 0-5.5 5.5c0 4.2 5.5 10.5 5.5 10.5s5.5-6.3 5.5-10.5A5.5 5.5 0 0 0 10 2z"
+                    + " M10 5.5a2 2 0 1 1 0 4a2 2 0 0 1 0-4z");
     public static final Path ICON_BLOCK_PATH = Path.makeFromSVGString(
             "M10 3 a7 7 0 1 0 0 14 a7 7 0 1 0 0 -14 M4.5 4.5 L15.5 15.5");
-    private static final String ICON_JUMP_DOWN_SVG = "M4 8 L10 14 M10 14 L16 8 M10 3 L10 14";
+    private static final String ICON_JUMP_DOWN_SVG = "M10 2.5v9.5 M5.5 7.5 10 12l4.5-4.5 M4 16h12";
     public static final Path ICON_JUMP_DOWN_PATH = Path.makeFromSVGString(ICON_JUMP_DOWN_SVG);
+    public static final Path ICON_JUMP_MESSAGE_PATH = Path.makeFromSVGString(
+            "M4 4v3c0 3 2 5 5 5h7 M12 8l4 4-4 4");
 
     // ----------------------------------------------------------- icon drawing
 

@@ -700,7 +700,15 @@ public final class NotificationBanner {
                 float btnX = x + w - padX - BUTTON_SIZE;
                 float btnY = y + (h - BUTTON_SIZE) / 2.0F;
                 float textX = avatarX + avatarSize + UiTokens.s(10);
-                float textW = Math.max(UiTokens.s(20), (interactive ? btnX - UiTokens.s(8) : x + w - padX) - textX);
+                float textEnd = interactive ? btnX - UiTokens.s(8) : x + w - padX;
+                boolean showJump = interactive && textEnd - textX >= UiTokens.s(48);
+                if (showJump) {
+                    drawIconCentered(canvas, com.atom.chat.render.DrawPrimitives.ICON_JUMP_MESSAGE_PATH,
+                            textEnd - UiTokens.s(7), y + h / 2F, UiTokens.s(13),
+                            UiTokens.onFloatSurfaceSecondary(fill));
+                    textEnd -= UiTokens.s(20);
+                }
+                float textW = Math.max(UiTokens.s(20), textEnd - textX);
                 // One single-line row each, placed inside the box bannerHeight()
                 // sized for them: the title's row, the gap, the body's row, from
                 // the same parts, so neither row can be pushed out of the card the

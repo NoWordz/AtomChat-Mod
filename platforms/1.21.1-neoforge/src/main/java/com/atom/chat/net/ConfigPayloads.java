@@ -182,6 +182,7 @@ public final class ConfigPayloads {
     /** Registers every payload on the NeoForge payload bus (common entry). */
     public static void register(RegisterPayloadHandlersEvent event) {
         ConfigAdminPayloads.register(event);
+        AccountFormPayloads.register(event);
         PayloadRegistrar registrar = event.registrar("1").optional();
         registrar.playToServer(Save.TYPE, Save.STREAM_CODEC,
                 (payload, ctx) -> ctx.enqueueWork(() -> ConfigScreenServer.onSave(ctx.player(), payload)));

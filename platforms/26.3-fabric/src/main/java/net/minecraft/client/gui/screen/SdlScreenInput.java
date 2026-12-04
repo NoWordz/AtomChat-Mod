@@ -29,7 +29,7 @@ public final class SdlScreenInput {
         };
     }
 
-    static int logicalKey(KeyEvent event) {
+    public static int logicalKey(KeyEvent event) {
         int key = event.shortcutKey();
         if (key >= SDLKeycode.SDLK_0 && key <= SDLKeycode.SDLK_9) return '0' + key - SDLKeycode.SDLK_0;
         if (key >= SDLKeycode.SDLK_KP_1 && key <= SDLKeycode.SDLK_KP_9) return 321 + key - SDLKeycode.SDLK_KP_1;
@@ -58,7 +58,7 @@ public final class SdlScreenInput {
         };
     }
 
-    static int modifiers(KeyEvent event) {
+    public static int modifiers(KeyEvent event) {
         return (event.hasShiftDown() ? 1 : 0)
                 | (event.hasControlDownWithQuirk() && !event.hasAltDown() ? 2 : 0)
                 | (event.hasAltDown() ? 4 : 0)

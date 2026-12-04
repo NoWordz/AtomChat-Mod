@@ -27,6 +27,12 @@ public final class ReplayActions {
     private static final boolean RELOAD_CHECK = Boolean.getBoolean("atomchat.replay.reloadCheck");
     private static final boolean ENDURANCE = Boolean.getBoolean("atomchat.replay.endurance");
     private static final boolean STEADY_SETTINGS = Boolean.getBoolean("atomchat.replay.steadySettings");
+    private static final java.lang.reflect.Method R2_VISUAL = visualReplay();
+    private static final java.lang.reflect.Field R2_BATCHING = pairedRendering();
+    private static final long R2_WARMUP = 4_000_000_000L;
+    private static final long R2_BLOCK = 4_000_000_000L;
+    private static String pairedScene;
+    private static int previousBlock = -1;
     private static final int HISTORY_COUNT = Integer.getInteger("atomchat.replay.historyCount", 0);
     private static final String ADDON_SETTINGS = System.getProperty("atomchat.replay.addonSettings", "");
     private static final long NAVIGATION_INTERVAL_NANOS = Boolean.getBoolean("atomchat.replay.interruptNavigation")
@@ -53,11 +59,15 @@ public final class ReplayActions {
         scene = name;
         lastAction = sceneStart;
         actionCount = 0;
+        pairedScene = null;
+        previousBlock = -1;
         ReplayMatrix.reset();
         if (ReplayMotionRoute.ENABLED) ReplayMotionRoute.reset(name);
     }
 
     public static long sceneDuration(long normal) {
+        if (R2_VISUAL != null && scene.equals("appearance")) return 12_000_000_000L;
+        if (R2_BATCHING != null && (scene.equals("text") || scene.equals("closed_end"))) return R2_WARMUP + 12 * R2_BLOCK;
         if (ENDURANCE && scene.equals("appearance")) return 540_000_000_000L;
         if (RELOAD_CHECK && scene.equals("appearance")) return 45_000_000_000L;
         if (STEADY_SETTINGS && scene.equals("appearance")) return 27_000_000_000L;
@@ -129,13 +139,15 @@ public final class ReplayActions {
         if (previousFrame != 0) {
             var interval = new FrameInterval();
             String matrixScene = ReplayMatrix.key;
-            interval.scene = matrixScene == null ? scene : matrixScene;
+            interval.scene = pairedScene != null ? pairedScene : matrixScene == null ? scene : matrixScene;
             interval.sceneNanos = now - (matrixScene == null ? sceneStart : ReplayMatrix.started);
             interval.elapsedNanos = now - previousFrame;
             interval.endedAtNanos = now;
             interval.commit();
         }
         previousFrame = now;
+        if (R2_BATCHING != null) updatePair(elapsed);
+        if (R2_VISUAL != null && visualTick(client, elapsed, now)) return;
         if (ReplayMotionRoute.ENABLED && Boolean.getBoolean("atomchat.replay.copiedWorld")) {
             ReplayWorld.confirmCopiedWorld(client);
         }
@@ -200,6 +212,53 @@ public final class ReplayActions {
             screen.openSettingsSection(tabs++ % 2 == 0 ? SettingsSection.ABOUT : SettingsSection.APPEARANCE);
             actionCount++;
             lastAction = now;
+        }
+    }
+
+    private static java.lang.reflect.Method visualReplay() {
+        if (!Boolean.getBoolean("atomchat.replay.r2Visual")) return null;
+        try {
+            return Class.forName("atomchatprobe.R2VisualReplay")
+                    .getDeclaredMethod("tick", class_310.class, String.class, long.class, long.class);
+        } catch (ReflectiveOperationException unavailable) {
+            throw new IllegalStateException("Missing r2 visual replay", unavailable);
+        }
+    }
+
+    private static java.lang.reflect.Field pairedRendering() {
+        if (!Boolean.getBoolean("atomchat.replay.pairedRendering")) return null;
+        try {
+            var field = Class.forName("com.atom.chat.render.RenderBatching").getDeclaredField("enabled");
+            field.setAccessible(true);
+            return field;
+        } catch (ReflectiveOperationException unavailable) {
+            throw new IllegalStateException("No r2 render batching switch", unavailable);
+        }
+    }
+
+    private static void updatePair(long elapsed) {
+        if ((!scene.equals("text") && !scene.equals("closed_end")) || elapsed < R2_WARMUP) return;
+        long steady = elapsed - R2_WARMUP;
+        int block = (int) (steady / R2_BLOCK);
+        int pair = block / 2;
+        boolean optimized = (block % 2) != (pair % 2);
+        if (block != previousBlock) {
+            try {
+                R2_BATCHING.setBoolean(null, optimized);
+            } catch (IllegalAccessException failure) {
+                throw new IllegalStateException("Cannot switch paired rendering", failure);
+            }
+            previousBlock = block;
+        }
+        pairedScene = scene + "/pair" + pair + (optimized ? "/B" : "/A")
+                + (steady % R2_BLOCK < 800_000_000L ? "/warm" : "");
+    }
+
+    private static boolean visualTick(class_310 client, long elapsed, long now) {
+        try {
+            return (boolean) R2_VISUAL.invoke(null, client, scene, elapsed, now);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("r2 visual replay failed", failure);
         }
     }
 

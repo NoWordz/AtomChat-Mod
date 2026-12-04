@@ -155,6 +155,7 @@ public final class ConfigPayloads {
     /** Builds the config channel and registers every packet id. Common setup. */
     public static void register() {
         ConfigAdminPayloads.register();
+        AccountFormPayloads.register();
         CHANNEL = NetworkRegistry.newSimpleChannel(CHANNEL_NAME, () -> PROTOCOL,
                 NetworkRegistry.acceptMissingOr(PROTOCOL),
                 NetworkRegistry.acceptMissingOr(PROTOCOL));

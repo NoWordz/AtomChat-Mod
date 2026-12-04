@@ -12,7 +12,7 @@ import net.minecraft.client.input.PreeditEvent;
 import org.lwjgl.sdl.SDLKeyboard;
 
 /** Presents vanilla's preedit overlay at the Skija composer's caret. */
-final class ComposerIme {
+public final class ComposerIme {
     private GuiEventListener owner;
     private IMEPreeditOverlay overlay;
 
@@ -22,7 +22,7 @@ final class ComposerIme {
         if (!editing && field != null) client.onTextInputFocusChange(field, false);
     }
 
-    void updateFocus(Minecraft client, GuiEventListener next) {
+    public void updateFocus(Minecraft client, GuiEventListener next) {
         if (owner != null && owner != next) {
             client.onTextInputFocusChange(owner, false);
             overlay = null;
@@ -31,7 +31,7 @@ final class ComposerIme {
         if (owner != null) client.onTextInputFocusChange(owner, true);
     }
 
-    boolean update(PreeditEvent event, Font font) {
+    public boolean update(PreeditEvent event, Font font) {
         if (owner == null) return false;
         overlay = event != null && !event.fullText().isEmpty() ? new IMEPreeditOverlay(event, font, 10) : null;
         return true;
@@ -41,7 +41,7 @@ final class ComposerIme {
         return overlay != null;
     }
 
-    boolean handlesCompositionKey(Minecraft client, KeyEvent event) {
+    public boolean handlesCompositionKey(Minecraft client, KeyEvent event) {
         if (!composing()) return false;
         return switch (event.key()) {
             case InputConstants.KEY_ESCAPE -> {
@@ -63,7 +63,7 @@ final class ComposerIme {
         extract(client, gui, x, input.getY(), x + 1, input.getY() + 10);
     }
 
-    void extract(Minecraft client, GuiGraphicsExtractor gui, int x, int y, int right, int bottom) {
+    public void extract(Minecraft client, GuiGraphicsExtractor gui, int x, int y, int right, int bottom) {
         if (overlay == null) {
             client.textInputManager().setTextInputArea(x, y, right, bottom);
         } else {

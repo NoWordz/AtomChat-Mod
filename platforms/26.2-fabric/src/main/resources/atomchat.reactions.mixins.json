@@ -4,6 +4,7 @@
   "package": "com.atom.chat.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "AccountEncryptionAccessor",
     "ReactionServerSendMixin",
     "ReactionSystemBroadcastMixin",
     "ShareChatIntakeMixin",

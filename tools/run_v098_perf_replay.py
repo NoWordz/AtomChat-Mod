@@ -31,7 +31,7 @@ JFC = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 
-def build_probe(retest, java, out, prior, library, motion_trace, without_atomchat):
+def build_probe(retest, java, out, prior, library, motion_trace, without_atomchat, r2_visual=False):
     classes = out / "probe-classes"
     classes.mkdir()
     with zipfile.ZipFile(prior / "mods/atomprobe.jar") as source:
@@ -40,8 +40,9 @@ def build_probe(retest, java, out, prior, library, motion_trace, without_atomcha
     minecraft, = (prior / ".fabric/remappedJars").glob("*/client-intermediary.jar")
     asm, = (p for p in libraries.glob("asm-*.jar") if p.name[4:5].isdigit())
     classpath = os.pathsep.join(map(str, (minecraft, out / "atomchat-reference.jar", library, libraries / "*")))
+    sources = [path for path in SOURCES.glob("*.java") if r2_visual or path.name != "R2VisualReplay.java"]
     subprocess.run([str(java / "javac.exe"), "-proc:none", "-cp", classpath, "-d", str(classes),
-                    *map(str, SOURCES.glob("*.java"))], check=True)
+                    *map(str, sources)], check=True)
     mixin = classes / "cubic-probe.mixins.json"
     metadata = json.loads(mixin.read_text(encoding="utf-8"))
     if without_atomchat:
@@ -198,6 +199,9 @@ def main():
     diagnostics.add_argument("--check-chat-capture", action="store_true",
                              help="exercise the diagnostic capture hotkey and emit three synthetic lines")
     cli.add_argument("--theme", choices=["dark", "light"], default="dark")
+    cli.add_argument("--legacy-rendering", action="store_true", help="use the same r2 build without its rendering optimizations")
+    cli.add_argument("--r2-visual", action="store_true", help="exercise the HUD editor and outside-release input in the client")
+    cli.add_argument("--paired-rendering", action="store_true", help="alternate r2 render paths in one client for HUD and panel timing")
     cli.add_argument("--out", type=Path, default=ROOT / "build/v098-perf")
     args = cli.parse_args()
     if args.framebuffer and min(args.framebuffer) <= 0:
@@ -331,6 +335,9 @@ def main():
                      history_fixture_sha256=history_digest,
                      addon_settings_check=args.check_addon_settings,
                      measure_panel=args.measure_panel,
+                     legacy_rendering=args.legacy_rendering,
+                     r2_visual=args.r2_visual,
+                     paired_rendering=args.paired_rendering,
                      motion_trace=args.motion_trace, shaders_off=args.shaders_off,
                      without_atomchat=args.without_atomchat,
                      slow_click_log=args.slow_click_log,
@@ -351,7 +358,7 @@ def main():
     shutil.copyfile(args.compile_against or release, out / "atomchat-reference.jar")
     shutil.copyfile(retest.fixture / "manifest.json", out / "fixture-manifest.json")
     probe = args.driver.resolve(strict=True) if args.driver else build_probe(
-        retest, java, out, prior, library, args.motion_trace, args.without_atomchat)
+        retest, java, out, prior, library, args.motion_trace, args.without_atomchat, args.r2_visual)
     home = retest.scratch / args.label
     jfc = out / "atomchat.jfc"
     jfc_contents = JFC
@@ -377,6 +384,9 @@ def main():
             f"-Datomchat.replay.historyCount={history_count}",
             f"-Datomchat.replay.addonSettings={args.check_addon_settings or ''}",
             f"-Datomchat.replay.measurePanel={str(args.measure_panel).lower()}",
+            f"-Datomchat.replay.legacyRendering={str(args.legacy_rendering).lower()}",
+            f"-Datomchat.replay.r2Visual={str(args.r2_visual).lower()}",
+            f"-Datomchat.replay.pairedRendering={str(args.paired_rendering).lower()}",
             f"-Datomchat.replay.motionTrace={str(args.motion_trace).lower()}",
             f"-Datomchat.replay.copiedWorld={str(world is not None).lower()}",
             f"-Datomchat.replay.slowClickLog={str(args.slow_click_log).lower()}",

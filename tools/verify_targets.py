@@ -579,6 +579,7 @@ def check_aliases(aliases: dict) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--matrix-out", help="把 CI 矩阵写成 JSON 到这个路径")
+    parser.add_argument("--include-local-candidates", action="store_true")
     args = parser.parse_args()
 
     targets_raw = load_json("versions/targets.json")
@@ -635,10 +636,12 @@ def main() -> int:
                 "buildable": bool(t["buildable"]),
                 **({"server_candidate": True} if t.get("server_candidate") else {}),
                 **({"fabric_port": True} if t.get("fabric_port") else {}),
+                **({"local_candidate": True} if t.get("local_candidate") else {}),
                 "suffix": "" if t["buildable"] else "-未验证",
             }
             for name, t in targets.items()
-            if isinstance(t, dict) and (ROOT / t.get("project", "")).is_dir() and not t.get("local_candidate")
+            if isinstance(t, dict) and (ROOT / t.get("project", "")).is_dir()
+            and (args.include_local_candidates or not t.get("local_candidate"))
         ]
         matrix.sort(key=lambda e: e["target"])
         with open(args.matrix_out, "w", encoding="utf-8") as f:

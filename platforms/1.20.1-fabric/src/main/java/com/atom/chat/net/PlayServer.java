@@ -31,6 +31,7 @@ public final class PlayServer {
             var readers = new ArrayList<PlayChannel.ServerboundReader>();
             for (PlayChannel channel : new PlayChannel[]{
                     AvatarPayloads.CHANNEL, CardPayloads.CHANNEL, ConfigPayloads.CHANNEL, ConfigAdminPayloads.channel,
+                    AccountFormPayloads.channel,
                     MediaPayloads.CHANNEL, MentionAllPayloads.channel, PackPayloads.CHANNEL, PokePayloads.CHANNEL,
                     ProfilePayloads.CHANNEL, ReactionPayloads.CHANNEL, ReactionPayloads.EXPANDED}) {
                 var reader = new PlayChannel.ServerboundReader();

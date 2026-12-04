@@ -95,10 +95,15 @@ public final class ChatBubble {
         }
 
         public void drawImage(Canvas canvas, Image image) {
+            drawImage(canvas, image, false);
+        }
+
+        public void drawImage(Canvas canvas, Image image, boolean flipImage) {
             if (image == null) return;
             var b = context.bounds();
             Image source = ImageQuality.scaledForLogical(image, Math.max(b.width(), b.height()));
-            var placement = new Matrix33(b.width() / source.getWidth(), 0F, b.x(),
+            float sx = b.width() / source.getWidth();
+            var placement = new Matrix33(flipImage ? -sx : sx, 0F, flipImage ? b.right() : b.x(),
                     0F, b.height() / source.getHeight(), b.y(), 0F, 0F, 1F);
             try (var shader = source.makeShader(FilterTileMode.CLAMP, FilterTileMode.CLAMP, SamplingMode.LINEAR, placement);
                  var paint = new Paint().setAntiAlias(CornerGeometry.ANTIALIAS).setShader(shader)) {
@@ -161,13 +166,20 @@ public final class ChatBubble {
 
     public static void drawImage(Canvas canvas, Image image, float x, float y, float w, float h,
                                  BubbleStyle style, boolean own, Group group) {
+        drawImage(canvas, image, x, y, w, h, style, own, group, false);
+    }
+
+    static void drawImage(Canvas canvas, Image image, float x, float y, float w, float h,
+                          BubbleStyle style, boolean own, Group group, boolean flipImage) {
         if (image == null || w <= 0F || h <= 0F) return;
         // An inline picture is often a full-resolution photo shown in a ~300 px
         // bubble. Handing the GPU a 2x2 bilinear tap over a 4-8x minification
         // is what made pictures look soft; the pre-halved copy keeps the last
         // step at 2x, where bilinear is exact.
         Image source = ImageQuality.scaledForLogical(image, Math.max(w, h));
-        SkiaImages.drawShape(canvas, source, Rect.makeWH(source.getWidth(), source.getHeight()),
-                outline(x, y, w, h, style, own, 1F, group), SamplingMode.LINEAR);
+        var src = Rect.makeWH(source.getWidth(), source.getHeight());
+        var shape = outline(x, y, w, h, style, own, 1F, group);
+        if (flipImage) SkiaImages.drawShapeFlipped(canvas, source, src, shape, SamplingMode.LINEAR);
+        else SkiaImages.drawShape(canvas, source, src, shape, SamplingMode.LINEAR);
     }
 }

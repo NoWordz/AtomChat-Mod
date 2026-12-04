@@ -176,6 +176,7 @@ public final class ConfigPayloads {
     /** Registers every codec; must run on both logical sides (common init). */
     public static void register() {
         ConfigAdminPayloads.register();
+        AccountFormPayloads.register();
         PayloadTypeRegistry.serverboundPlay().register(Save.ID, Save.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Refresh.ID, Refresh.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(Snapshot.ID, Snapshot.CODEC);

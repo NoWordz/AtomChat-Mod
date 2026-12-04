@@ -44,6 +44,8 @@ public final class InputRouter {
     }
 
     public boolean drag(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        ClickTarget claim = claims.get(button);
+        if (claim != null && claim.release() != null) return true;
         if (cancel(button)) return true;
         for (InputHandler handler : handlers) {
             if (handler.onDrag(mouseX, mouseY, button, dragX, dragY)) {
@@ -57,6 +59,7 @@ public final class InputRouter {
         ClickTarget claim = claims.remove(button);
         if (claim != null) {
             clear(claim);
+            if (claim.release() != null) claim.release().at(mouseX, mouseY);
             return true;
         }
         for (InputHandler handler : handlers) {

@@ -22,6 +22,19 @@
 
 样例附属走真实的 AtomChat 输入、设置和导航入口，并使用已安装的 JEI 查看配方。 [三端示例与构建命令](../examples/jei/README.md)
 
+## 多人服务器账号表单
+
+在服务器的游戏连接就绪、确实需要玩家认证时，由附属调用 `com.atom.chat.api.auth.AccountForms`。把玩家的原生服务端对象交给接口，并为这次操作提供实际的认证回调。
+
+```java
+boolean offered = AccountForms.open(player, AccountForms.Mode.LOGIN,
+        (username, password) -> accounts.verifyLogin(player, username, password));
+```
+
+`accounts.verifyLogin` 是服主自己的后端方法。注册和绑定分别使用 `Mode.REGISTER`、`Mode.BIND`。回调在服务器线程执行，返回成功后玩家表单收起；失败时可以重新输入。密码数组只在回调期间有效，由 AtomChat 清空。回调应直接使用数组，避免把凭据拼进聊天、日志或异常消息。
+
+内置通道要求 Minecraft 已启用连接加密，并且客户端支持表单。若 `offered` 为 `false`，服务器可以继续自己的原有登录流程。离线服附属可通过 `openSecured` 和 `receiveSecured` 接上自己已认证的加密通道，客户端配对的附属用独立 `AccountFormClient` 实例安装 `Port`，在其连接生命周期调用 `receive`、`poll` 和 `disconnect`。两边的通道必须先确认对端身份，再声明可用。附属仍可沿用 `AccountFormScreen` 的预设界面。
+
 ## 频道列表和聊天页
 
 - `ConversationUi.items()` 解析聊天首页的根列表。`ConversationUi.PUBLIC` 是原版公屏入口，`ConversationUi.PRIVATE` 是私聊组。用 `ConversationUi.serverChannel(backend, channel)` 取得协商后的服务器频道锚点。

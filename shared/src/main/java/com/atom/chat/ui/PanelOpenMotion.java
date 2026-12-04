@@ -13,7 +13,7 @@ import io.github.humbleui.skija.Canvas;
  * <p><b>Why this class exists.</b> These are the only parts of the shell that
  * could never be asserted offline at all, and two of them carry a contract that
  * a golden frame cannot see. The open transform
- * ({@link #openScale}/{@link #openSlidePx}) is painted by {@code drawPhone} and
+ * ({@link #openScale}/{@link #panelSlide}) is painted by {@code drawPhone} and
  * mirrored by the blur pre-pass's capture rect: if the two ever compute
  * different rects the blurred region drifts off the panel mid-flight, and
  * nothing offline noticed — the golden scenes render page objects, never the
@@ -42,6 +42,10 @@ public final class PanelOpenMotion {
      * ({@link #paintedPanelRect}) or framebuffer space ({@link #blurCapture}).
      */
     public record PanelRect(float x, float y, float w, float h, float radius) {
+    }
+
+    public record SlideOffset(float x, float y) {
+        private static final SlideOffset ZERO = new SlideOffset(0F, 0F);
     }
 
     private PanelOpenMotion() {
@@ -108,8 +112,8 @@ public final class PanelOpenMotion {
 
     /**
      * The one progress→shape mapping of the open/close animation. ZOOM grows the
-     * panel around its centre; SLIDE keeps scale 1 and pushes it in from the left
-     * ({@link #openSlidePx}). Both are read by {@code drawPhone} and by the blur
+     * panel around its centre. SLIDE keeps scale 1 and uses {@link #panelSlide}.
+     * Both are read by {@code drawPhone} and by the blur
      * capture rect, so a style that moved one without the other would tear the
      * panel from its blur.
      */
@@ -119,11 +123,17 @@ public final class PanelOpenMotion {
                 : 1.0F;
     }
 
-    /** The SLIDE style's horizontal excursion at {@code progress}; 0 on ZOOM. */
+    /** The banner's horizontal excursion at {@code progress}; zero on ZOOM. */
     public static float openSlidePx(float progress, AtomChatConfig.PageNavStyle style) {
         return style == AtomChatConfig.PageNavStyle.SLIDE
                 ? (progress - 1.0F) * UiTokens.s(24)
                 : 0.0F;
+    }
+
+    public static SlideOffset panelSlide(float progress, AtomChatConfig.PageNavStyle style, boolean halfScreen) {
+        float slide = openSlidePx(progress, style);
+        if (slide == 0F) return SlideOffset.ZERO;
+        return halfScreen ? new SlideOffset(slide, 0F) : new SlideOffset(0F, -slide);
     }
 
     /** The open-animation shape floor for the ZOOM style: the panel grows 0.94 -> 1. */
@@ -141,17 +151,18 @@ public final class PanelOpenMotion {
     public static PanelRect paintedPanelRect(float progress, AtomChatConfig.PageNavStyle style,
                                             float panelX, float panelY, float panelW, float panelH,
                                             float strokeWidth) {
-        if (AtomChatConfig.get().halfScreenMode) strokeWidth = 0F;
+        boolean halfScreen = AtomChatConfig.get().halfScreenMode;
+        if (halfScreen) strokeWidth = 0F;
         float scale = openScale(progress, style);
-        float slide = openSlidePx(progress, style);
+        var slide = panelSlide(progress, style, halfScreen);
         var aperture = PanelBackground.contour(new UiLayout.Rect(panelX, panelY, panelW, panelH), strokeWidth);
         float insetW = aperture.getWidth();
         float insetH = aperture.getHeight();
         float cx = panelX + panelW / 2.0F;
         float cy = panelY + panelH / 2.0F;
         return new PanelRect(
-                cx + slide - insetW * scale / 2.0F,
-                cy - insetH * scale / 2.0F,
+                cx + slide.x() - insetW * scale / 2.0F,
+                cy + slide.y() - insetH * scale / 2.0F,
                 insetW * scale,
                 insetH * scale,
                 aperture._radii[0] * scale);
@@ -182,7 +193,7 @@ public final class PanelOpenMotion {
     public static LayerRect fadeLayer(float progress, AtomChatConfig.PageNavStyle style,
                                      float x, float y, float w, float h, float slack) {
         float scale = openScale(progress, style);
-        float slide = openSlidePx(progress, style);
+        var slide = panelSlide(progress, style, AtomChatConfig.get().halfScreenMode);
         float scaledW = w * scale;
         float scaledH = h * scale;
         float cx = x + w / 2.0F;
@@ -190,10 +201,10 @@ public final class PanelOpenMotion {
         float left = cx - scaledW / 2.0F;
         float top = cy - scaledH / 2.0F;
         return new LayerRect(
-                Math.min(left, left + slide) - slack,
-                top - slack,
-                scaledW + slack * 2.0F + Math.abs(slide),
-                scaledH + slack * 2.0F);
+                left + Math.min(0F, slide.x()) - slack,
+                top + Math.min(0F, slide.y()) - slack,
+                scaledW + slack * 2.0F + Math.abs(slide.x()),
+                scaledH + slack * 2.0F + Math.abs(slide.y()));
     }
 
     // ---------------------------------------------------- layer geometry

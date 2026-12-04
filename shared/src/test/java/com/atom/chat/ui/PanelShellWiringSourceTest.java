@@ -73,7 +73,7 @@ class PanelShellWiringSourceTest {
         REQUIRED.put("UiPixelSnap.snapToDevice(ScreenMetrics.panelX(client.getWindow()))", 2);
         REQUIRED.put("UiPixelSnap.snapToDevice(ScreenMetrics.panelY(client.getWindow()))", 2);
         REQUIRED.put("PanelOpenMotion.openScale(progress, AtomChatConfig.get().pageNavStyle)", 1);
-        REQUIRED.put("PanelOpenMotion.openSlidePx(progress, AtomChatConfig.get().pageNavStyle)", 1);
+        REQUIRED.put("PanelOpenMotion.panelSlide(progress, AtomChatConfig.get().pageNavStyle,", 1);
         // The fade is asked for twice: the pure-overdraw judgement and the layer's paint.
         REQUIRED.put("PanelOpenMotion.fade(progress)", 2);
         REQUIRED.put("PanelOpenMotion.fadeLayer(progress,", 1);
@@ -156,7 +156,7 @@ class PanelShellWiringSourceTest {
             assertEquals(1, occurrences(src, "PanelOpenMotion.openScale(progress, AtomChatConfig.get().pageNavStyle)"),
                     screen + ": the screen must name the open transform exactly once (drawPhone); a"
                             + " second copy is the drift this block removed");
-            assertEquals(1, occurrences(src, "PanelOpenMotion.openSlidePx(progress, AtomChatConfig.get().pageNavStyle)"),
+            assertEquals(1, occurrences(src, "PanelOpenMotion.panelSlide(progress, AtomChatConfig.get().pageNavStyle,"),
                     screen + ": same for the slide");
             assertEquals(1, occurrences(src, "PanelOpenMotion.PanelRect capture = PanelOpenMotion.blurCapture("),
                     screen + ": the capture rect must be the one derivation, not hand-rolled"

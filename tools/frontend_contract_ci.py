@@ -10,11 +10,14 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from urllib.request import urlopen
+from xml.etree import ElementTree
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACT_RESOURCES = "META-INF/atomlib/frontend/"
 FABRIC_PORT_LOCK = ROOT / "versions/atomlib-fabric-ports.json"
+FABRIC_1201_LOCK = ROOT / "versions/atomlib-1.20.1-fabric.json"
 FABRIC_SETTINGS = ROOT / "versions/frontend-contract/1.21.1-fabric"
 FABRIC_SETTINGS_PATHS = (
     CONTRACT_RESOURCES + "atomchat-settings/3/design.fcl",
@@ -28,6 +31,9 @@ def route_jobs(targets, *, include_server_candidates=False, windows_settings_onl
     builds, distributors = [], []
     for target in targets:
         if windows_settings_only and target["target"] not in WINDOWS_TARGETS:
+            continue
+        if target.get("local_candidate"):
+            builds.append(dict(target, mode="fabric-1201-validation", runner="windows-2025"))
             continue
         if target.get("server_candidate"):
             if include_server_candidates:
@@ -81,14 +87,16 @@ def stage_pair(product, project, maven, dist, lock_path):
             raise ValueError(f"AtomChat and AtomLib declare different Fabric Loader requirements for {minecraft}")
         product_name = f"AtomChat-Fabric-{minecraft}-v{chat_metadata['version']}.jar"
         library_name = f"AtomLib-Fabric-{minecraft}-v{version}.jar"
+    elif lock_path == FABRIC_1201_LOCK:
+        library_name = f"AtomLib-Fabric-1.20.1-v{version}.jar"
     dist.mkdir(parents=True, exist_ok=True)
     shutil.copy2(product, dist / product_name)
     shutil.copy2(library, dist / library_name)
 
 
-def fabric_settings_seed(maven, version, folder, base_jar=None):
+def fabric_settings_seed(maven, version, folder, base_jar=None, *, settings=FABRIC_SETTINGS):
     runtime = folder / "runtime"
-    design = FABRIC_SETTINGS / "fields-candidate.fcl"
+    design = settings / "fields-candidate.fcl"
     source = ROOT / "tools/java/EmitSettingsResources.java"
     core = maven / "com/atom/lib/atomlib-core" / version / f"atomlib-core-{version}.jar"
     java_home = os.environ.get("JAVA_HOME")
@@ -96,7 +104,7 @@ def fabric_settings_seed(maven, version, folder, base_jar=None):
     subprocess.run([java, "-cp", str(core), str(source), str(design), str(runtime)], check=True)
     data = {name: (runtime / name).read_bytes()
             for name in FABRIC_SETTINGS_PATHS}
-    if data[FABRIC_SETTINGS_PATHS[0]] != (FABRIC_SETTINGS / "fields-candidate.fcl").read_bytes():
+    if data[FABRIC_SETTINGS_PATHS[0]] != design.read_bytes():
         raise ValueError("Fabric settings design differs from the checked-in design")
     if base_jar is not None:
         with ZipFile(base_jar) as supplied:
@@ -110,10 +118,38 @@ def fabric_settings_seed(maven, version, folder, base_jar=None):
     return seed
 
 
+def install_fabric_1201_input(maven, jar=None):
+    lock = json.loads(FABRIC_1201_LOCK.read_text(encoding="utf-8"))
+    target = "1.20.1-fabric"
+    artifact = lock["targets"][target]["artifact"]
+    version = lock["version"]
+    if jar is None:
+        with urlopen(lock["input_jar_url"], timeout=90) as response:
+            data = response.read()
+    else:
+        data = jar.read_bytes()
+    if sha256(data).hexdigest() != lock["sha256"][target]:
+        raise ValueError(f"AtomLib SHA-256 mismatch for {target}")
+    directory = maven / "com/atom/lib" / artifact / version
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / f"{artifact}-{version}.jar").write_bytes(data)
+    # Both 1.20.1 packages share the pinned Skija, HumbleUI and Yoga dependencies.
+    reference = maven / "com/atom/lib/atomlib-1.20.1-forge" / version / f"atomlib-1.20.1-forge-{version}.pom"
+    pom = ElementTree.parse(reference)
+    namespace = {"pom": "http://maven.apache.org/POM/4.0.0"}
+    ElementTree.register_namespace("", namespace["pom"])
+    pom.find("pom:artifactId", namespace).text = artifact
+    pom.find("pom:name", namespace).text = "AtomLib 1.20.1-fabric"
+    pom.write(directory / f"{artifact}-{version}.pom", encoding="utf-8", xml_declaration=True)
+
+
 def build_fabric_port(project, maven, dist, contract_jar=None):
     if platform.system() != "Windows":
         raise ValueError("Fabric port distribution requires Windows")
-    lock = json.loads(FABRIC_PORT_LOCK.read_text(encoding="utf-8"))
+    is_1201 = project.name == "1.20.1-fabric"
+    lock_path = FABRIC_1201_LOCK if is_1201 else FABRIC_PORT_LOCK
+    settings = ROOT / "versions/frontend-contract/1.20.1-forge" if is_1201 else FABRIC_SETTINGS
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
     artifact = lock["targets"][project.name]["artifact"]
     version = lock["version"]
     library = maven / "com/atom/lib" / artifact / version / f"{artifact}-{version}.jar"
@@ -121,7 +157,7 @@ def build_fabric_port(project, maven, dist, contract_jar=None):
         raise ValueError(f"AtomLib SHA-256 mismatch for {project.name}")
 
     with TemporaryDirectory(prefix="atomchat-fabric-contract-") as temporary:
-        seed = fabric_settings_seed(maven, version, Path(temporary), contract_jar)
+        seed = fabric_settings_seed(maven, version, Path(temporary), contract_jar, settings=settings)
 
         tasks = [str(project / "gradlew.bat"), "clean", "build", "--no-daemon",
                  f"-PatomlibMavenRepo={maven}", f"-PatomchatSettingsContractJar={seed}"]
@@ -141,9 +177,9 @@ def build_fabric_port(project, maven, dist, contract_jar=None):
                 if packaged.read(path) != settings.read(path):
                     raise ValueError(f"Fabric settings resource differs from the generated resource: {path}")
         subprocess.run([sys.executable, ROOT / "tools/verify_jars.py", "--profile", "atomlib-consumer",
-                        "--lock", FABRIC_PORT_LOCK, product], check=True, cwd=ROOT)
+                        "--lock", lock_path, product], check=True, cwd=ROOT)
     if dist:
-        stage_pair(product, project, maven, dist, FABRIC_PORT_LOCK)
+        stage_pair(product, project, maven, dist, lock_path)
     return product
 
 
@@ -224,7 +260,7 @@ def main():
         job = sub.add_parser(operation)
         job.add_argument("project", type=Path)
         job.add_argument("maven", type=Path)
-        modes = ("legacy", "windows", "linux-verify", "fabric-port") if operation == "build" else (
+        modes = ("legacy", "windows", "linux-verify", "fabric-port", "fabric-1201-validation") if operation == "build" else (
             "legacy", "windows", "linux-verify"
         )
         job.add_argument("--mode", choices=modes, required=True)
@@ -238,7 +274,13 @@ def main():
     local.add_argument("--target", choices=sorted(WINDOWS_TARGETS), help="build only this platform")
     local.add_argument("--delivery-root", type=Path, required=True, help="checkout containing the destination platforms")
     local.add_argument("--offline", action="store_true")
+    prepare_1201 = sub.add_parser("prepare-fabric-1201")
+    prepare_1201.add_argument("maven", type=Path)
+    prepare_1201.add_argument("--jar", type=Path)
     args = parser.parse_args()
+    if args.operation == "prepare-fabric-1201":
+        install_fabric_1201_input(args.maven, args.jar)
+        return
     if args.operation == "build-local":
         java_homes = {version: path.resolve(strict=True) for version, path in
                       ((17, args.java17), (21, args.java21)) if path is not None}
@@ -257,7 +299,7 @@ def main():
         return
     project, maven = args.project.resolve(), args.maven.resolve()
     dist = getattr(args, "dist", None)
-    if args.mode == "fabric-port":
+    if args.mode in ("fabric-port", "fabric-1201-validation"):
         build_fabric_port(project, maven, dist, args.settings_contract_jar)
         return
     if dist and args.mode == "linux-verify":

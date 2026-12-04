@@ -114,6 +114,7 @@ public class AtomChatClient implements ClientModInitializer {
         com.atom.chat.net.MediaCompanionClient.init();
         com.atom.chat.net.ProfileCompanionClient.init();
         com.atom.chat.net.PackNetClient.install();
+        com.atom.chat.net.AccountFormClientTransport.initClient();
         com.atom.chat.net.ConfigScreenClient.init();
         com.atom.chat.net.CardCompanionClient.init();
         com.atom.chat.history.ChatHistory.init(CacheDirs.historyDir());
@@ -183,6 +184,7 @@ public class AtomChatClient implements ClientModInitializer {
         com.atom.chat.net.PackSyncClient.onDisconnect();
         com.atom.chat.net.ConfigScreenClient.onDisconnect();
         com.atom.chat.net.ConfigAdminClient.onDisconnect();
+        com.atom.chat.net.AccountFormClient.INSTANCE.disconnect();
         com.atom.chat.render.FirstOpenWarmup.onDisconnect();
         com.atom.chat.render.ItemIconRenderer.clearRequests();
         com.atom.chat.ui.PanelCloseOverlay.INSTANCE.clear();
@@ -213,6 +215,7 @@ public class AtomChatClient implements ClientModInitializer {
         com.atom.chat.net.ProfileCompanionClient.tick();
         com.atom.chat.net.PackSyncClient.tick();
         com.atom.chat.net.ConfigAdminClient.tick();
+        com.atom.chat.net.AccountFormClient.INSTANCE.poll();
             // Expires banners regardless of whether the panel is open: their 4s
             // lifetime starts at enqueue, so a banner queued while the panel was
             // closed is already gone if you open the panel later than that.

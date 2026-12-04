@@ -19,10 +19,19 @@ import org.joml.Matrix4f;
 /** Dedicated, non-interactive HUD surface; never borrows a screen's canvas. */
 public final class NotificationHudOverlay {
     private static final SkiaGraphics GRAPHICS = new SkiaGraphics();
+    private static final com.atom.chat.render.GlHudHint FAST_HINT = new com.atom.chat.render.GlHudHint();
     private static boolean failed;
     private NotificationHudOverlay() { }
     public interface PanelChatHud {
         void atomchat$renderPanelHud(DrawContext gui, float visibility, long now);
+        ChatHudPlacement.Metrics atomchat$hudMetrics(float width, float height, float guiScale);
+    }
+
+    public static ChatHudPlacement.Metrics chatMetrics(float width, float height, float guiScale) {
+        var client = MinecraftClient.getInstance();
+        if (client.inGameHud == null) return null;
+        if (client.inGameHud.getChatHud() instanceof PanelChatHud hud) return hud.atomchat$hudMetrics(width, height, guiScale);
+        return null;
     }
 
     /** Both the chat stack and shortcut sample the same panel-exit timeline. */
@@ -46,6 +55,7 @@ public final class NotificationHudOverlay {
         // is kept mirrored in case a Fabric build appears.
         GnetumHudCompat.keepOutOfHudCache();
         MinecraftClient client = MinecraftClient.getInstance();
+        if (client.currentScreen instanceof NotificationHudEditorScreen) return;
         long now = System.nanoTime();
         float hint = 0F;
         if (client.currentScreen instanceof net.minecraft.client.gui.screen.AtomChatScreen panel) {
@@ -81,6 +91,15 @@ public final class NotificationHudOverlay {
         float bannerBlur = com.atom.chat.config.AtomChatConfig.get().effectiveCardBlurStrength();
         try {
             gui.draw();
+            if (com.atom.chat.render.RenderBatching.enabled() && !banner && !paintExit && !fireworks && hintVisibility == 1F && HudTransform.IDENTITY.equals(hudTransform)) {
+                float scale = (float) client.getWindow().getScaleFactor();
+                var placement = ChatHudPlacement.configured(chatMetrics(gui.getScaledWindowWidth(), gui.getScaledWindowHeight(), scale),
+                        com.atom.chat.config.AtomChatConfig.get());
+                var raster = ChatShortcutHint.raster(gui.getScaledWindowHeight(), scale,
+                        com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.getBoundKeyLocalizedText().getString(), 1F, placement);
+                var target = client.getFramebuffer();
+                if (FAST_HINT.draw(raster, target.fbo, target.textureWidth, target.textureHeight, scale)) return;
+            }
             try (var cardWorld = exitGlass && !com.atom.chat.wallpaper.WallpaperStore.isSet()
                     ? com.atom.chat.render.CardBackdrop.captureWorld(
                             com.atom.lib.client.render.MinecraftRenderBridge.get()::captureFrame) : null) {
@@ -128,7 +147,9 @@ public final class NotificationHudOverlay {
                             }
                             if (hudTransform != null) {
                                 ChatShortcutHint.renderOnHud(canvas, gui.getScaledWindowHeight(), guiScale / density, guiScale,
-                                        hudTransform, com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.getBoundKeyLocalizedText().getString(), hintVisibility);
+                                        hudTransform, com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.getBoundKeyLocalizedText().getString(), hintVisibility,
+                                        ChatHudPlacement.configured(chatMetrics(gui.getScaledWindowWidth(), gui.getScaledWindowHeight(), guiScale),
+                                                com.atom.chat.config.AtomChatConfig.get()));
                             }
                             if (fireworks) NewYearFireworks.INSTANCE.draw(canvas, width, height, fireworksTime);
                         });

@@ -45,6 +45,14 @@ class FrontendContractCiTest(unittest.TestCase):
         self.assertEqual([("fabric-port", "windows-2025")], [(row["mode"], row["runner"]) for row in builds])
         self.assertEqual([], distributors)
 
+    def test_fabric_1201_runs_only_as_a_build_candidate(self):
+        row = dict(target="1.20.1-fabric", local_candidate=True, buildable=False)
+        builds, distributors = route_jobs([row])
+        self.assertEqual([("fabric-1201-validation", "windows-2025")],
+                         [(job["mode"], job["runner"]) for job in builds])
+        self.assertEqual([], distributors)
+        self.assertEqual(([], []), route_jobs([row], windows_settings_only=True))
+
     def test_windows_build_and_publish_use_the_normal_build_inputs(self):
         project = self.root / "platforms/example"
         repo = self.root / "local repo"

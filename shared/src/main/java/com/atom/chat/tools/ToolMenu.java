@@ -26,8 +26,6 @@ import java.util.function.Function;
 public final class ToolMenu {
     private static final Path SEARCH = Path.makeFromSVGString("M8.5 3a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11 M12.5 12.5L18 18");
     static final int ACTION_COUNT = 5;
-    private static final Path PIN_ICON = Path.makeFromSVGString(
-            "M10 2a5.5 5.5 0 0 0-5.5 5.5c0 4.2 5.5 10.5 5.5 10.5s5.5-6.3 5.5-10.5A5.5 5.5 0 0 0 10 2z M10 5.5a2 2 0 1 1 0 4a2 2 0 0 1 0-4z");
     private static final Path ITEM_ICON = Path.makeFromSVGString(
             "M10 2L17 6v8l-7 4l-7-4V6l7-4z M10 10L17 6 M10 10L3 6 M10 10v8");
     private List<UiContributions.Entry<ComposerUi.MenuItem>> entries;
@@ -45,7 +43,7 @@ public final class ToolMenu {
                 entry(ComposerUi.SEARCH, "search", SEARCH, activate),
                 entry(ComposerUi.PLAYERS, "players", AppIcons.ICON_TAB_PROFILE_PATH, activate),
                 entry(ComposerUi.IMAGE, "image", TablerIcons.PHOTO, activate),
-                entry(ComposerUi.SHARE_LOCATION, "share_location", PIN_ICON, activate),
+                entry(ComposerUi.SHARE_LOCATION, "share_location", DrawPrimitives.ICON_TP_PATH, activate),
                 entry(ComposerUi.SHARE_ITEM, "share_item", ITEM_ICON, activate));
     }
 

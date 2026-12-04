@@ -43,12 +43,19 @@ public final class NotificationHudEditorScreen extends Screen {
     }
     public NotificationHudEditorScreen(Screen parent){this(parent,()->{},()->{});}
     public NotificationHudEditorScreen(Screen parent,Runnable returned,Runnable abandoned) {
+        this(parent, returned, abandoned, false);
+    }
+    public NotificationHudEditorScreen(Screen parent,Runnable returned,Runnable abandoned,boolean chat) {
         super(Component.translatable("atomchat.notify.editor.title"));this.parent=parent;this.returned=returned;this.abandoned=abandoned;
+        if (chat) editor.selectChat();
     }
     private float vx(double x) { return ScreenMetrics.toVirtualX(minecraft.getWindow(),x); }
     private float vy(double y) { return ScreenMetrics.toVirtualY(minecraft.getWindow(),y); }
     @Override public void render(GuiGraphics gui,int mx,int my,float delta) {
         graphics.checkFrameBufferId();
+        float guiScale = (float) minecraft.getWindow().getGuiScale();
+        editor.configureChat(NotificationHudOverlay.chatMetrics(width, height, guiScale), vx(1),
+                com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.getTranslatedKeyMessage().getString());
         if(!minecraft.isWindowActive()) cancelPointer();
         com.atom.chat.render.FrameTail.enqueue(gui, () -> graphics.draw(null,ScreenMetrics.uiDensity(minecraft.getWindow()),
                 (canvas,snapshot)->editor.render(canvas,vx(width),vy(height),vx(mx),vy(my))));
@@ -86,5 +93,5 @@ public final class NotificationHudEditorScreen extends Screen {
     }
     @Override public void onClose() { cancelPointer(); editor.requestClose(); }
     @Override public boolean isPauseScreen() { return false; }
-    @Override public void removed() { cancelPointer();if(!returning)abandoned.run();graphics.close(); super.removed(); }
+    @Override public void removed() { cancelPointer();if(!returning)abandoned.run();editor.close(); graphics.close(); super.removed(); }
 }

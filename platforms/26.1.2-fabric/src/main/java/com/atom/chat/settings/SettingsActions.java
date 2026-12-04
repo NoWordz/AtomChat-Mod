@@ -104,6 +104,7 @@ public final class SettingsActions {
 
         /** Opens the screen-owned visual HUD layout editor. */
         default void openNotificationHudEditor() { }
+        default void openChatHudEditor() { openNotificationHudEditor(); }
         default void openPanelEditor() { }
         default void openTutorial() { }
     }
@@ -225,6 +226,8 @@ public final class SettingsActions {
             host.openPanelEditor();
         } else if ("hud_edit".equals(actionId)) {
             host.openNotificationHudEditor();
+        } else if ("chat_hud_edit".equals(actionId)) {
+            host.openChatHudEditor();
 
         } else if ("teleport_mode".equals(actionId) || "teleport_mode:prev".equals(actionId)) {
             AtomChatConfig cfg = AtomChatConfig.get();

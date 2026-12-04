@@ -65,10 +65,12 @@ public class AtomChat implements ModInitializer {
             com.atom.chat.net.CompanionMaintenance.tick();
             // The pack download queue: a few chunks per player per tick.
             com.atom.chat.net.PackSyncServer.tick(server);
+            com.atom.chat.api.auth.AccountForms.expire();
         });
         ServerLifecycleEvents.SERVER_STARTED.register(server ->
                 com.atom.chat.net.CompanionMaintenance.onServerStarted());
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            server.execute(() -> com.atom.chat.api.auth.AccountForms.disconnected(handler.player));
             if (handler.player != null) {
                 com.atom.chat.net.CompanionMaintenance.onPlayerLogout(handler.player.getUuid());
                 com.atom.chat.net.CardCompanionServer.onPlayerLogout(handler.player.getUuid());

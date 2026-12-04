@@ -6,6 +6,8 @@ import json
 import math
 import os
 from pathlib import Path
+import random
+import statistics
 import subprocess
 
 
@@ -28,6 +30,8 @@ def export_jfr(folder, jfr):
 
 def phase(row, steady_settings=False, history_fixture=False):
     scenario, elapsed = row["scene"], row["sceneNanos"]
+    if "/pair" in scenario:
+        return None if scenario.endswith("/warm") else scenario
     if "-" in scenario:
         # Leave out tier/scale population and the screenshot readback at 1.1 s.
         if elapsed < 450_000_000:
@@ -132,10 +136,50 @@ def summarize(folder, jfr):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folders", nargs="+", type=Path)
+    parser.add_argument("--paired-r2", action="store_true")
     args = parser.parse_args()
     jfr = Path(os.environ["JAVA_HOME"]) / "bin/jfr.exe"
     for folder in args.folders:
         summarize(folder, jfr)
+    if args.paired_r2:
+        print(json.dumps(paired_r2(args.folders), indent=2))
+
+
+def paired_r2(folders):
+    scenarios = {name: [] for name in ("text", "closed_end")}
+    pooled = {name: {"A": [], "B": []} for name in scenarios}
+    for folder in folders:
+        source = json.loads((folder / "events.json").read_text(encoding="utf-8"))
+        groups = defaultdict(list)
+        for event in source["recording"]["events"]:
+            if event["type"] != "bench.AtomChatReplayFrameInterval":
+                continue
+            row = event["values"]
+            label = row["scene"].split("/")
+            if len(label) == 3 and label[0] in scenarios and label[2] in ("A", "B"):
+                groups[tuple(label)].append(row["elapsedNanos"])
+        for name, rows in scenarios.items():
+            for pair in range(6):
+                a, b = (groups[(name, f"pair{pair}", mode)] for mode in ("A", "B"))
+                if not a or not b:
+                    raise ValueError(f"{folder}: missing complete {name} pair {pair}")
+                fps_a, fps_b = (1e9 / statistics.fmean(intervals) for intervals in (a, b))
+                rows.append({"run": folder.name, "pair": pair, "fps_a": fps_a, "fps_b": fps_b})
+                pooled[name]["A"].extend(a)
+                pooled[name]["B"].extend(b)
+    result = {}
+    rng = random.Random(20261204)
+    for name, rows in scenarios.items():
+        gains = [100 * (row["fps_b"] / row["fps_a"] - 1) for row in rows]
+        estimates = sorted(statistics.fmean(rng.choices(gains, k=len(gains))) for _ in range(10000))
+        result[name] = {
+            "mean_fps_gain_percent": statistics.fmean(gains),
+            "paired_bootstrap_95_percent": [estimates[249], estimates[9749]],
+            "frame_ms": {mode: stats([ns / 1e6 for ns in intervals], "ms")
+                         for mode, intervals in pooled[name].items()},
+            "pairs": rows,
+        }
+    return result
 
 
 if __name__ == "__main__":

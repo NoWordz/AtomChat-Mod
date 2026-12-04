@@ -484,6 +484,10 @@ public class AtomChatConfig {
             com.atom.chat.notification.NotificationHudLayout.Anchor.TOP_CENTER;
     public float notificationHudOffsetX = 0;
     public float notificationHudOffsetY = 0;
+    /** Null preserves the original vanilla-relative gameplay position. */
+    public com.atom.chat.notification.NotificationHudLayout.Anchor chatHudPosition;
+    public float chatHudOffsetX;
+    public float chatHudOffsetY;
     /** Uniform HUD-only size multiplier; the panel keeps its own geometry. */
     public float notificationHudScale = 1;
     /** Show the shortcut bubble and its bound key in the game HUD. */

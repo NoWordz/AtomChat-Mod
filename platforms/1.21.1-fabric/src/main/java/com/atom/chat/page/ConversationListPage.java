@@ -83,6 +83,7 @@ public final class ConversationListPage {
 
     public void markEntered(long nowMs) {
         entrance.markEntered(nowMs);
+        cardHover.clear();
         staggerHits.clear();
     }
     private final com.atom.chat.ui.StaggerHitMap staggerHits = new com.atom.chat.ui.StaggerHitMap();
@@ -145,12 +146,7 @@ public final class ConversationListPage {
 
     private final PageHost host;
 
-    /**
-     * One bounce spring per row index. {@link #rowHover} gets away with one
-     * shared scalar because only one row can carry the wash at a time, but a
-     * spring has to hold its own value while it settles, so rows cannot share
-     * one - hence a map grown on demand instead of a scalar field.
-     */
+    /** Each row owns its press spring. */
     private final Map<Integer, PressScale> rowScale = new HashMap<>();
     /**
      * Row of the last click, still inside the pressed phase of its bounce. A row
@@ -162,10 +158,7 @@ public final class ConversationListPage {
     private int pressedRow = -1;
     private long pressedRowAtMs;
     private static final long ROW_PULSE_MS = 110;
-    private float rowHover;
-    /** Row the current {@link #rowHover} alpha belongs to; fades out on exit. */
-    private int hoverRowIndex = -1;
-    private int hoveredIndex = -1;
+    private final com.atom.chat.ui.CardHover<RowIdentity> cardHover = new com.atom.chat.ui.CardHover<>();
     private long lastFrameMs = System.currentTimeMillis();
     private final Map<String, FoldState> folds = new HashMap<>();
     private final Map<String, Float> headerHeights = new HashMap<>();
@@ -231,6 +224,10 @@ public final class ConversationListPage {
         }
 
         public Object clickIdentity() {
+            return identity();
+        }
+
+        private RowIdentity identity() {
             String route = contribution instanceof ConversationUi.Channel addon ? addon.pageId() : null;
             return new RowIdentity(id, groupId, kind, route);
         }
@@ -278,6 +275,7 @@ public final class ConversationListPage {
      */
     private static final long ROWS_REBUILD_MS = 250L;
     private List<Row> cachedRows = List.of();
+    private List<RowIdentity> cachedIdentities = List.of();
     private long rowsBuiltAt = Long.MIN_VALUE / 2L;
     private boolean rowsDirty = true;
     private long channelRevision = -1;
@@ -294,6 +292,7 @@ public final class ConversationListPage {
         if (rowsDirty || channelRevision != revision || extensionRevision != uiRevision
                 || now - rowsBuiltAt >= ROWS_REBUILD_MS) {
             cachedRows = buildRows();
+            cachedIdentities = cachedRows.stream().map(Row::identity).toList();
             channelRevision = revision;
             extensionRevision = uiRevision;
             rowsBuiltAt = now;
@@ -481,7 +480,7 @@ public final class ConversationListPage {
         float dt = Math.min(50.0F, Math.max(1.0F, now - lastFrameMs));
         lastFrameMs = now;
         List<Row> rows = rows();
-        int hovered = -1;
+        cardHover.beginFrame();
         float emptyTop = 0.0F;
         // The nav style as an axis, resolved once per frame: SLIDE moves rows
         // horizontally only, ZOOM lifts and scales them. One mapping per
@@ -554,9 +553,7 @@ public final class ConversationListPage {
                     } else {
                         RowHit rect = rowRect(i, layout, y);
                         boolean over = rect.contains(vmx, vmy) && layout.list.contains(vmx, vmy);
-                        if (over) {
-                            hovered = i;
-                        }
+                        float hover = cardHover.sample(cachedIdentities.get(i), over, dt, Animations.enabled());
                         boolean pulsing = pressedRow == i
                                 && now - pressedRowAtMs < ROW_PULSE_MS;
                         // Entrance rise (unit V): draw-only, never gates input.
@@ -604,7 +601,7 @@ public final class ConversationListPage {
                                                 new UiLayout.Rect(rect.x(), y, rect.w(), h),
                                                 styleDx, staggerIndex, now);
                                         drawRow(canvas, row, rect.x(), y, rect.w(),
-                                                i == hoverRowIndex ? rowHover : 0.0F, bounceScale);
+                                                hover, bounceScale);
                                     } finally {
                                         com.atom.chat.render.CardBackdrop.restoreMaskOpacity(maskOpacity);
                                         // Composite before the alpha Paint is closed.
@@ -622,7 +619,7 @@ public final class ConversationListPage {
                             // plain draw.
                             if (rowAlpha >= 0.995F) {
                                 drawRow(canvas, row, rect.x(), y, rect.w(),
-                                        i == hoverRowIndex ? rowHover : 0.0F, bounceScale);
+                                        hover, bounceScale);
                             } else {
                                 // Union of the slot and the travel, plus the
                                 // shadow's reach: saveLayer clips at its rect.
@@ -635,7 +632,7 @@ public final class ConversationListPage {
                                     float maskOpacity = com.atom.chat.render.CardBackdrop.pushMaskOpacity(rowAlpha);
                                     try {
                                         drawRow(canvas, row, rect.x(), y, rect.w(),
-                                                i == hoverRowIndex ? rowHover : 0.0F, bounceScale);
+                                                hover, bounceScale);
                                     } finally {
                                         com.atom.chat.render.CardBackdrop.restoreMaskOpacity(maskOpacity);
                                         canvas.restore();
@@ -653,13 +650,7 @@ public final class ConversationListPage {
                 y += rowAdvance(rows, i);
             }
         }
-        hoveredIndex = hovered;
-        rowHover = UiMotion.approach(rowHover, hovered >= 0 ? 1.0F : 0.0F, dt, UiMotion.HOVER_MS);
-        if (hovered >= 0) {
-            hoverRowIndex = hovered;
-        } else if (rowHover <= 0.0F) {
-            hoverRowIndex = -1;
-        }
+        cardHover.endFrame();
         if (showEmptyPlayerNotice(rows)) {
             float available = layout.list.bottom() - emptyTop;
             if (available > 0.0F) {

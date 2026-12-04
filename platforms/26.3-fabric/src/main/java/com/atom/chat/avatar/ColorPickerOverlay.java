@@ -533,15 +533,8 @@ public final class ColorPickerOverlay {
             float iw = inputW(panel);
             float icy = btnCy(panel);
             float ih = s(30);
-            float inputRadius = UiTokens.radius(ih / (2.0F * UiTokens.SCALE), AtomChatAppearance.theme());
-            CornerGeometry.drawRoundedRect(canvas, ix, icy - ih / 2.0F, iw, ih, inputRadius,
-                    Color.makeARGB((int) (0.5F * alpha), 255, 255, 255));
-            if (inputFocused) {
-                try (Paint ring = new Paint().setColor((alpha << 24) | (accent & 0x00FFFFFF))
-                        .setMode(PaintMode.STROKE).setStrokeWidth(s(1.5F)).setAntiAlias(true)) {
-                    CornerGeometry.drawRRect(canvas, RRect.makeXYWH(ix, icy - ih / 2.0F, iw, ih, inputRadius), ring);
-                }
-            }
+            com.atom.chat.ui.PickerModalPaint.inputField(canvas,
+                    new UiLayout.Rect(ix, icy - ih / 2F, iw, ih), alpha, accent, inputFocused);
             Font inputFont = FontManager.font(UiTokens.FONT_BUTTON);
             float textX = ix + s(14);
             int textCy = Math.round(icy);

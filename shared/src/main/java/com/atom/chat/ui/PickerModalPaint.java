@@ -40,6 +40,19 @@ public final class PickerModalPaint {
                 Color.makeARGB((int)(.96F*alpha),32,36,46));
     }
     public static float buttonRadius(UiLayout.Rect rect) { return UiTokens.radius(rect.h()/(2*UiTokens.SCALE), AtomChatAppearance.theme()); }
+    public static void inputField(Canvas canvas, UiLayout.Rect rect, int alpha, int accent, boolean focused) {
+        float radius = buttonRadius(rect);
+        CornerGeometry.drawRoundedRect(canvas, rect.x(), rect.y(), rect.w(), rect.h(), radius,
+                Color.makeARGB((int) (0.5F * alpha), 255, 255, 255));
+        if (focused) {
+            try (var ring = new Paint().setColor((alpha << 24) | (accent & 0x00FFFFFF))
+                    .setMode(io.github.humbleui.skija.PaintMode.STROKE)
+                    .setStrokeWidth(UiTokens.s(1.5F)).setAntiAlias(true)) {
+                CornerGeometry.drawRRect(canvas, io.github.humbleui.types.RRect.makeXYWH(
+                        rect.x(), rect.y(), rect.w(), rect.h(), radius), ring);
+            }
+        }
+    }
     public static void buttonFace(Canvas canvas,UiLayout.Rect rect,float hover,int alpha,boolean destructive) {
         int fill=destructive?UiTokens.dangerColor():secondaryButtonColor();
         CornerGeometry.drawRoundedRect(canvas,rect.x(),rect.y(),rect.w(),rect.h(),buttonRadius(rect),

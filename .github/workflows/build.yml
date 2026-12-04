@@ -47,7 +47,7 @@ jobs:
 
       - name: 校验目标、输入和归档规则
         run: |
-          python3 tools/verify_targets.py --matrix-out "$RUNNER_TEMP/matrix.json"
+          python3 tools/verify_targets.py --matrix-out "$RUNNER_TEMP/matrix.json" --include-local-candidates
           python3 tools/test_fetch_atomlib_input.py
           python3 tools/test_verify_jars.py
           python3 tools/test_frontend_contract_ci.py
@@ -104,6 +104,11 @@ jobs:
           ATOMLIB_INPUT_SHA256: ${{ matrix.mode != 'fabric-port' && (inputs.atomlib_input_sha256 || vars.ATOMLIB_INPUT_SHA256) || '' }}
           ATOMLIB_LOCK: ${{ matrix.mode == 'fabric-port' && 'versions/atomlib-fabric-ports.json' || 'versions/atomlib.json' }}
         run: python tools/fetch_atomlib_input.py --lock "$ATOMLIB_LOCK" --url "$ATOMLIB_INPUT_URL" --sha256 "$ATOMLIB_INPUT_SHA256" --output "$RUNNER_TEMP/atomlib-input-path"
+
+      - name: 获取并认证 Fabric 1.20.1 的 AtomLib
+        if: matrix.mode == 'fabric-1201-validation'
+        shell: bash
+        run: python tools/frontend_contract_ci.py prepare-fabric-1201 "$RUNNER_TEMP/maven"
 
       - name: Linux 构建与测试
         if: matrix.mode == 'linux-verify'

@@ -34,6 +34,7 @@ import com.atom.chat.notification.NotificationController;
 import com.atom.chat.notification.NotificationHudOverlay;
 import com.atom.chat.render.ChatHudHistory;
 import com.atom.chat.render.ChatHudRenderer;
+import com.atom.chat.notification.ChatHudPlacement;
 import com.atom.chat.render.ChatHudRenderer.Viewport;
 import com.atom.chat.render.ItemIconRenderer;
 import com.atom.chat.text.ChatTextRewriter;
@@ -103,6 +104,11 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
     @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;IIILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V", at = @At("HEAD"), cancellable = true)
     private void atomchat$renderChatHud(GuiGraphicsExtractor context, net.minecraft.client.gui.Font font, int currentTick, int mouseX, int mouseY, DisplayMode displayMode, boolean showQueue, CallbackInfo ci) {
         Minecraft client = Minecraft.getInstance();
+        if (client.gui.screen() instanceof com.atom.chat.notification.NotificationHudEditorScreen) {
+            atomchat$hudRenderer.suspend();
+            ci.cancel();
+            return;
+        }
         if (client.gui.screen() instanceof AtomChatScreen) {
             // The HUD overlay paints the panel transition behind Screen.render.
             ci.cancel();
@@ -122,6 +128,14 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
         if (atomchat$paintGameplayChat(context, client, config, currentTick, visibility, false, animate, now)) {
             ci.cancel();
         }
+    }
+
+    @Override
+    public ChatHudPlacement.Metrics atomchat$hudMetrics(float width, float height, float scale) {
+        var client = Minecraft.getInstance();
+        var hud = (ChatComponent) (Object) this;
+        boolean offhandOnLeft = client.player != null && !client.player.getOffhandItem().isEmpty() && client.player.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT;
+        return new ChatHudPlacement.Metrics(width, height, scale, (float) hud.getScale(), hud.getWidth(), offhandOnLeft);
     }
 
     @Override
@@ -148,12 +162,14 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
                 panel, config.chatHudTimedExit ? GuiMessage::addedTime : null, currentTick);
         if (limit == 0 || visibility <= 0F) return true;
 
-        ChatComponent hud = (ChatComponent) (Object) this;
+        var metrics = atomchat$hudMetrics(context.guiWidth(), context.guiHeight(),
+                (float) client.getWindow().getGuiScale());
         var viewport = ChatHudRenderer.Viewport.of(com.atom.chat.render.GuiPose.asMatrix4(context.pose()),
-                context.guiWidth(), context.guiHeight(), client.getWindow().getGuiScale(), hud.getScale(), hud.getWidth(),
-                !client.player.getOffhandItem().isEmpty() && client.player.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT);
+                context.guiWidth(), context.guiHeight(), metrics.guiScale(), metrics.chatScale(), metrics.chatWidth(),
+                metrics.offhandOnLeft());
+        var positionedViewport = viewport == null ? null : viewport.withPlacement(ChatHudPlacement.configured(metrics, config));
         int opacity = (int) (255D * (client.options.chatOpacity().get() * 0.9D + 0.1D));
-        com.atom.chat.render.FrameTail.enqueue(context, () -> atomchat$hudRenderer.render(viewport, client.player.getUUID(), OwnIdentity.bareName(),
+        com.atom.chat.render.FrameTail.enqueue(context, () -> atomchat$hudRenderer.render(positionedViewport, client.player.getUUID(), OwnIdentity.bareName(),
                 net.minecraft.client.resources.language.I18n.get("atomchat.sender.player"), net.minecraft.client.resources.language.I18n.get("atomchat.hud.image"),
                 () -> com.atom.lib.client.render.MinecraftRenderBridge.usesVulkan()
                         || org.lwjgl.opengl.GL11C.glGetInteger(org.lwjgl.opengl.GL30C.GL_DRAW_FRAMEBUFFER_BINDING)

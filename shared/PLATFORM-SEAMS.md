@@ -13,7 +13,7 @@
 分组是编译期事实：甲组少一个类型，那个目标当场编不过。判据用简单名的词边界匹配
 （覆盖 import 全限定名与同包简单名两种写法），偏保守 —— 注释里的提及也算，宁可多列。
 
-当前：甲组 **568** 个，乙组 **374** 个。
+当前：甲组 **573** 个，乙组 **393** 个。
 
 ## 甲：共用代码引用了的（接缝）
 
@@ -146,6 +146,7 @@
 | `com.atom.chat.text.RichTextLayoutTest` | 1.21.1-fabric |
 | `com.atom.chat.text.RichTextTest` | 1.21.1-fabric |
 | `com.atom.chat.text.RichTextTestExtra` | 1.21.1-fabric |
+| `com.atom.chat.ui.AccountFormScreen` | 1.21.1-fabric, 1.21.11-fabric, 26.1.2-fabric, 26.2-fabric, 26.3-fabric |
 | `com.atom.chat.ui.EmojiPanel` | 1.21.1-fabric, 1.21.11-fabric, 26.1.2-fabric, 26.2-fabric, 26.3-fabric |
 | `com.atom.chat.ui.QuickPhrasePanel` | 1.21.1-fabric, 1.21.11-fabric, 26.1.2-fabric, 26.2-fabric, 26.3-fabric |
 | `com.atom.chat.ui.ReactionProjectionTest` | 1.21.1-fabric |
@@ -164,6 +165,8 @@
 |---|---|
 | 1.20.1-fabric | `com.atom.chat.mixin.AtomChatMixinPlugin` |
 | 1.20.1-fabric | `com.atom.chat.mixin.TrChatChannelPacketMixin` |
+| 1.20.1-fabric | `com.atom.chat.net.AccountFormClientTransport` |
+| 1.20.1-fabric | `com.atom.chat.net.AccountFormPayloads` |
 | 1.20.1-fabric | `com.atom.chat.net.AvatarPayloads` |
 | 1.20.1-fabric | `com.atom.chat.net.CardCompanionClient` |
 | 1.20.1-fabric | `com.atom.chat.net.CardCompanionServer` |
@@ -202,6 +205,8 @@
 | 1.20.1-forge | `com.atom.chat.mixin.ReactionSystemBroadcastMixin` |
 | 1.20.1-forge | `com.atom.chat.mixin.ShareChatIntakeMixin` |
 | 1.20.1-forge | `com.atom.chat.mixin.TrChatChannelPacketMixin` |
+| 1.20.1-forge | `com.atom.chat.net.AccountFormClientTransport` |
+| 1.20.1-forge | `com.atom.chat.net.AccountFormPayloads` |
 | 1.20.1-forge | `com.atom.chat.net.AvatarPayloads` |
 | 1.20.1-forge | `com.atom.chat.net.CardCompanionClient` |
 | 1.20.1-forge | `com.atom.chat.net.CardCompanionServer` |
@@ -245,6 +250,8 @@
 | 1.21.1-fabric | `com.atom.chat.mixin.ReactionServerSendMixin` |
 | 1.21.1-fabric | `com.atom.chat.mixin.ReactionSystemBroadcastMixin` |
 | 1.21.1-fabric | `com.atom.chat.mixin.ShareChatIntakeMixin` |
+| 1.21.1-fabric | `com.atom.chat.net.AccountFormClientTransport` |
+| 1.21.1-fabric | `com.atom.chat.net.AccountFormPayloads` |
 | 1.21.1-fabric | `com.atom.chat.net.AvatarPayloads` |
 | 1.21.1-fabric | `com.atom.chat.net.CardCompanionClient` |
 | 1.21.1-fabric | `com.atom.chat.net.CardCompanionServer` |
@@ -272,6 +279,7 @@
 | 1.21.1-fabric | `com.atom.chat.compat.FabricAtomLibVersionTest` |
 | 1.21.1-fabric | `com.atom.chat.net.AvatarCompanionServerTest` |
 | 1.21.1-fabric | `com.atom.chat.page.MessageListViewSelectionCopyTest` |
+| 1.21.1-fabric | `com.atom.chat.render.GlHudHintTest` |
 | 1.21.1-fabric | `com.atom.chat.render.NativeFontProviderTest` |
 | 1.21.1-fabric | `com.atom.chat.render.NativeFontReloadTargetTest` |
 | 1.21.1-fabric | `com.atom.chat.render.PanelBlurReloadTest` |
@@ -293,6 +301,8 @@
 | 1.21.1-neoforge | `com.atom.chat.mixin.ReactionServerSendMixin` |
 | 1.21.1-neoforge | `com.atom.chat.mixin.ReactionSystemBroadcastMixin` |
 | 1.21.1-neoforge | `com.atom.chat.mixin.ShareChatIntakeMixin` |
+| 1.21.1-neoforge | `com.atom.chat.net.AccountFormClientTransport` |
+| 1.21.1-neoforge | `com.atom.chat.net.AccountFormPayloads` |
 | 1.21.1-neoforge | `com.atom.chat.net.AvatarPayloads` |
 | 1.21.1-neoforge | `com.atom.chat.net.CardCompanionClient` |
 | 1.21.1-neoforge | `com.atom.chat.net.CardCompanionServer` |
@@ -325,6 +335,7 @@
 | 1.21.11-fabric | `com.atom.chat.mixin.ReactionServerSendMixin` |
 | 1.21.11-fabric | `com.atom.chat.mixin.ReactionSystemBroadcastMixin` |
 | 1.21.11-fabric | `com.atom.chat.mixin.ShareChatIntakeMixin` |
+| 1.21.11-fabric | `com.atom.chat.net.AccountFormPayloads` |
 | 1.21.11-fabric | `com.atom.chat.net.AvatarPayloads` |
 | 1.21.11-fabric | `com.atom.chat.net.CardCompanionServer` |
 | 1.21.11-fabric | `com.atom.chat.net.CardPayloads` |
@@ -355,6 +366,7 @@
 | 1.21.11-fabric | `com.atom.chat.mixin.NativeFontManagerMixin` |
 | 1.21.11-fabric | `com.atom.chat.mixin.NativeFontPreparationAccess` |
 | 1.21.11-fabric | `com.atom.chat.mixin.ReactionClientPacketMixin` |
+| 1.21.11-fabric | `com.atom.chat.net.AccountFormClientTransport` |
 | 1.21.11-fabric | `com.atom.chat.net.CardCompanionClient` |
 | 1.21.11-fabric | `com.atom.chat.net.MentionAllClient` |
 | 1.21.11-fabric | `com.atom.chat.net.PackNetClient` |
@@ -388,6 +400,8 @@
 | 26.1.2-fabric | `com.atom.chat.mixin.ReactionServerSendMixin` |
 | 26.1.2-fabric | `com.atom.chat.mixin.ReactionSystemBroadcastMixin` |
 | 26.1.2-fabric | `com.atom.chat.mixin.ShareChatIntakeMixin` |
+| 26.1.2-fabric | `com.atom.chat.net.AccountFormClientTransport` |
+| 26.1.2-fabric | `com.atom.chat.net.AccountFormPayloads` |
 | 26.1.2-fabric | `com.atom.chat.net.AvatarPayloads` |
 | 26.1.2-fabric | `com.atom.chat.net.CardCompanionClient` |
 | 26.1.2-fabric | `com.atom.chat.net.CardCompanionServer` |
@@ -427,6 +441,7 @@
 | 26.2-fabric | `com.atom.chat.api.card.AtomChatCards` |
 | 26.2-fabric | `com.atom.chat.channel.ChannelNetwork` |
 | 26.2-fabric | `com.atom.chat.compat.FabricAtomLibVersion` |
+| 26.2-fabric | `com.atom.chat.mixin.AccountEncryptionAccessor` |
 | 26.2-fabric | `com.atom.chat.mixin.AtomChatMixinPlugin` |
 | 26.2-fabric | `com.atom.chat.mixin.GameRendererChatPass` |
 | 26.2-fabric | `com.atom.chat.mixin.GuiChatScreenMixin` |
@@ -441,6 +456,8 @@
 | 26.2-fabric | `com.atom.chat.mixin.ReactionServerSendMixin` |
 | 26.2-fabric | `com.atom.chat.mixin.ReactionSystemBroadcastMixin` |
 | 26.2-fabric | `com.atom.chat.mixin.ShareChatIntakeMixin` |
+| 26.2-fabric | `com.atom.chat.net.AccountFormClientTransport` |
+| 26.2-fabric | `com.atom.chat.net.AccountFormPayloads` |
 | 26.2-fabric | `com.atom.chat.net.AvatarPayloads` |
 | 26.2-fabric | `com.atom.chat.net.CardCompanionClient` |
 | 26.2-fabric | `com.atom.chat.net.CardCompanionServer` |
@@ -481,6 +498,7 @@
 | 26.3-fabric | `com.atom.chat.api.card.AtomChatCards` |
 | 26.3-fabric | `com.atom.chat.channel.ChannelNetwork` |
 | 26.3-fabric | `com.atom.chat.compat.FabricAtomLibVersion` |
+| 26.3-fabric | `com.atom.chat.mixin.AccountEncryptionAccessor` |
 | 26.3-fabric | `com.atom.chat.mixin.AtomChatMixinPlugin` |
 | 26.3-fabric | `com.atom.chat.mixin.GameRendererChatPass` |
 | 26.3-fabric | `com.atom.chat.mixin.GuiChatScreenMixin` |
@@ -495,6 +513,8 @@
 | 26.3-fabric | `com.atom.chat.mixin.ReactionServerSendMixin` |
 | 26.3-fabric | `com.atom.chat.mixin.ReactionSystemBroadcastMixin` |
 | 26.3-fabric | `com.atom.chat.mixin.ShareChatIntakeMixin` |
+| 26.3-fabric | `com.atom.chat.net.AccountFormClientTransport` |
+| 26.3-fabric | `com.atom.chat.net.AccountFormPayloads` |
 | 26.3-fabric | `com.atom.chat.net.AvatarPayloads` |
 | 26.3-fabric | `com.atom.chat.net.CardCompanionClient` |
 | 26.3-fabric | `com.atom.chat.net.CardCompanionServer` |

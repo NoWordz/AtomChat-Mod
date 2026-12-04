@@ -81,7 +81,8 @@ public final class PanelCloseOverlay {
             var layer=PanelOpenMotion.fadeLayer(progress,style,bounds.x(),bounds.y(),bounds.w(),bounds.h(),SoftShadow.panelPad());
             canvas.saveLayer(Rect.makeXYWH(layer.x(),layer.y(),layer.w(),layer.h()),paint);
             float cx=bounds.x()+bounds.w()/2F,cy=bounds.y()+bounds.h()/2F;
-            canvas.translate(cx+PanelOpenMotion.openSlidePx(progress,style),cy);
+            var slide = PanelOpenMotion.panelSlide(progress, style, AtomChatConfig.get().halfScreenMode);
+            canvas.translate(cx + slide.x(), cy + slide.y());
             float scale=PanelOpenMotion.openScale(progress,style);
             canvas.scale(scale,scale);canvas.translate(-cx,-cy);
             if (background != null) background.playback(canvas);

@@ -51,9 +51,14 @@ public final class ChatHudRenderer {
     private static final float MIN_FIT_SCALE = .75F;
 
     public record Viewport(float x, float bottom, float width, float height, float density, float guiPerUnit,
-                           HudTransform transform) {
+                           HudTransform transform, boolean mirrored) {
         public Viewport(float x, float bottom, float width, float height, float density, float guiPerUnit) {
-            this(x, bottom, width, height, density, guiPerUnit, HudTransform.IDENTITY);
+            this(x, bottom, width, height, density, guiPerUnit, HudTransform.IDENTITY, false);
+        }
+
+        public Viewport(float x, float bottom, float width, float height, float density, float guiPerUnit,
+                        HudTransform transform) {
+            this(x, bottom, width, height, density, guiPerUnit, transform, false);
         }
 
         public static Viewport of(Matrix4f pose, int guiWidth, int guiHeight, double guiScale, double chatScale,
@@ -80,11 +85,21 @@ public final class ChatHudRenderer {
             float availableWidth = Math.max(0F, Math.min(chatWidth,
                     hotbarLeft - LayoutTokens.HUD_MESSAGE_GAP_GUI - x - 1F / (float) guiScale));
             return new Viewport(x / guiPerUnit, bottom / guiPerUnit, availableWidth / guiPerUnit,
-                    bottom / guiPerUnit, (float) guiScale * guiPerUnit, guiPerUnit, transform);
+                    bottom / guiPerUnit, (float) guiScale * guiPerUnit, guiPerUnit, transform, false);
+        }
+
+        public Viewport withPlacement(com.atom.chat.notification.ChatHudPlacement placement) {
+            if (placement == null) return this;
+            var box = placement.bounds();
+            float newBottom = placement.messageBottom();
+            return new Viewport(box.x() / guiPerUnit, newBottom / guiPerUnit, box.w() / guiPerUnit,
+                    Math.max(0F, newBottom - box.y()) / guiPerUnit, density, guiPerUnit,
+                    HudTransform.IDENTITY, placement.mirrored());
         }
 
         Viewport local() {
-            return transform == HudTransform.IDENTITY ? this : new Viewport(x, bottom, width, height, density, guiPerUnit);
+            return transform == HudTransform.IDENTITY ? this
+                    : new Viewport(x, bottom, width, height, density, guiPerUnit, HudTransform.IDENTITY, mirrored);
         }
 
         Viewport fit(int limit) {
@@ -97,7 +112,7 @@ public final class ChatHudRenderer {
             // Keep a stable scale as messages arrive, with a floor for very small windows.
             float scale = Math.max(MIN_FIT_SCALE, Math.min(1F, height / (needed + .1F)));
             return scale >= 1F ? this : new Viewport(x / scale, bottom / scale, width / scale, height / scale,
-                    density * scale, guiPerUnit * scale, transform);
+                    density * scale, guiPerUnit * scale, transform, mirrored);
         }
     }
 
@@ -604,6 +619,7 @@ public final class ChatHudRenderer {
     }
 
     private static void requestFonts(Measured row) {
+        if (RenderBatching.enabled() && !row.animatedText()) return;
         NativeFontRenderer.requestLines(row.body());
         NativeFontRenderer.requestLines(row.name());
         NativeFontRenderer.requestLines(row.quote());
@@ -650,6 +666,10 @@ public final class ChatHudRenderer {
         int save = canvas.save();
         try {
             transform.apply(canvas, 1F / viewport.guiPerUnit());
+            if (viewport.mirrored()) {
+                canvas.translate(2F * viewport.x() + viewport.width(), 0F);
+                canvas.scale(-1F, 1F);
+            }
             canvas.clipRect(clip);
             if (visibility < 1F) {
                 var group = ChatShortcutHint.frame(visibility);
@@ -657,7 +677,7 @@ public final class ChatHudRenderer {
                 if (opacity <= 0) return;
                 canvas.translate(group.offsetX() / viewport.guiPerUnit(), 0F);
             }
-            var grid = visibility >= 1F ? ChatHudRasterCache.PixelGrid.from(canvas, viewport.density()) : null;
+            var grid = !viewport.mirrored() && visibility >= 1F ? ChatHudRasterCache.PixelGrid.from(canvas, viewport.density()) : null;
             if (opacity < 255) {
                 Rect bounds = groupInkBounds(viewport, now);
                 canvas.clipRect(bounds);
@@ -716,6 +736,7 @@ public final class ChatHudRenderer {
         float x = viewport.x() + row.xOffset(now);
         float y = row.y(now);
         float avatarInset = layoutAvatarInset;
+        boolean mirrored = viewport.mirrored();
         float bubbleX = message.isSystem() ? x : x + avatarInset + UiTokens.AVATAR_SIZE + UiTokens.AVATAR_GAP;
         boolean fading = alpha < 255;
         float pad = HudShadow.PAD;
@@ -742,21 +763,26 @@ public final class ChatHudRenderer {
             float repeatY = y + placed.nameBand() + measured.quoteHeight() + measured.bubbleHeight() / 2F;
             if (image != null) {
                 if (!cacheable || !drawStaticInk(canvas, placed, bubbleX, y, grid, inkSurface, true)) {
-                    drawCaptionAndQuote(canvas, placed, bubbleX, y, viewport.density());
+                    drawCaptionAndQuote(canvas, placed, bubbleX, y, viewport.density(), mirrored);
                 }
                 float scale = Math.min(placed.thumbnailWidth() / image.getWidth(), placed.thumbnailHeight() / image.getHeight());
                 float imageY = y + placed.nameBand() + measured.quoteHeight();
                 float width = image.getWidth() * scale, height = image.getHeight() * scale;
-                drawImageBubble(canvas, attachment, bubbleX, imageY, width, height, message.isOwn(), placed.group());
+                drawImageBubble(canvas, attachment, bubbleX, imageY, width, height, message.isOwn(), placed.group(), mirrored);
                 repeatX = bubbleX + width;
                 repeatY = imageY + height / 2F;
             } else if (!cacheable || !drawStaticInk(canvas, placed, bubbleX, y, grid, inkSurface, false)) {
-                drawInk(canvas, placed, bubbleX, y, viewport.density());
+                drawInk(canvas, placed, bubbleX, y, viewport.density(), mirrored, bubbleX, y);
             }
             if (measured.repeatLabel() != null) {
-                SkiaFontRenderer.drawText(canvas, layoutNameFont, measured.repeatLabel(),
-                        repeatX + UiTokens.INLINE_ITEM_GAP, SkiaFontRenderer.centerBaselineY(layoutNameFont, repeatY),
-                        DEFAULT_NAME_INK, lastInk.shadow());
+                float textX = repeatX + UiTokens.INLINE_ITEM_GAP;
+                int readable = readableText(canvas, mirrored, textX, measured.repeatLane() - UiTokens.INLINE_ITEM_GAP);
+                try {
+                    SkiaFontRenderer.drawText(canvas, layoutNameFont, measured.repeatLabel(), textX,
+                            SkiaFontRenderer.centerBaselineY(layoutNameFont, repeatY), DEFAULT_NAME_INK, lastInk.shadow());
+                } finally {
+                    restoreText(canvas, readable);
+                }
             }
         } finally {
             if (fading) canvas.restore();
@@ -764,18 +790,18 @@ public final class ChatHudRenderer {
     }
 
     private void drawImageBubble(Canvas canvas, MessageImage attachment, float x, float y, float width, float height,
-                                 boolean own, ChatBubble.Group group) {
+                                 boolean own, ChatBubble.Group group, boolean flipImage) {
         boolean shadow = lastInk.shadow() && !attachment.transparent();
         try (var custom = ChatBubble.custom(lastAppearance.hudBubble(), x, y, width, height,
                 own, lastInk.fill(own), lastInk.text(own), group)) {
             if (custom != null) {
                 if (shadow) custom.drawHudShadow(canvas);
-                custom.drawImage(canvas, attachment.image());
+                custom.drawImage(canvas, attachment.image(), flipImage);
                 return;
             }
         }
         if (shadow) HudShadow.draw(canvas, ChatBubble.outline(x, y, width, height, lastInk.shape(), false, 1F, group));
-        ChatBubble.drawImage(canvas, attachment.image(), x, y, width, height, lastInk.shape(), false, group);
+        ChatBubble.drawImage(canvas, attachment.image(), x, y, width, height, lastInk.shape(), false, group, flipImage);
     }
 
     private boolean drawStaticInk(Canvas canvas, Placed placed, float x, float y, ChatHudRasterCache.PixelGrid grid,
@@ -787,26 +813,35 @@ public final class ChatHudRenderer {
             if (captionHeight <= 0F) return true;
             return captionInk.drawAligned(canvas, key, x, y,
                     Math.max(placed.showSender() ? measured.nameWidth() : 0F, measured.quoteWidth()), captionHeight,
-                    grid, inkSurface, false, (target, inkX, inkY) -> drawCaptionAndQuote(target, placed, inkX, inkY, 0F));
+                    grid, inkSurface, false, (target, inkX, inkY) -> drawCaptionAndQuote(target, placed, inkX, inkY, 0F, false));
         }
         boolean positionSensitive = lastAppearance.hudBubble() != null
                 && !measured.message().isSystem() && measured.card() == null;
         return rasterInk.drawAligned(canvas, key, x, y, placed.staticWidth(), captionHeight + measured.bubbleHeight(),
-                grid, inkSurface, positionSensitive, (target, inkX, inkY) -> drawInk(target, placed, inkX, inkY, 0F, x, y));
+                grid, inkSurface, positionSensitive, (target, inkX, inkY) -> drawInk(target, placed, inkX, inkY, 0F, false, x, y));
     }
 
-    private void drawCaptionAndQuote(Canvas canvas, Placed placed, float x, float y, float liveDensity) {
+    private void drawCaptionAndQuote(Canvas canvas, Placed placed, float x, float y, float liveDensity, boolean mirrored) {
         Measured measured = placed.measured();
-        if (placed.showSender()) drawSender(canvas, measured, x, y, liveDensity);
+        if (placed.showSender()) {
+            int readable = readableText(canvas, mirrored, x, measured.nameWidth());
+            try {
+                drawSender(canvas, measured, x, y, liveDensity);
+            } finally {
+                restoreText(canvas, readable);
+            }
+        }
         if (measured.quoteHeight() <= 0F) return;
         float quoteY = y + placed.nameBand();
         if (lastInk.shadow()) {
             HudShadow.draw(canvas, RRect.makeXYWH(x, quoteY, measured.quoteWidth(), UiTokens.QUOTE_HEIGHT, MessagePaint.quoteRadius()));
         }
         MessagePaint.quoteCapsule(canvas, x, quoteY, measured.quoteWidth(), lastInk.capsule(), lastInk.accent());
-        RichTextRenderer.drawLines(canvas, layoutCapsuleFont, measured.quote(), x + MessagePaint.quoteTextInset(),
+        float quoteInset = MessagePaint.quoteTextInset();
+        drawReadableLines(canvas, layoutCapsuleFont, measured.quote(), x + quoteInset,
+                measured.quoteWidth() - 2F * quoteInset,
                 quoteY + UiTokens.QUOTE_HEIGHT / 2F, SkiaFontRenderer.getHeight(layoutCapsuleFont),
-                lastInk.capsuleText(), null, false, TextSurface.CAPSULE.shadowed(), capsuleTextShadow());
+                lastInk.capsuleText(), TextSurface.CAPSULE.shadowed(), mirrored);
     }
 
     private void drawSender(Canvas canvas, Measured measured, float x, float y, float liveDensity) {
@@ -826,26 +861,31 @@ public final class ChatHudRenderer {
                 lastInk.nameFilter());
     }
 
-    private void drawInk(Canvas canvas, Placed placed, float x, float y, float liveDensity) {
-        drawInk(canvas, placed, x, y, liveDensity, x, y);
-    }
-
-    private void drawInk(Canvas canvas, Placed placed, float x, float y, float liveDensity, float hudX, float hudY) {
+    private void drawInk(Canvas canvas, Placed placed, float x, float y, float liveDensity,
+                         boolean mirrored, float hudX, float hudY) {
         Measured measured = placed.measured();
         float height = measured.bubbleHeight();
         if (measured.card() != null) {
-            drawCaptionAndQuote(canvas, placed, x, y, liveDensity);
+            drawCaptionAndQuote(canvas, placed, x, y, liveDensity, mirrored);
             float cardY = y + placed.nameBand() + measured.quoteHeight();
             float width = measured.width();
-            if (!CompactCardPaint.drawCustom(canvas, measured.card(), x, cardY, width, height)) {
+            int readable = readableText(canvas, mirrored, x, width);
+            boolean custom;
+            try {
+                custom = CompactCardPaint.drawCustom(canvas, measured.card(), x, cardY, width, height);
+            } finally {
+                restoreText(canvas, readable);
+            }
+            if (!custom) {
                 CompactCardPaint.drawBackground(canvas, measured.card(), x, cardY, width, height,
                         lastInk.capsuleRadius(), lastInk.capsule(), lastInk.capsuleText(), lastInk.shadow(), paintingStarted);
                 canvas.save();
                 try {
                     canvas.clipRect(Rect.makeXYWH(x, cardY, width, height));
-                    RichTextRenderer.drawLines(canvas, measured.bodyFont(), measured.body(),
-                            x + CompactCardPaint.textInset(measured.card(), width), cardY + height / 2F, measured.lineHeight(),
-                            lastInk.capsuleText(), null, false, TextSurface.CAPSULE.shadowed(), capsuleTextShadow());
+                    float inset = CompactCardPaint.textInset(measured.card(), width);
+                    drawReadableLines(canvas, measured.bodyFont(), measured.body(), x + inset,
+                            width - inset - UiTokens.BUBBLE_PAD, cardY + height / 2F, measured.lineHeight(),
+                            lastInk.capsuleText(), TextSurface.CAPSULE.shadowed(), mirrored);
                 } finally {
                     canvas.restore();
                 }
@@ -853,12 +893,12 @@ public final class ChatHudRenderer {
         } else if (measured.message().isSystem()) {
             if (lastInk.shadow()) HudShadow.draw(canvas, RRect.makeXYWH(x, y, measured.width(), height, lastInk.capsuleRadius()));
             CornerGeometry.drawRoundedRect(canvas, x, y, measured.width(), height, lastInk.capsuleRadius(), lastInk.capsule());
-            RichTextRenderer.drawLines(canvas, measured.bodyFont(), measured.body(), x + UiTokens.BUBBLE_PAD,
-                    y + height / 2F, measured.lineHeight(), lastInk.capsuleText(), null, false,
-                    TextSurface.CAPSULE.shadowed(), capsuleTextShadow());
+            drawReadableLines(canvas, measured.bodyFont(), measured.body(), x + UiTokens.BUBBLE_PAD,
+                    measured.width() - 2F * UiTokens.BUBBLE_PAD, y + height / 2F, measured.lineHeight(),
+                    lastInk.capsuleText(), TextSurface.CAPSULE.shadowed(), mirrored);
         } else {
             boolean own = measured.message().isOwn();
-            drawCaptionAndQuote(canvas, placed, x, y, liveDensity);
+            drawCaptionAndQuote(canvas, placed, x, y, liveDensity, mirrored);
             float bubbleY = y + placed.nameBand() + measured.quoteHeight();
             boolean placeholder = measured.imagePlaceholder();
             int fill = placeholder ? lastInk.capsule() : lastInk.fill(own);
@@ -866,10 +906,33 @@ public final class ChatHudRenderer {
             float hudBubbleY = hudY + placed.nameBand() + measured.quoteHeight();
             drawTextBubble(canvas, x, bubbleY, hudX, hudBubbleY, measured.width(), height,
                     own, fill, text, placed.group());
-            RichTextRenderer.drawLines(canvas, measured.bodyFont(), measured.body(), x + UiTokens.BUBBLE_PAD,
-                    bubbleY + height / 2F, measured.lineHeight(), text,
-                    null, false, placeholder, capsuleTextShadow());
+            drawReadableLines(canvas, measured.bodyFont(), measured.body(), x + UiTokens.BUBBLE_PAD,
+                    measured.width() - 2F * UiTokens.BUBBLE_PAD, bubbleY + height / 2F, measured.lineHeight(),
+                    text, placeholder, mirrored);
         }
+    }
+
+    private void drawReadableLines(Canvas canvas, Font font, List<RichLine> lines, float x, float width,
+                                   float y, float lineHeight, int color, boolean backing, boolean mirrored) {
+        int readable = readableText(canvas, mirrored, x, width);
+        try {
+            RichTextRenderer.drawLines(canvas, font, lines, x, y, lineHeight, color,
+                    null, false, backing, capsuleTextShadow());
+        } finally {
+            restoreText(canvas, readable);
+        }
+    }
+
+    private static int readableText(Canvas canvas, boolean mirrored, float x, float width) {
+        if (!mirrored) return -1;
+        int save = canvas.save();
+        canvas.translate(2F * x + width, 0F);
+        canvas.scale(-1F, 1F);
+        return save;
+    }
+
+    private static void restoreText(Canvas canvas, int save) {
+        if (save >= 0) canvas.restoreToCount(save);
     }
 
     private void drawTextBubble(Canvas canvas, float x, float y, float hudX, float hudY,

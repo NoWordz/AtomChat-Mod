@@ -64,22 +64,28 @@ public final class SkiaImages {
     }
 
     static void drawShape(Canvas canvas, Image image, Rect src, RRect shape, SamplingMode mode) {
-        drawShape(canvas, image, src, shape, mode, true);
+        drawShape(canvas, image, src, shape, mode, true, false);
+    }
+
+    static void drawShapeFlipped(Canvas canvas, Image image, Rect src, RRect shape, SamplingMode mode) {
+        drawShape(canvas, image, src, shape, mode, true, true);
     }
 
     /** Image fill using the same contour as the surrounding AtomChat surface. */
     public static void drawContourImage(Canvas canvas, Image image, RRect shape, SamplingMode mode) {
         if (image == null || shape.getWidth() <= 0F || shape.getHeight() <= 0F) return;
         Image source = ImageQuality.scaledForLogical(image, Math.max(shape.getWidth(), shape.getHeight()));
-        drawShape(canvas, source, Rect.makeWH(source.getWidth(), source.getHeight()), shape, mode, false);
+        drawShape(canvas, source, Rect.makeWH(source.getWidth(), source.getHeight()), shape, mode, false, false);
     }
 
     private static void drawShape(Canvas canvas, Image image, Rect src, RRect shape, SamplingMode mode,
-                                  boolean circularCoverage) {
+                                  boolean circularCoverage, boolean flipImage) {
         // Give the shape sole ownership of edge coverage. An AA image rectangle
         // under an AA clip multiplies coverage where their edges coincide.
         float sx = shape.getWidth() / src.getWidth(), sy = shape.getHeight() / src.getHeight();
-        var placement = new Matrix33(sx, 0F, shape.getLeft() - sx * src.getLeft(),
+        if (flipImage) sx = -sx;
+        float origin = flipImage ? shape.getRight() : shape.getLeft();
+        var placement = new Matrix33(sx, 0F, origin - sx * src.getLeft(),
                 0F, sy, shape.getTop() - sy * src.getTop(), 0F, 0F, 1F);
         try (var shader = image.makeShader(FilterTileMode.CLAMP, FilterTileMode.CLAMP, mode, placement)) {
             try {

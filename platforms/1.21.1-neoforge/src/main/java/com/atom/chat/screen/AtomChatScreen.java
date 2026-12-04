@@ -675,8 +675,17 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
 
         @Override
         public void openNotificationHudEditor() {
+            openHudEditor(false);
+        }
+
+        @Override
+        public void openChatHudEditor() {
+            openHudEditor(true);
+        }
+
+        private void openHudEditor(boolean chat) {
             tutorial.suspendForChild();
-            client.setScreen(new com.atom.chat.notification.NotificationHudEditorScreen(AtomChatScreen.this,tutorial::resumeFromChild,tutorial::reset));
+            client.setScreen(new com.atom.chat.notification.NotificationHudEditorScreen(AtomChatScreen.this,tutorial::resumeFromChild,tutorial::reset,chat));
         }
 
 
@@ -904,6 +913,11 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
     private InputHandler outsidePanelInput() {
         return new com.atom.chat.ui.input.OutsidePanelInput(new com.atom.chat.ui.input.OutsidePanelInput.Host() {
             public UiLayout.Rect panelRect() { return layout().rect(); }
+            public boolean panelContains(float x, float y) { return PanelBackground.containsFrame(panelRect(), x, y); }
+            public boolean dismissalAllowed() {
+                return panelEditor == null && !colorPicker.isActive() && !imagePreview.isActive()
+                        && !imageCropper.isActive() && !settingsSectionPage.confirmation().isActive();
+            }
             public float toPanelSpaceX(double x) { return ScreenMetrics.toVirtualX(client.getWindow(), x); }
             public float toPanelSpaceY(double y) { return ScreenMetrics.toVirtualY(client.getWindow(), y); }
             public void requestClose() { AtomChatScreen.this.requestClose(); }
@@ -2818,11 +2832,10 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         float y = panelY();
         float progress = panelProgress;
         // The one open transform, shared with the blur pre-pass's capture rect
-        // (PanelOpenMotion.openScale/openSlidePx): ZOOM grows around the panel
-        // centre, SLIDE pushes in from the left. Same mapping on both sides or
-        // the blurred region drifts off the panel mid-flight.
+        // The panel and its blurred backdrop use the same translation.
         float scale = PanelOpenMotion.openScale(progress, AtomChatConfig.get().pageNavStyle);
-        float slide = PanelOpenMotion.openSlidePx(progress, AtomChatConfig.get().pageNavStyle);
+        var slide = PanelOpenMotion.panelSlide(progress, AtomChatConfig.get().pageNavStyle,
+                AtomChatConfig.get().halfScreenMode);
         // Settled state: expApproach snaps to its target, so progress never
         // lingers in [0.999, 1) — past this point the fade is fully opaque and
         // scale/slide are exactly 1/0, so the full-panel layer is pure
@@ -2862,7 +2875,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
                     layer);
             // Scale around the panel centre, then slide: the exact transform
             // the capture-rect math above mirrors.
-            canvas.translate(cx + slide, cy);
+            canvas.translate(cx + slide.x(), cy + slide.y());
             canvas.scale(scale, scale);
             canvas.translate(-cx, -cy);
             // The world snapshot sits inside the saveLayer/transform stack so it

@@ -28,6 +28,14 @@ public final class NotificationHudOverlay {
     private NotificationHudOverlay() { }
     public interface PanelChatHud {
         void atomchat$renderPanelHud(GuiGraphicsExtractor gui, float visibility, long now);
+        ChatHudPlacement.Metrics atomchat$hudMetrics(float width, float height, float guiScale);
+    }
+
+    public static ChatHudPlacement.Metrics chatMetrics(float width, float height, float guiScale) {
+        var client = Minecraft.getInstance();
+        if (client.gui == null) return null;
+        if (client.gui.getChat() instanceof PanelChatHud hud) return hud.atomchat$hudMetrics(width, height, guiScale);
+        return null;
     }
 
     /** Both the chat stack and shortcut sample the same panel-exit timeline. */
@@ -51,6 +59,7 @@ public final class NotificationHudOverlay {
         // is kept mirrored in case a Fabric build appears.
         GnetumHudCompat.keepOutOfHudCache();
         Minecraft client = Minecraft.getInstance();
+        if (client.screen instanceof NotificationHudEditorScreen) return;
         long now = System.nanoTime();
         float hint = 0F;
         if (client.screen instanceof net.minecraft.client.gui.screen.AtomChatScreen panel) {
@@ -142,7 +151,9 @@ public final class NotificationHudOverlay {
                             }
                             if (hudTransform != null) {
                                 ChatShortcutHint.renderOnHud(canvas, gui.guiHeight(), guiScale / density, guiScale,
-                                        hudTransform, com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.getTranslatedKeyMessage().getString(), hintVisibility);
+                                        hudTransform, com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.getTranslatedKeyMessage().getString(), hintVisibility,
+                                        ChatHudPlacement.configured(chatMetrics(gui.guiWidth(), gui.guiHeight(), guiScale),
+                                                com.atom.chat.config.AtomChatConfig.get()));
                             }
                             if (fireworks) NewYearFireworks.INSTANCE.draw(canvas, width, height, fireworksTime);
                         });

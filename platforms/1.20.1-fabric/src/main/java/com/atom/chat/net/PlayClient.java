@@ -71,6 +71,9 @@ public final class PlayClient {
                 .on(ConfigPayloads.Status.class, p -> ConfigScreenClient.onStatus(p.pack()))
                 .on(ConfigPayloads.Result.class, ConfigScreenClient::onResult)
                 .register();
+        new Receiver(AccountFormPayloads.channel)
+                .on(AccountFormPayloads.Reply.class, (p, connection) -> AccountFormClient.INSTANCE.receive(p.data(), connection))
+                .register();
         new Receiver(ConfigAdminPayloads.channel)
                 .on(ConfigAdminPayloads.Reply.class, (p, connection) -> ConfigAdminClient.receive(p.chunk(), connection))
                 .register();

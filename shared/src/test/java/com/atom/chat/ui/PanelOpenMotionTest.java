@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PanelOpenMotionTest {
 
     private boolean animations;
+    private boolean halfScreen;
     private AtomChatConfig.PageNavStyle style;
 
     /**
@@ -65,8 +66,10 @@ class PanelOpenMotionTest {
     void setUp() {
         AtomChatConfig config = AtomChatConfig.get();
         animations = config.animationEnabled;
+        halfScreen = config.halfScreenMode;
         style = config.pageNavStyle;
         config.animationEnabled = true;
+        config.halfScreenMode = false;
         config.pageNavStyle = AtomChatConfig.PageNavStyle.ZOOM;
     }
 
@@ -74,6 +77,7 @@ class PanelOpenMotionTest {
     void tearDown() {
         AtomChatConfig config = AtomChatConfig.get();
         config.animationEnabled = animations;
+        config.halfScreenMode = halfScreen;
         config.pageNavStyle = style;
     }
 
@@ -218,6 +222,26 @@ class PanelOpenMotionTest {
         assertNotEquals(0.0F, UiTokens.s(24), "the slide unit must be a real distance");
     }
 
+    @Test
+    void thePaintedAndCapturedPanelSlideFromBelowInEveryRegularPosition() {
+        var slide = AtomChatConfig.PageNavStyle.SLIDE;
+        float distance = UiTokens.s(24);
+        for (float x : new float[]{16F, 200F, 420F}) {
+            var settled = PanelOpenMotion.paintedPanelRect(1F, slide, x, 30F, 100F, 180F, 2F);
+            var entering = PanelOpenMotion.paintedPanelRect(.5F, slide, x, 30F, 100F, 180F, 2F);
+            var capture = PanelOpenMotion.blurCapture(.5F, slide, x, 30F, 100F, 180F, 2F, 2D, 1D);
+            assertEquals(settled.x(), entering.x(), 1e-4F);
+            assertEquals(settled.y() + distance / 2F, entering.y(), 1e-4F);
+            assertEquals(entering.x() * 2F, capture.x(), 1e-4F);
+            assertEquals(entering.y() * 2F, capture.y(), 1e-4F);
+        }
+
+        AtomChatConfig.get().halfScreenMode = true;
+        var half = PanelOpenMotion.paintedPanelRect(0F, slide, 16F, 30F, 100F, 180F, 2F);
+        assertEquals(16F - distance, half.x(), 1e-4F);
+        assertEquals(30F, half.y(), 1e-4F);
+    }
+
     // ------------------------------------------------------------- geometry
 
     /**
@@ -302,9 +326,15 @@ class PanelOpenMotionTest {
         PanelOpenMotion.LayerRect slide = PanelOpenMotion.fadeLayer(0.0F, AtomChatConfig.PageNavStyle.SLIDE,
                 10.0F, 20.0F, 100.0F, 50.0F, 32.0F);
         float unit = UiTokens.s(24);
-        assertEquals(10.0F - unit - 32.0F, slide.x(), 1.0e-3F,
-                "the layer must reach a full slide to the left");
-        assertEquals(100.0F + 64.0F + unit, slide.w(), 1.0e-3F);
+        assertEquals(10.0F - 32.0F, slide.x(), 1.0e-3F);
+        assertEquals(20.0F - 32.0F, slide.y(), 1.0e-3F);
+        assertEquals(100.0F + 64.0F, slide.w(), 1.0e-3F);
+        assertEquals(50.0F + 64.0F + unit, slide.h(), 1.0e-3F);
+
+        AtomChatConfig.get().halfScreenMode = true;
+        var half = PanelOpenMotion.fadeLayer(0F, AtomChatConfig.PageNavStyle.SLIDE, 10F, 20F, 100F, 50F, 32F);
+        assertEquals(10F - unit - 32F, half.x(), 1e-3F);
+        assertEquals(100F + 64F + unit, half.w(), 1e-3F);
     }
 
     /** The cadence gate: motion of either kind keeps the fast refresh due. */

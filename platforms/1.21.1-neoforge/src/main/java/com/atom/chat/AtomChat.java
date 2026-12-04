@@ -44,6 +44,7 @@ public class AtomChat {
             com.atom.chat.net.CompanionMaintenance.tick();
             // The pack download queue: a few chunks per player per tick.
             com.atom.chat.net.PackSyncServer.tick(event.getServer());
+            com.atom.chat.api.auth.AccountForms.expire();
         });
         com.atom.chat.net.ConfigScreenServer.register();
         // Simulation harness for a single-player session: /atomchat test, which
@@ -52,6 +53,7 @@ public class AtomChat {
         NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) ->
                 com.atom.chat.net.CompanionMaintenance.onServerStarted());
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
+            com.atom.chat.api.auth.AccountForms.disconnected(event.getEntity());
             if (event.getEntity() != null) {
                 com.atom.chat.net.CompanionMaintenance.onPlayerLogout(event.getEntity().getUUID());
                 com.atom.chat.net.CardCompanionServer.onPlayerLogout(event.getEntity().getUUID());

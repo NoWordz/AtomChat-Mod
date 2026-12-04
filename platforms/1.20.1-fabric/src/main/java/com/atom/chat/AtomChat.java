@@ -34,6 +34,7 @@ public final class AtomChat implements ModInitializer {
         PackNetServer.install();
         MessageMerge.antiSpamEnabledSupplier = () -> AtomChatConfig.get().antiSpamEnabled;
         PlayServer.register();
+        com.atom.chat.net.AccountFormPayloads.register();
         ConfigScreenServer.register();
         CommandRegistrationCallback.EVENT.register((dispatcher, registries, selection) ->
                 TestCompanionServer.onRegisterCommands(dispatcher));
@@ -41,8 +42,10 @@ public final class AtomChat implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             CompanionMaintenance.tick();
             PackSyncServer.tick(server);
+            com.atom.chat.api.auth.AccountForms.expire();
         });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            server.execute(() -> com.atom.chat.api.auth.AccountForms.disconnected(handler.player));
             var player = handler.player.getUUID();
             server.execute(() -> {
                 CompanionMaintenance.onPlayerLogout(player);

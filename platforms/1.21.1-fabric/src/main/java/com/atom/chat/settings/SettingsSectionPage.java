@@ -215,10 +215,7 @@ public final class SettingsSectionPage {
         }
     }
 
-    // Fixed link blue: deliberately NOT polarity-adaptive — it is the link's
-    // own identity colour and reads on both light and dark panels.
-    private static final int LINK_COLOR = Color.makeARGB(255, 96, 165, 250);
-    // Destructive-confirm red, same reasoning as LINK_COLOR: a fixed danger
+    // Destructive confirmation uses a fixed danger
     // hue that must not drift with the theme or the accent. One definition, in
     // UiTokens, shared with the action-feedback toast.
     private static final int DANGER_RED = UiTokens.dangerColor();
@@ -884,7 +881,8 @@ public final class SettingsSectionPage {
             verb = tr(AtomChatConfig.get().effectiveAvatarStyle() == AtomChatConfig.AvatarStyle.E33CHAT
                     ? "atomchat.settings.chat.avatar_style.e33chat"
                     : "atomchat.settings.chat.avatar_style.atomchat");
-        } else if (ACTION_HUD_EDIT.equals(row.actionId()) || "panel_edit".equals(row.actionId())) {
+        } else if (ACTION_HUD_EDIT.equals(row.actionId()) || "chat_hud_edit".equals(row.actionId())
+                || "panel_edit".equals(row.actionId())) {
             subtitle = tr(item.subtitleKey());
             verb = tr("atomchat.settings.action.edit");
         } else if (ACTION_PAGE_NAV_STYLE.equals(row.actionId())) {
@@ -1147,6 +1145,9 @@ public final class SettingsSectionPage {
                     addSwitches(rows, SettingsSection.CHAT, "chat_hud");
                     addSliders(rows, SettingsSection.CHAT, "chat_hud_max_messages");
                     addSwitches(rows, SettingsSection.CHAT, "chat_hud_timed_exit");
+                    rows.add(Row.ofAction("chat_hud_edit", new SettingsItem("chat_hud_edit",
+                            "atomchat.settings.chat.hud.editor", "atomchat.settings.chat.hud.editor.desc",
+                            () -> true, value -> { })));
                 });
                 addGroup(rows, "atomchat.settings.group.chat.input", () ->
                         addSwitches(rows, SettingsSection.CHAT, "close_after_send", "retain_draft_on_close"));
@@ -1997,7 +1998,7 @@ public final class SettingsSectionPage {
             case BUBBLES -> drawBubblePreviews(canvas, rect, dtMs);
             case CREDITS -> drawCredits(canvas, rect, dtMs);
             case QUALITY -> drawGraphicsQuality(canvas, rect, dtMs, accent);
-            case INFO -> drawInfo(canvas, row, rect);
+            case INFO -> drawInfo(canvas, row, rect, accent);
             case BLOCKED -> drawBlocked(canvas, row, rect, hover, buttonFont);
             case BLOCKED_EMPTY -> drawEmptyState(canvas, rect, "atomchat.settings.privacy.empty");
             case ACTION -> drawAction(canvas, row, rect, hover);
@@ -3363,14 +3364,14 @@ public final class SettingsSectionPage {
                 accent,textPrimary(),sec(200),editing?HistoryNumberRow.caretMillis():0);
     }
 
-    private void drawInfo(Canvas canvas, Row row, UiLayout.Rect rect) {
+    private void drawInfo(Canvas canvas, Row row, UiLayout.Rect rect, int accent) {
         CompactText compact = compactText(row, rect.w());
         if (compact != null) {
-            drawCompactText(canvas, rect, compact, row.info().isLink() ? LINK_COLOR : sec(200));
+            drawCompactText(canvas, rect, compact, row.info().isLink() ? accent : sec(200));
             if (row.info().isLink()) SkiaFontRenderer.drawTextRight(canvas,
                     FontManager.font(UiTokens.SETTINGS_TILE_TITLE), tr("atomchat.settings.about.open"),
                     rect.right() - UiTokens.SETTINGS_ROW_PAD,
-                    rect.bottom() - UiTokens.SETTINGS_ROW_PAD - compact.controlH() / 2.0F, LINK_COLOR);
+                    rect.bottom() - UiTokens.SETTINGS_ROW_PAD - compact.controlH() / 2.0F, accent);
             return;
         }
         Font titleFont = FontManager.font(UiTokens.SETTINGS_TILE_TITLE);
@@ -3399,11 +3400,11 @@ public final class SettingsSectionPage {
         if (valueFits) {
             SkiaFontRenderer.drawText(canvas, valueFont, valueText, textX,
                     SkiaFontRenderer.centerBaselineY(valueFont, rect.y() + s(37)),
-                    link ? LINK_COLOR : sec(200));
+                    link ? accent : sec(200));
             if (link) {
                 float underlineY = rect.y() + s(37) + SkiaFontRenderer.textHeight(valueFont) / 2.0F + s(2);
                 CornerGeometry.drawRoundedRect(canvas, textX, underlineY,
-                        SkiaFontRenderer.getStringWidth(valueFont, valueText), s(1.5F), s(0.75F), LINK_COLOR);
+                        SkiaFontRenderer.getStringWidth(valueFont, valueText), s(1.5F), s(0.75F), accent);
             }
         } else {
             List<String> lines = SettingsRowText.wrapCopy(valueFont, valueText, valueMaxW);
@@ -3411,7 +3412,7 @@ public final class SettingsSectionPage {
             float blockH = lines.size() * lineH;
             float centerY = rect.y() + Math.max(s(37), rect.h() - s(8) - blockH / 2.0F);
             SkiaFontRenderer.drawLines(canvas, valueFont, lines, textX, centerY, lineH,
-                    link ? LINK_COLOR : sec(200));
+                    link ? accent : sec(200));
             if (link) {
                 float top = centerY - blockH / 2.0F;
                 for (int i = 0; i < lines.size(); i++) {
@@ -3420,7 +3421,7 @@ public final class SettingsSectionPage {
                     float underlineY = baseline + SkiaFontRenderer.textHeight(valueFont) / 2.0F + s(2);
                     CornerGeometry.drawRoundedRect(canvas, textX, underlineY,
                             SkiaFontRenderer.getStringWidth(valueFont, lines.get(i)),
-                            s(1.5F), s(0.75F), LINK_COLOR);
+                            s(1.5F), s(0.75F), accent);
                 }
             }
         }
@@ -3431,7 +3432,7 @@ public final class SettingsSectionPage {
             Font hintFont = FontManager.font(UiTokens.SETTINGS_TILE_TITLE);
             SkiaFontRenderer.drawTextRight(canvas, hintFont, hint,
                     rect.right() - UiTokens.SETTINGS_ROW_PAD,
-                    rect.y() + rect.h() / 2.0F, textPrimary());
+                    rect.y() + rect.h() / 2.0F, accent);
         }
     }
 
