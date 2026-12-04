@@ -30,8 +30,9 @@ public final class AccountFormPanel {
     private float progress;
     private long lastFrame;
 
-    private record Layout(UiLayout.Rect box, UiLayout.Rect username, UiLayout.Rect password,
-                          UiLayout.Rect cancel, UiLayout.Rect submit, float scale) {}
+    record Layout(UiLayout.Rect box, UiLayout.Rect username, UiLayout.Rect password,
+                  UiLayout.Rect cancel, UiLayout.Rect submit, float scale, float titleY, float serverY,
+                  float usernameLabelY, float passwordLabelY, float statusY) {}
 
     public AccountFormPanel(AccountFormClient.Session session, Function<String, String> translate) {
         this.session = session;
@@ -73,25 +74,27 @@ public final class AccountFormPanel {
         PickerModalPaint.backdrop(canvas, new UiLayout.Rect(0F, 0F, width, height), progress);
         ConfirmationSurface.surface(canvas, box, progress);
         String mode = session.mode().name().toLowerCase(Locale.ROOT);
-        centered(canvas, title, text(mode), center, box.y() + inset, box.w() - 2 * inset, ink(alpha, 0xFFFFFF));
-        centered(canvas, body, session.serverName(), center, box.y() + 2.2F * inset, box.w() - 2 * inset, ink(alpha, 0xC9D0DC));
-        field(canvas, layout.username(), body, text("username"), username.toString(), !passwordFocused, alpha, inset, now);
-        field(canvas, layout.password(), body, text("password"), "•".repeat(passwordLength), passwordFocused, alpha, inset, now);
+        centered(canvas, title, text(mode), center, layout.titleY(), box.w() - 2 * inset, ink(alpha, 0xFFFFFF));
+        centered(canvas, body, session.serverName(), center, layout.serverY(), box.w() - 2 * inset, ink(alpha, 0xC9D0DC));
+        field(canvas, layout.username(), layout.usernameLabelY(), body, text("username"),
+                username.toString(), !passwordFocused, alpha, inset, now);
+        field(canvas, layout.password(), layout.passwordLabelY(), body, text("password"),
+                "•".repeat(passwordLength), passwordFocused, alpha, inset, now);
         String status = switch (session.state()) {
             case REJECTED -> text("rejected");
             case TIMED_OUT -> text("timeout");
             case WAITING -> text("waiting");
             default -> "";
         };
-        centered(canvas, body, status, center, layout.password().bottom() + inset, box.w() - 2 * inset, ink(alpha, 0xFFFFFF));
-        cancel.draw(canvas, layout.cancel(), text("cancel"), false, false, false,
+        centered(canvas, body, status, center, layout.statusY(), box.w() - 2 * inset, ink(alpha, 0xFFFFFF));
+        cancel.drawModal(canvas, layout.cancel(), text("cancel"), false, false, false,
                 layout.cancel().contains(x, y) && !closed, dt, progress);
         boolean enabled = canSubmit();
-        submit.draw(canvas, layout.submit(), text(mode), true, false, false,
+        submit.drawModal(canvas, layout.submit(), text(mode), true, false, false,
                 enabled && layout.submit().contains(x, y), dt, progress * (enabled ? 1F : .5F));
     }
 
-    private void field(Canvas canvas, UiLayout.Rect rect, Font font, String label, String value,
+    private void field(Canvas canvas, UiLayout.Rect rect, float labelY, Font font, String label, String value,
                        boolean focused, int alpha, float inset, long now) {
         boolean editable = session.state() != State.WAITING && session.state() != State.CLOSED;
         int accent = AtomChatConfig.get().accentColor;
@@ -100,7 +103,7 @@ public final class AccountFormPanel {
         float y = rect.y() + rect.h() / 2F;
         float available = rect.right() - x - inset * .7F;
         SkiaFontRenderer.drawText(canvas, font, label, x,
-                SkiaFontRenderer.centerBaselineY(font, rect.y() - inset * .5F), ink(alpha, 0xFFFFFF));
+                SkiaFontRenderer.baselineY(font, labelY), ink(alpha, 0xFFFFFF));
         String visible = value;
         while (!visible.isEmpty() && SkiaFontRenderer.getStringWidth(font, visible) > available) {
             visible = visible.substring(Character.charCount(visible.codePointAt(0)));
@@ -127,21 +130,44 @@ public final class AccountFormPanel {
     private static int ink(int alpha, int rgb) { return (alpha << 24) | rgb; }
 
     private static Layout layout(float width, float height) {
-        float scale = Math.min(1F, Math.min(width / LayoutTokens.AUTH_FORM_SAFE_W, height / LayoutTokens.AUTH_FORM_SAFE_H));
+        float titleHeight = SkiaFontRenderer.textHeight(FontManager.font(UiTokens.SETTINGS_TILE_TITLE));
+        float bodyHeight = SkiaFontRenderer.textHeight(FontManager.font(UiTokens.FONT_BUTTON));
+        return layout(width, height, titleHeight, bodyHeight);
+    }
+
+    static Layout layout(float width, float height, float titleHeight, float bodyHeight) {
+        float padding = LayoutTokens.AUTH_FORM_PADDING;
+        float lineGap = LayoutTokens.AUTH_FORM_LINE_GAP;
+        float sectionGap = LayoutTokens.AUTH_FORM_SECTION_GAP;
+        float controlHeight = UiTokens.BUTTON_H;
+        float fullHeight = 2F * padding + titleHeight + 4F * bodyHeight + 3F * controlHeight
+                + 4F * lineGap + 3F * sectionGap;
+        float scale = Math.min(1F, Math.min(width / LayoutTokens.AUTH_FORM_SAFE_W,
+                height / (fullHeight + 2F * sectionGap)));
         float w = LayoutTokens.AUTH_FORM_WIDTH * scale;
-        float h = LayoutTokens.AUTH_FORM_HEIGHT * scale;
+        float h = fullHeight * scale;
         var box = new UiLayout.Rect((width - w) / 2F, (height - h) / 2F, w, h);
-        float pad = LayoutTokens.AUTH_FORM_PADDING * scale;
-        float fieldHeight = UiTokens.BUTTON_H * scale;
+        float pad = padding * scale;
+        float gap = lineGap * scale;
+        float groupGap = sectionGap * scale;
+        float titleLine = titleHeight * scale;
+        float bodyLine = bodyHeight * scale;
+        float control = controlHeight * scale;
         float left = box.x() + pad;
         float inner = w - 2F * pad;
-        var user = new UiLayout.Rect(left, box.y() + LayoutTokens.AUTH_USER_FIELD_TOP * scale, inner, fieldHeight);
-        var password = new UiLayout.Rect(left, box.y() + LayoutTokens.AUTH_PASSWORD_FIELD_TOP * scale, inner, fieldHeight);
+        float titleTop = box.y() + pad;
+        float serverTop = titleTop + titleLine + gap;
+        float usernameLabelTop = serverTop + bodyLine + groupGap;
+        var user = new UiLayout.Rect(left, usernameLabelTop + bodyLine + gap, inner, control);
+        float passwordLabelTop = user.bottom() + groupGap;
+        var password = new UiLayout.Rect(left, passwordLabelTop + bodyLine + gap, inner, control);
+        float statusTop = password.bottom() + gap;
         float actionWidth = (inner - pad) / 2F;
-        float buttonHeight = UiTokens.BUTTON_H * scale;
-        float buttonY = box.bottom() - pad - buttonHeight;
-        return new Layout(box, user, password, new UiLayout.Rect(left, buttonY, actionWidth, buttonHeight),
-                new UiLayout.Rect(left + actionWidth + pad, buttonY, actionWidth, buttonHeight), scale);
+        float buttonY = statusTop + bodyLine + groupGap;
+        return new Layout(box, user, password, new UiLayout.Rect(left, buttonY, actionWidth, control),
+                new UiLayout.Rect(left + actionWidth + pad, buttonY, actionWidth, control), scale,
+                titleTop + titleLine / 2F, serverTop + bodyLine / 2F, usernameLabelTop + bodyLine / 2F,
+                passwordLabelTop + bodyLine / 2F, statusTop + bodyLine / 2F);
     }
 
     public void click(float x, float y, float width, float height, int button) {

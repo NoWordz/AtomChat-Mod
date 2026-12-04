@@ -158,6 +158,6 @@ public final class ConfirmationDialog {
         } finally { canvas.restoreToCount(saved); }
     }
     private void drawButton(Canvas canvas, int index, UiLayout.Rect rect, String label, boolean focused, boolean hovered, float dt) {
-        buttons[index].draw(canvas,rect,label,index==1,dangerous,focused,hovered,dt,1);
+        buttons[index].drawModal(canvas,rect,label,index==1,dangerous,focused,hovered,dt,1);
     }
 }

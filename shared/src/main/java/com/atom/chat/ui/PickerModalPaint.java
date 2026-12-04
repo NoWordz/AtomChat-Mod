@@ -7,6 +7,7 @@ import com.atom.chat.render.SoftShadow;
 import io.github.humbleui.skija.Canvas;
 import io.github.humbleui.skija.Color;
 import io.github.humbleui.skija.Paint;
+import io.github.humbleui.types.RRect;
 import io.github.humbleui.types.Rect;
 
 /** The existing colour-picker material, shared by modal surfaces and their action faces. */
@@ -40,24 +41,28 @@ public final class PickerModalPaint {
                 Color.makeARGB((int)(.96F*alpha),32,36,46));
     }
     public static float buttonRadius(UiLayout.Rect rect) { return UiTokens.radius(rect.h()/(2*UiTokens.SCALE), AtomChatAppearance.theme()); }
+    static RRect controlShape(UiLayout.Rect rect) {
+        return CornerGeometry.circularRect(rect.x(), rect.y(), rect.w(), rect.h(), buttonRadius(rect));
+    }
+
     public static void inputField(Canvas canvas, UiLayout.Rect rect, int alpha, int accent, boolean focused) {
-        float radius = buttonRadius(rect);
-        CornerGeometry.drawRoundedRect(canvas, rect.x(), rect.y(), rect.w(), rect.h(), radius,
+        var shape = controlShape(rect);
+        CornerGeometry.fill(canvas, shape,
                 Color.makeARGB((int) (0.5F * alpha), 255, 255, 255));
         if (focused) {
             try (var ring = new Paint().setColor((alpha << 24) | (accent & 0x00FFFFFF))
                     .setMode(io.github.humbleui.skija.PaintMode.STROKE)
                     .setStrokeWidth(LayoutTokens.FORM_FIELD_RING).setAntiAlias(true)) {
-                CornerGeometry.drawRRect(canvas, io.github.humbleui.types.RRect.makeXYWH(
-                        rect.x(), rect.y(), rect.w(), rect.h(), radius), ring);
+                CornerGeometry.drawRRect(canvas, shape, ring);
             }
         }
     }
     public static void buttonFace(Canvas canvas,UiLayout.Rect rect,float hover,int alpha,boolean destructive) {
         int fill=destructive?UiTokens.dangerColor():secondaryButtonColor();
-        CornerGeometry.drawRoundedRect(canvas,rect.x(),rect.y(),rect.w(),rect.h(),buttonRadius(rect),
+        var shape = controlShape(rect);
+        CornerGeometry.fill(canvas,shape,
                 Color.makeARGB((int)(.92F*alpha),(fill>>>16)&255,(fill>>>8)&255,fill&255));
-        if(hover>.01F) CornerGeometry.drawRoundedRect(canvas,rect.x(),rect.y(),rect.w(),rect.h(),buttonRadius(rect),
+        if(hover>.01F) CornerGeometry.fill(canvas,shape,
                 Color.makeARGB((int)(60*hover),255,255,255));
     }
 }

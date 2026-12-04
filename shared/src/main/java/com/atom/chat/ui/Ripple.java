@@ -34,9 +34,14 @@ public final class Ripple {
     public float progress(int index) { return waves.get(index).elapsed / DURATION_MS; }
 
     public void draw(Canvas canvas, UiLayout.Rect bounds, float corner, int color) {
+        draw(canvas, bounds, corner, color, false);
+    }
+
+    void draw(Canvas canvas, UiLayout.Rect bounds, float corner, int color, boolean circular) {
         if (waves.isEmpty() || bounds.w() <= 0 || bounds.h() <= 0) return;
-        CornerGeometry.drawClipped(canvas, RRect.makeXYWH(bounds.x(), bounds.y(), bounds.w(), bounds.h(), corner),
-                () -> drawWaves(canvas, bounds, color));
+        var shape = circular ? CornerGeometry.circularRect(bounds.x(), bounds.y(), bounds.w(), bounds.h(), corner)
+                : RRect.makeXYWH(bounds.x(), bounds.y(), bounds.w(), bounds.h(), corner);
+        CornerGeometry.drawClipped(canvas, shape, () -> drawWaves(canvas, bounds, color));
     }
 
     private void drawWaves(Canvas canvas, UiLayout.Rect bounds, int color) {

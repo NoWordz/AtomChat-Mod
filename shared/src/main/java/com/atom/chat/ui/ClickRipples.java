@@ -10,7 +10,7 @@ import java.util.List;
 /** Per-screen feedback. Existing controls publish their painted geometry during the frame. */
 public final class ClickRipples {
     private static final ThreadLocal<ClickRipples> DRAWING = new ThreadLocal<>();
-    private record Region(UiLayout.Rect bounds, float radius, int color, ScrollEdgeFade.Window clip) { }
+    private record Region(UiLayout.Rect bounds, float radius, int color, ScrollEdgeFade.Window clip, boolean circular) { }
     private record Active(Region region, Ripple ripple) { }
     private static final int MAX_ACTIVE = 12;
     private final List<Region> regions = new ArrayList<>();
@@ -26,11 +26,19 @@ public final class ClickRipples {
     public static void region(float x, float y, float w, float h, float radius, int surface) {
         ClickRipples drawing = DRAWING.get();
         if (drawing == null || w <= 0 || h <= 0 || drawing.regions.size() >= 512) return;
-        drawing.regions.add(new Region(new UiLayout.Rect(x, y, w, h), radius, UiTokens.onAccent(surface), ScrollEdgeFade.currentWindow()));
+        drawing.register(new UiLayout.Rect(x, y, w, h), radius, surface, false);
+    }
+    static void region(UiLayout.Rect bounds, float radius, int surface, boolean circular) {
+        ClickRipples drawing = DRAWING.get();
+        if (drawing == null || bounds.w() <= 0 || bounds.h() <= 0 || drawing.regions.size() >= 512) return;
+        drawing.register(bounds, radius, surface, circular);
+    }
+    private void register(UiLayout.Rect bounds, float radius, int surface, boolean circular) {
+        regions.add(new Region(bounds, radius, UiTokens.onAccent(surface), ScrollEdgeFade.currentWindow(), circular));
     }
     public static void block(UiLayout.Rect bounds) {
         ClickRipples drawing = DRAWING.get();
-        if (drawing != null) drawing.regions.add(new Region(bounds, 0, 0, ScrollEdgeFade.currentWindow()));
+        if (drawing != null) drawing.regions.add(new Region(bounds, 0, 0, ScrollEdgeFade.currentWindow(), false));
     }
     public void click(float x, float y) {
         if (!Animations.enabled()) { active.clear(); return; }
@@ -53,10 +61,10 @@ public final class ClickRipples {
                 wave.ripple().update(dt, Animations.enabled());
                 Region region = wave.region();
                 if (region.clip() == null) {
-                    wave.ripple().draw(canvas, region.bounds(), region.radius(), region.color());
+                    wave.ripple().draw(canvas, region.bounds(), region.radius(), region.color(), region.circular());
                 } else {
                     region.clip().drawFeedback(canvas, region.bounds(),
-                            () -> wave.ripple().draw(canvas, region.bounds(), region.radius(), region.color()));
+                            () -> wave.ripple().draw(canvas, region.bounds(), region.radius(), region.color(), region.circular()));
                 }
             }
             active.removeIf(wave -> wave.ripple().size() == 0);

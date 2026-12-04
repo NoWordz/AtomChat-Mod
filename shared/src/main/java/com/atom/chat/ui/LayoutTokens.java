@@ -32,12 +32,10 @@ public final class LayoutTokens {
     private static final float SHELL_POWER_H_LOGICAL = 26F;
     private static final float FORM_FIELD_RING_LOGICAL = 1.5F;
     private static final float AUTH_FORM_WIDTH_LOGICAL = 300;
-    private static final float AUTH_FORM_HEIGHT_LOGICAL = 240;
     private static final float AUTH_FORM_PADDING_LOGICAL = 16;
     private static final float AUTH_FORM_SAFE_W_LOGICAL = 328;
-    private static final float AUTH_FORM_SAFE_H_LOGICAL = 264;
-    private static final float AUTH_USER_FIELD_TOP_LOGICAL = 70;
-    private static final float AUTH_PASSWORD_FIELD_TOP_LOGICAL = 129;
+    private static final float AUTH_FORM_LINE_GAP_LOGICAL = 6;
+    private static final float AUTH_FORM_SECTION_GAP_LOGICAL = 12;
     private static final float AUTH_CARET_GAP_LOGICAL = 2;
 
     public static final float BANNER_JUMP_MIN_ROOM = UiTokens.s(BANNER_JUMP_MIN_ROOM_LOGICAL);
@@ -50,12 +48,10 @@ public final class LayoutTokens {
     public static final float SHELL_POWER_H = UiTokens.s(SHELL_POWER_H_LOGICAL);
     public static final float FORM_FIELD_RING = UiTokens.s(FORM_FIELD_RING_LOGICAL);
     public static final float AUTH_FORM_WIDTH = UiTokens.s(AUTH_FORM_WIDTH_LOGICAL);
-    public static final float AUTH_FORM_HEIGHT = UiTokens.s(AUTH_FORM_HEIGHT_LOGICAL);
     public static final float AUTH_FORM_PADDING = UiTokens.s(AUTH_FORM_PADDING_LOGICAL);
     public static final float AUTH_FORM_SAFE_W = UiTokens.s(AUTH_FORM_SAFE_W_LOGICAL);
-    public static final float AUTH_FORM_SAFE_H = UiTokens.s(AUTH_FORM_SAFE_H_LOGICAL);
-    public static final float AUTH_USER_FIELD_TOP = UiTokens.s(AUTH_USER_FIELD_TOP_LOGICAL);
-    public static final float AUTH_PASSWORD_FIELD_TOP = UiTokens.s(AUTH_PASSWORD_FIELD_TOP_LOGICAL);
+    public static final float AUTH_FORM_LINE_GAP = UiTokens.s(AUTH_FORM_LINE_GAP_LOGICAL);
+    public static final float AUTH_FORM_SECTION_GAP = UiTokens.s(AUTH_FORM_SECTION_GAP_LOGICAL);
     public static final float AUTH_CARET_GAP = UiTokens.s(AUTH_CARET_GAP_LOGICAL);
     private LayoutTokens() { }
 }

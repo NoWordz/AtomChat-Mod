@@ -67,13 +67,17 @@ public final class ReplayActions {
     }
 
     public static long sceneDuration(long normal) {
-        if (R2_VISUAL != null && scene.equals("appearance")) return 12_000_000_000L;
+        if (R2_VISUAL != null && scene.equals("appearance")) return 17_000_000_000L;
         if (R2_BATCHING != null && (scene.equals("text") || scene.equals("closed_end"))) return R2_WARMUP + 12 * R2_BLOCK;
         if (ENDURANCE && scene.equals("appearance")) return 540_000_000_000L;
         if (RELOAD_CHECK && scene.equals("appearance")) return 45_000_000_000L;
         if (STEADY_SETTINGS && scene.equals("appearance")) return 27_000_000_000L;
         return ReplayMatrix.ENABLED && (scene.equals("media") || scene.equals("text"))
                 ? (ReplayMatrix.STEPS + 1L) * ReplayMatrix.STEP_NANOS : normal;
+    }
+
+    public static long measurementStart(long normal) {
+        return R2_VISUAL != null && scene.equals("appearance") ? 14_000_000_000L : normal;
     }
 
     public static void resetChatForScene() {
@@ -261,6 +265,12 @@ public final class ReplayActions {
             return;
         }
         R2_BATCHING.setBoolean(null, true);
+        if (R2_ATOMLIB.equals("samplers")) {
+            var lookup = Class.forName("com.atom.lib.client.render.SamplerLookupMode").getDeclaredField("enabled");
+            lookup.setAccessible(true);
+            lookup.setBoolean(null, optimized);
+            return;
+        }
         var bridge = Class.forName("com.atom.lib.client.render.SkijaRenderBridge");
         var scope = Class.forName("com.atom.lib.client.render.GlStateScope");
         var capture = scope.getDeclaredMethod("lastCaptureCalls");

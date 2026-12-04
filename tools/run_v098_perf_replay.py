@@ -202,7 +202,7 @@ def main():
     cli.add_argument("--legacy-rendering", action="store_true", help="use the same r2 build without its rendering optimizations")
     cli.add_argument("--r2-visual", action="store_true", help="exercise the HUD editor and outside-release input in the client")
     cli.add_argument("--paired-rendering", action="store_true", help="alternate r2 render paths in one client for HUD and panel timing")
-    cli.add_argument("--paired-atomlib", choices=["fast", "textures", "verified-textures"],
+    cli.add_argument("--paired-atomlib", choices=["fast", "textures", "verified-textures", "samplers"],
                      help="measure AtomLib bridge probes independently of the AtomChat switch")
     cli.add_argument("--out", type=Path, default=ROOT / "build/v098-perf")
     args = cli.parse_args()
@@ -408,6 +408,11 @@ def main():
             shutil.copyfile(effective, out / "atomchat-client.json")
         if (home / "probe-screenshots").is_dir():
             shutil.copytree(home / "probe-screenshots", out / "screenshots")
+
+    if args.r2_visual:
+        log = (out / "launcher.log").read_text(encoding="utf-8", errors="replace")
+        if "ATOMCHAT_R2_VISUAL_REPLAY_COMPLETE" not in log:
+            raise AssertionError("the r2 visual and interaction replay did not complete")
 
     if reload_check or args.check_addon_settings:
         log = (out / "launcher.log").read_text(encoding="utf-8", errors="replace")

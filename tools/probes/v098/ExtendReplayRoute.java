@@ -99,6 +99,9 @@ public final class ExtendReplayRoute {
                                 && ++durationConstants == 2) {
                             visitMethodInsn(Opcodes.INVOKESTATIC, "atomchatprobe/ReplayActions",
                                     "sceneDuration", "(J)J", false);
+                        } else if (name.equals("bench$onFrame") && Long.valueOf(6_000_000_000L).equals(value)) {
+                            visitMethodInsn(Opcodes.INVOKESTATIC, "atomchatprobe/ReplayActions",
+                                    "measurementStart", "(J)J", false);
                         }
                     }
 
