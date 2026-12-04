@@ -194,7 +194,7 @@ class FramePumpProbeTest {
                     rel + ": render / renderReuse / isAvailable 三处都必须走同一门控");
             assertTrue(s.contains("public static boolean renderReuse("), rel);
             assertFalse(s.contains("BlurMotionGate"), rel);
-            assertEquals(1, count(s, "boolean full = true;"), rel);
+            assertEquals(1, count(s, "int blurTex = refreshBlur("), rel);
         }
 
         // 三端每帧采样点各注册恰好 1 处，且都转给 FramePump（不重复计数）。

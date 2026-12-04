@@ -202,8 +202,12 @@ def main():
     cli.add_argument("--legacy-rendering", action="store_true", help="use the same r2 build without its rendering optimizations")
     cli.add_argument("--r2-visual", action="store_true", help="exercise the HUD editor and outside-release input in the client")
     cli.add_argument("--paired-rendering", action="store_true", help="alternate r2 render paths in one client for HUD and panel timing")
+    cli.add_argument("--paired-atomlib", choices=["fast", "textures", "verified-textures"],
+                     help="measure AtomLib bridge probes independently of the AtomChat switch")
     cli.add_argument("--out", type=Path, default=ROOT / "build/v098-perf")
     args = cli.parse_args()
+    if args.paired_atomlib:
+        args.paired_rendering = True
     if args.framebuffer and min(args.framebuffer) <= 0:
         cli.error("--framebuffer requires positive dimensions")
     reload_check = args.reload_check or args.endurance
@@ -338,6 +342,7 @@ def main():
                      legacy_rendering=args.legacy_rendering,
                      r2_visual=args.r2_visual,
                      paired_rendering=args.paired_rendering,
+                     paired_atomlib=args.paired_atomlib,
                      motion_trace=args.motion_trace, shaders_off=args.shaders_off,
                      without_atomchat=args.without_atomchat,
                      slow_click_log=args.slow_click_log,
@@ -387,6 +392,7 @@ def main():
             f"-Datomchat.replay.legacyRendering={str(args.legacy_rendering).lower()}",
             f"-Datomchat.replay.r2Visual={str(args.r2_visual).lower()}",
             f"-Datomchat.replay.pairedRendering={str(args.paired_rendering).lower()}",
+            f"-Datomchat.replay.pairedAtomlib={args.paired_atomlib or ''}",
             f"-Datomchat.replay.motionTrace={str(args.motion_trace).lower()}",
             f"-Datomchat.replay.copiedWorld={str(world is not None).lower()}",
             f"-Datomchat.replay.slowClickLog={str(args.slow_click_log).lower()}",

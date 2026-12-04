@@ -56,6 +56,12 @@ public final class NotificationHudEditor {
         return chatSelected && chatModel != null && hasComponents() ? chatModel : model;
     }
 
+    private NotificationHudEditorLayout layout(float width, float height) {
+        var current = selected();
+        var other = hasComponents() ? (current == model ? chatModel : model).bounds(width, height).rect() : null;
+        return NotificationHudEditorLayout.of(width, height, current.bounds(width, height).rect(), other, hasComponents());
+    }
+
     private void ensureModel(float width) {
         float next=NotificationBanner.hudBaseWidth(width);
         var cfg=AtomChatConfig.get();
@@ -134,7 +140,7 @@ public final class NotificationHudEditor {
         try(Paint border=new Paint().setAntiAlias(true).setColor(accent).setMode(PaintMode.STROKE).setStrokeWidth(1)) {
             canvas.drawRect(Rect.makeXYWH(box.x(),box.y(),box.w(),box.h()),border);
         }
-        var layout=NotificationHudEditorLayout.of(width,height,box,hasComponents());
+        var layout=layout(width,height);
         var handle=layout.handle();
         if (current == model) {
             CornerGeometry.drawRoundedRect(canvas,handle.x(),handle.y(),handle.w(),handle.h(),UiTokens.EDGE_CONTROL_INSET,accent);
@@ -171,7 +177,7 @@ public final class NotificationHudEditor {
                                                             java.util.function.Consumer<Action> activate) {
         if(button!=0||closing) return null;
         ensureModel(width);
-        var layout=NotificationHudEditorLayout.of(width,height,selected().bounds(width,height).rect(),hasComponents());
+        var layout=layout(width,height);
         int index=layout.save().contains(x,y)?2:layout.cancel().contains(x,y)?1:layout.reset().contains(x,y)?0:-1;
         if (index < 0 && hasComponents()) {
             if (layout.bannerChoice().contains(x,y)) index = 3;
@@ -189,7 +195,7 @@ public final class NotificationHudEditor {
         if(button!=0||closing) return Action.NONE;
         var current = selected();
         var box=current.bounds(width,height).rect();
-        var layout=NotificationHudEditorLayout.of(width,height,box,hasComponents());
+        var layout=layout(width,height);
         if(layout.save().contains(x,y)) {buttons[2].press();return Action.SAVE;}
         if(layout.cancel().contains(x,y)) {buttons[1].press();return Action.CANCEL;}
         if(layout.reset().contains(x,y)) {

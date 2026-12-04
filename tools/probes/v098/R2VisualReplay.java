@@ -1,7 +1,9 @@
 package atomchatprobe;
 
 import com.atom.chat.config.AtomChatConfig;
+import com.atom.chat.api.auth.AccountForms;
 import com.atom.chat.nav.AppPage;
+import com.atom.chat.net.AccountFormClient;
 import com.atom.chat.notification.ChatHudPlacement;
 import com.atom.chat.notification.NotificationHudEditorLayout;
 import com.atom.chat.notification.NotificationHudEditorModel;
@@ -10,6 +12,7 @@ import com.atom.chat.screen.ScreenMetrics;
 import com.atom.chat.settings.SettingsSection;
 import com.atom.chat.settings.SettingsSectionPage;
 import com.atom.chat.ui.UiLayout;
+import com.atom.chat.ui.AccountFormScreen;
 import net.minecraft.class_2561;
 import net.minecraft.class_310;
 import net.minecraft.class_318;
@@ -28,12 +31,13 @@ final class R2VisualReplay {
     private static int step;
     private static long readyAt;
     private static NotificationHudEditorScreen editor;
+    private static FixtureAccount account;
     private static final long STEP = 650_000_000L;
 
     private R2VisualReplay() {}
 
     static boolean tick(class_310 client, String scene, long elapsed, long now) {
-        if (!ENABLED || !scene.equals("appearance") || step >= 6) return false;
+        if (!ENABLED || !scene.equals("appearance") || step >= 9) return false;
         if (elapsed < 2_000_000_000L || now < readyAt) return true;
         try {
             float xScale = ScreenMetrics.toVirtualX(client.method_22683(), 1D);
@@ -78,7 +82,9 @@ final class R2VisualReplay {
                 }
                 case 3 -> {
                     capture(client, "r2-hud-editor-right");
-                    var bar = NotificationHudEditorLayout.of(width, height, chatModel().bounds(width, height).rect(), true);
+                    var banner = (NotificationHudEditorModel) get(get(editor, "editor"), "model");
+                    var bar = NotificationHudEditorLayout.of(width, height, chatModel().bounds(width, height).rect(),
+                            banner.bounds(width, height).rect(), true);
                     var save = bar.save();
                     click(editor, (save.x() + save.w() / 2F) / xScale, (save.y() + save.h() / 2F) / yScale);
                 }
@@ -99,9 +105,33 @@ final class R2VisualReplay {
                     original.method_25406(outside, y, 0);
                     if (client.field_1755 == original) throw new AssertionError("An outside release did not dismiss the panel");
                     client.field_1705.method_1743().method_1812(class_2561.method_43470("HUD · 中文 ABC 123"));
+                    client.field_1724.field_3944.method_45729("HUD 玩家消息 ABC 123");
                 }
                 case 5 -> {
                     capture(client, "r2-hud-gameplay-right");
+                    account = new FixtureAccount(client);
+                    account.start();
+                }
+                case 6 -> {
+                    capture(client, "r2-account-login");
+                    account.type("OfflineProbe");
+                    account.screen.method_25404(258, 0, 0);
+                    account.type("bad");
+                    account.screen.method_25404(257, 0, 0);
+                    if (account.session.state() != AccountFormClient.State.REJECTED) {
+                        throw new AssertionError("The form did not show the rejected credential result");
+                    }
+                }
+                case 7 -> {
+                    capture(client, "r2-account-rejected");
+                    account.type("ok");
+                    account.screen.method_25404(257, 0, 0);
+                }
+                case 8 -> {
+                    if (client.field_1755 instanceof AccountFormScreen || account.attempts != 2) {
+                        throw new AssertionError("Successful retry did not dismiss the account form");
+                    }
+                    AccountForms.disconnected(account.player);
                     original = new AtomChatScreen("");
                     client.method_1507(original);
                     original.switchRoot(AppPage.SETTINGS);
@@ -115,6 +145,44 @@ final class R2VisualReplay {
             return true;
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("Cannot access replay geometry", failure);
+        }
+    }
+
+    /** Exercises the public secure-transport adapter locally without a production credential. */
+    private static final class FixtureAccount implements AccountFormClient.Port, AccountForms.Transport {
+        final class_310 client;
+        final AccountFormClient forms = new AccountFormClient();
+        final Object player = new Object();
+        final Object connection = new Object();
+        AccountFormClient.Session session;
+        AccountFormScreen screen;
+        int attempts;
+
+        FixtureAccount(class_310 client) { this.client = client; }
+
+        void start() {
+            forms.install(this);
+            if (!AccountForms.openSecured(player, AccountForms.Mode.LOGIN, (username, password) -> {
+                attempts++;
+                return "OfflineProbe".equals(username) && java.util.Arrays.equals(password, new char[]{'o','k'});
+            }, this)) {
+                throw new AssertionError("The optional account extension did not open a request");
+            }
+        }
+
+        void type(String value) { for (char c : value.toCharArray()) screen.method_25400(c, 0); }
+
+        @Override public Object connection() { return connection; }
+        @Override public String serverName() { return "r2 loopback fixture"; }
+        @Override public boolean available() { return true; }
+        @Override public boolean available(Object player) { return this.player == player; }
+        @Override public void send(byte[] packet) { AccountForms.receiveSecured(player, packet, this); }
+        @Override public void send(Object player, byte[] packet) { forms.receive(packet, connection); }
+        @Override public boolean present(AccountFormClient.Session value) {
+            session = value;
+            screen = new AccountFormScreen(value);
+            client.method_1507(screen);
+            return true;
         }
     }
 

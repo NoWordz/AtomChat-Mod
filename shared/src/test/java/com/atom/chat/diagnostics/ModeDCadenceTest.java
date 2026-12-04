@@ -182,7 +182,7 @@ class ModeDCadenceTest {
         }
         for (String t : TARGETS) {
             String blur = renderer(t);
-            assertTrue(blur.contains("boolean full = true;"), t + " full=true 原样");
+            assertTrue(blur.contains("int blurTex = refreshBlur("), t + " 普通绘制每帧刷新");
             assertFalse(blur.contains("BlurMotionGate"), t + " 禁止恢复 BlurMotionGate");
         }
     }

@@ -194,7 +194,7 @@ class PrepassProbeTest {
             String s = src(rel);
             // 红线：产品默认每帧新鲜毛玻璃 / P0-C / P0-A / 不动 P1 GPU 计时
             assertFalse(s.contains("BlurMotionGate"), rel);
-            assertEquals(1, count(s, "boolean full = true;"), rel);
+            assertEquals(1, count(s, "int blurTex = refreshBlur("), rel);
             assertTrue(s.contains("errorCheckDue"), rel + " P0-C 必须保留");
             assertTrue(s.contains("capacityMode"), rel + " P0-A 必须保留");
             assertTrue(s.contains("nextPow2"), rel);

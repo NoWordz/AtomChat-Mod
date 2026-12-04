@@ -216,7 +216,7 @@ class Truth3ModeTest {
         for (String target : List.of("1.20.1-forge", "1.21.1-neoforge", "1.21.1-fabric")) {
             String blur = src("platforms/" + target + "/src/main/java/com/atom/chat/render/PanelBlurRenderer.java");
             assertFalse(blur.contains("BlurMotionGate"), target);
-            assertTrue(blur.contains("boolean full = true;"), target);
+            assertTrue(blur.contains("int blurTex = refreshBlur("), target);
             assertTrue(blur.contains("public static boolean renderReuse("), target);
         }
     }

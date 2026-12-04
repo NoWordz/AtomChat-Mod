@@ -29,6 +29,7 @@ public final class ReplayActions {
     private static final boolean STEADY_SETTINGS = Boolean.getBoolean("atomchat.replay.steadySettings");
     private static final java.lang.reflect.Method R2_VISUAL = visualReplay();
     private static final java.lang.reflect.Field R2_BATCHING = pairedRendering();
+    private static final String R2_ATOMLIB = System.getProperty("atomchat.replay.pairedAtomlib", "");
     private static final long R2_WARMUP = 4_000_000_000L;
     private static final long R2_BLOCK = 4_000_000_000L;
     private static String pairedScene;
@@ -244,14 +245,40 @@ public final class ReplayActions {
         boolean optimized = (block % 2) != (pair % 2);
         if (block != previousBlock) {
             try {
-                R2_BATCHING.setBoolean(null, optimized);
-            } catch (IllegalAccessException failure) {
+                configurePair(optimized);
+            } catch (ReflectiveOperationException failure) {
                 throw new IllegalStateException("Cannot switch paired rendering", failure);
             }
             previousBlock = block;
         }
         pairedScene = scene + "/pair" + pair + (optimized ? "/B" : "/A")
                 + (steady % R2_BLOCK < 800_000_000L ? "/warm" : "");
+    }
+
+    private static void configurePair(boolean optimized) throws ReflectiveOperationException {
+        if (R2_ATOMLIB.isEmpty()) {
+            R2_BATCHING.setBoolean(null, optimized);
+            return;
+        }
+        R2_BATCHING.setBoolean(null, true);
+        var bridge = Class.forName("com.atom.lib.client.render.SkijaRenderBridge");
+        var scope = Class.forName("com.atom.lib.client.render.GlStateScope");
+        var capture = scope.getDeclaredMethod("lastCaptureCalls");
+        var restore = scope.getDeclaredMethod("lastRestoreCalls");
+        capture.setAccessible(true);
+        restore.setAccessible(true);
+        System.out.printf("R2_ATOMLIB previous capture=%s restore=%s entering=%s%n",
+                capture.invoke(null), restore.invoke(null), optimized ? "B" : "A");
+        callProbe(bridge, "setFastState", boolean.class, optimized);
+        callProbe(scope, "setSlimTextureUnits", int.class, optimized && !R2_ATOMLIB.equals("fast") ? 12 : 0);
+        callProbe(scope, "setVerifySlim", boolean.class, optimized && R2_ATOMLIB.equals("verified-textures"));
+    }
+
+    private static void callProbe(Class<?> owner, String name, Class<?> valueType, Object value)
+            throws ReflectiveOperationException {
+        var method = owner.getDeclaredMethod(name, valueType);
+        method.setAccessible(true);
+        method.invoke(null, value);
     }
 
     private static boolean visualTick(class_310 client, long elapsed, long now) {

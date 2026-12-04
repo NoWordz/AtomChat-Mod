@@ -32,8 +32,8 @@ public final class AccountFormPayloads {
         AccountForms.installTransport(new AccountForms.Transport() {
             public boolean available(Object player) {
                 var target = (ServerPlayer) player;
-                if (target.connection == null || target.getServer() == null || !(ServerPlayNetworking.canSend(target, Reply.ID))) return false;
-                var channels = target.getServer().getConnection().getConnections();
+                if (target.connection == null || !ServerPlayNetworking.canSend(target, Reply.ID)) return false;
+                var channels = target.level().getServer().getConnection().getConnections();
                 synchronized (channels) {
                     return channels.stream().anyMatch(c -> c.getPacketListener() == target.connection && c.isEncrypted());
                 }
