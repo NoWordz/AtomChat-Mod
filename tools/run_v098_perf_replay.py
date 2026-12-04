@@ -160,6 +160,7 @@ def main():
     cli.add_argument("--library-sha256", help="digest of an alternate AtomLib candidate for an isolated A/B replay")
     cli.add_argument("--fixture", type=Path, default=Path(os.environ["TEMP"]) / "atomchat-v093-matrix")
     cli.add_argument("--compile-against", type=Path, help="released 0.9.7 jar if testing newer builds")
+    cli.add_argument("--java-executable", type=Path, help="isolated Java launcher executable for the game process")
     cli.add_argument("--quality", choices=["ULTRA", "BALANCED", "PERFORMANCE"], default="BALANCED")
     cli.add_argument("--scale", choices=["2", "3", "5"], default="5")
     cli.add_argument("--framebuffer", type=int, nargs=2, metavar=("WIDTH", "HEIGHT"),
@@ -202,10 +203,16 @@ def main():
     cli.add_argument("--legacy-rendering", action="store_true", help="use the same r2 build without its rendering optimizations")
     cli.add_argument("--r2-visual", action="store_true", help="exercise the HUD editor and outside-release input in the client")
     cli.add_argument("--paired-rendering", action="store_true", help="alternate r2 render paths in one client for HUD and panel timing")
-    cli.add_argument("--paired-atomlib", choices=["fast", "textures", "verified-textures", "samplers"],
+    cli.add_argument("--paired-atomlib", choices=["fast", "textures", "verified-textures", "samplers", "samplers-aa",
+                                                 "combined", "combined-aa"],
                      help="measure AtomLib bridge probes independently of the AtomChat switch")
+    cli.add_argument("--interleaved-pairs", action="store_true",
+                     help="alternate the render paths within each pair to limit clock drift")
+    cli.add_argument("--compare-r2-pixels", action="store_true", help="capture static live frames in both render paths")
     cli.add_argument("--out", type=Path, default=ROOT / "build/v098-perf")
     args = cli.parse_args()
+    if args.compare_r2_pixels and args.paired_atomlib != "combined":
+        cli.error("--compare-r2-pixels requires --paired-atomlib combined")
     if args.paired_atomlib:
         args.paired_rendering = True
     if args.framebuffer and min(args.framebuffer) <= 0:
@@ -289,7 +296,7 @@ def main():
     retest.fixture = args.fixture.resolve(strict=True) / "full"
     prior = args.fixture.resolve(strict=True) / "continuous-final-a"
     retest.scratch = Path(os.environ["TEMP"]) / "atomchat-v098-perf-replay"
-    retest.java = java / "java.exe"
+    retest.java = args.java_executable.resolve(strict=True) if args.java_executable else java / "java.exe"
     retest.archive = out / "reference"
     retest.archive.mkdir()
     config_path = args.client_config or retest.fixture / "atomchat-client.json"
@@ -319,6 +326,8 @@ def main():
     retest.launch_private = with_inputs(retest.launch_private, addons, history, wallpaper, stickers,
                                        args.shaders_off, ccb_profile, world)
     reference["options"]["guiScale"] = args.scale
+    if args.compare_r2_pixels:
+        reference["options"].update(renderClouds='"false"', bobView="false")
     if args.motion_trace or args.without_atomchat:
         reference["options"].update(soundCategory_master="1.0", soundCategory_music="0.0")
     reference["config_overrides"].update(
@@ -343,6 +352,9 @@ def main():
                      r2_visual=args.r2_visual,
                      paired_rendering=args.paired_rendering,
                      paired_atomlib=args.paired_atomlib,
+                     interleaved_pairs=args.interleaved_pairs,
+                     compare_r2_pixels=args.compare_r2_pixels,
+                     game_java=str(retest.java),
                      motion_trace=args.motion_trace, shaders_off=args.shaders_off,
                      without_atomchat=args.without_atomchat,
                      slow_click_log=args.slow_click_log,
@@ -393,6 +405,8 @@ def main():
             f"-Datomchat.replay.r2Visual={str(args.r2_visual).lower()}",
             f"-Datomchat.replay.pairedRendering={str(args.paired_rendering).lower()}",
             f"-Datomchat.replay.pairedAtomlib={args.paired_atomlib or ''}",
+            f"-Datomchat.replay.interleavedPairs={str(args.interleaved_pairs).lower()}",
+            f"-Datomchat.replay.compareR2Pixels={str(args.compare_r2_pixels).lower()}",
             f"-Datomchat.replay.motionTrace={str(args.motion_trace).lower()}",
             f"-Datomchat.replay.copiedWorld={str(world is not None).lower()}",
             f"-Datomchat.replay.slowClickLog={str(args.slow_click_log).lower()}",
@@ -413,6 +427,15 @@ def main():
         log = (out / "launcher.log").read_text(encoding="utf-8", errors="replace")
         if "ATOMCHAT_R2_VISUAL_REPLAY_COMPLETE" not in log:
             raise AssertionError("the r2 visual and interaction replay did not complete")
+
+    if args.compare_r2_pixels:
+        screenshots = out / "screenshots"
+        for scene in ("text", "media", "closed_end"):
+            baseline = screenshots / f"r2-pixels-{scene}-A.png"
+            optimized = screenshots / f"r2-pixels-{scene}-B.png"
+            if baseline.read_bytes() != optimized.read_bytes():
+                raise AssertionError(f"The live rendered frames differ for {scene}: {baseline} and {optimized}")
+        print("R2 rendered-pixel comparison passed for text, media and HUD")
 
     if reload_check or args.check_addon_settings:
         log = (out / "launcher.log").read_text(encoding="utf-8", errors="replace")

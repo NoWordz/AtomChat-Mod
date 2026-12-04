@@ -30,8 +30,12 @@ public final class ReplayActions {
     private static final java.lang.reflect.Method R2_VISUAL = visualReplay();
     private static final java.lang.reflect.Field R2_BATCHING = pairedRendering();
     private static final String R2_ATOMLIB = System.getProperty("atomchat.replay.pairedAtomlib", "");
+    private static final boolean R2_INTERLEAVED = Boolean.getBoolean("atomchat.replay.interleavedPairs");
+    private static final boolean R2_COMPARE_PIXELS = Boolean.getBoolean("atomchat.replay.compareR2Pixels");
+    private static int pixelStage;
     private static final long R2_WARMUP = 4_000_000_000L;
     private static final long R2_BLOCK = 4_000_000_000L;
+    private static final long R2_SLOT = 250_000_000L;
     private static String pairedScene;
     private static int previousBlock = -1;
     private static final int HISTORY_COUNT = Integer.getInteger("atomchat.replay.historyCount", 0);
@@ -62,13 +66,16 @@ public final class ReplayActions {
         actionCount = 0;
         pairedScene = null;
         previousBlock = -1;
+        pixelStage = 0;
         ReplayMatrix.reset();
         if (ReplayMotionRoute.ENABLED) ReplayMotionRoute.reset(name);
     }
 
     public static long sceneDuration(long normal) {
         if (R2_VISUAL != null && scene.equals("appearance")) return 17_000_000_000L;
-        if (R2_BATCHING != null && (scene.equals("text") || scene.equals("closed_end"))) return R2_WARMUP + 12 * R2_BLOCK;
+        if (R2_BATCHING != null && !R2_COMPARE_PIXELS && (scene.equals("text") || scene.equals("closed_end"))) {
+            return R2_WARMUP + 12 * R2_BLOCK;
+        }
         if (ENDURANCE && scene.equals("appearance")) return 540_000_000_000L;
         if (RELOAD_CHECK && scene.equals("appearance")) return 45_000_000_000L;
         if (STEADY_SETTINGS && scene.equals("appearance")) return 27_000_000_000L;
@@ -151,7 +158,8 @@ public final class ReplayActions {
             interval.commit();
         }
         previousFrame = now;
-        if (R2_BATCHING != null) updatePair(elapsed);
+        if (R2_COMPARE_PIXELS) comparePixels(client, elapsed);
+        else if (R2_BATCHING != null) updatePair(elapsed);
         if (R2_VISUAL != null && visualTick(client, elapsed, now)) return;
         if (ReplayMotionRoute.ENABLED && Boolean.getBoolean("atomchat.replay.copiedWorld")) {
             ReplayWorld.confirmCopiedWorld(client);
@@ -204,7 +212,7 @@ public final class ReplayActions {
             }
             return;
         }
-        if (scene.equals("text") && now - lastAction >= 75_000_000L) {
+        if (!R2_COMPARE_PIXELS && scene.equals("text") && now - lastAction >= 75_000_000L) {
             // The game coordinates are scaled to match the pointer entry point.
             var window = client.method_22683();
             double x = window.method_4486() * .25, y = window.method_4502() * .52;
@@ -217,6 +225,32 @@ public final class ReplayActions {
             screen.openSettingsSection(tabs++ % 2 == 0 ? SettingsSection.ABOUT : SettingsSection.APPEARANCE);
             actionCount++;
             lastAction = now;
+        }
+    }
+
+    private static void comparePixels(class_310 client, long elapsed) {
+        if ((!scene.equals("text") && !scene.equals("media") && !scene.equals("closed_end"))
+                || pixelStage == 3 || elapsed < 5_000_000_000L) return;
+        try {
+            switch (pixelStage++) {
+                case 0 -> configurePair(false);
+                case 1 -> {
+                    capturePixels(client, "A");
+                    configurePair(true);
+                }
+                case 2 -> capturePixels(client, "B");
+                default -> throw new AssertionError(pixelStage);
+            }
+        } catch (ReflectiveOperationException | java.io.IOException failure) {
+            throw new IllegalStateException("Cannot compare live r2 pixels", failure);
+        }
+    }
+
+    private static void capturePixels(class_310 client, String mode) throws java.io.IOException {
+        var directory = java.nio.file.Path.of("probe-screenshots");
+        java.nio.file.Files.createDirectories(directory);
+        try (var screenshot = net.minecraft.class_318.method_1663(client.method_1522())) {
+            screenshot.method_4314(directory.resolve("r2-pixels-" + scene + "-" + mode + ".png"));
         }
     }
 
@@ -244,19 +278,21 @@ public final class ReplayActions {
     private static void updatePair(long elapsed) {
         if ((!scene.equals("text") && !scene.equals("closed_end")) || elapsed < R2_WARMUP) return;
         long steady = elapsed - R2_WARMUP;
-        int block = (int) (steady / R2_BLOCK);
-        int pair = block / 2;
-        boolean optimized = (block % 2) != (pair % 2);
-        if (block != previousBlock) {
+        long slotLength = R2_INTERLEAVED ? R2_SLOT : R2_BLOCK;
+        int slot = (int) (steady / slotLength);
+        int pair = (int) (steady / (2L * R2_BLOCK));
+        boolean optimized = (slot % 2) != (slot / 2 % 2);
+        if (slot != previousBlock) {
             try {
                 configurePair(optimized);
             } catch (ReflectiveOperationException failure) {
                 throw new IllegalStateException("Cannot switch paired rendering", failure);
             }
-            previousBlock = block;
+            previousBlock = slot;
         }
+        long settlingTime = R2_INTERLEAVED ? 50_000_000L : 800_000_000L;
         pairedScene = scene + "/pair" + pair + (optimized ? "/B" : "/A")
-                + (steady % R2_BLOCK < 800_000_000L ? "/warm" : "");
+                + (steady % slotLength < settlingTime ? "/warm" : "");
     }
 
     private static void configurePair(boolean optimized) throws ReflectiveOperationException {
@@ -264,11 +300,21 @@ public final class ReplayActions {
             R2_BATCHING.setBoolean(null, optimized);
             return;
         }
-        R2_BATCHING.setBoolean(null, true);
-        if (R2_ATOMLIB.equals("samplers")) {
+        if (R2_ATOMLIB.startsWith("combined")) {
+            boolean active = optimized && R2_ATOMLIB.equals("combined");
+            R2_BATCHING.setBoolean(null, active);
             var lookup = Class.forName("com.atom.lib.client.render.SamplerLookupMode").getDeclaredField("enabled");
             lookup.setAccessible(true);
-            lookup.setBoolean(null, optimized);
+            lookup.setBoolean(null, active);
+            callProbe(Class.forName("com.atom.lib.client.render.GlStateScope"), "setDirectTextureState", boolean.class, active);
+            callProbe(Class.forName("com.atom.lib.client.render.SkijaRenderBridge"), "setFastState", boolean.class, active);
+            return;
+        }
+        R2_BATCHING.setBoolean(null, true);
+        if (R2_ATOMLIB.equals("samplers") || R2_ATOMLIB.equals("samplers-aa")) {
+            var lookup = Class.forName("com.atom.lib.client.render.SamplerLookupMode").getDeclaredField("enabled");
+            lookup.setAccessible(true);
+            lookup.setBoolean(null, optimized && R2_ATOMLIB.equals("samplers"));
             return;
         }
         var bridge = Class.forName("com.atom.lib.client.render.SkijaRenderBridge");
