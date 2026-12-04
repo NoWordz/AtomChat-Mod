@@ -52,7 +52,7 @@ class FrontendContractCiTest(unittest.TestCase):
         self.assertEqual(["clean", "build", f"-PatomlibMavenRepo={repo}", "--no-daemon"], args[1:])
         self.assertTrue(args[0].endswith("gradlew.bat"))
         publish = command(project, repo, "windows", "publish", "Windows", "AMD64")
-        self.assertEqual(["publishMods", *args[3:]], publish[1:])
+        self.assertEqual(["publishMods", "--no-configuration-cache", *args[3:]], publish[1:])
 
     def test_linux_verification_is_not_a_distribution_job(self):
         project = self.root / "platforms/example"

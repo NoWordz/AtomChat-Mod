@@ -59,6 +59,9 @@ def command(project, maven, mode, operation, system, machine):
     args = [str(wrapper), *(["clean", "build"] if operation == "build" else ["publishMods"])]
     if mode == "linux-verify":
         args.append("-PatomchatFrontendLinuxVerification")
+    if mode == "windows" and operation == "publish":
+        # The Gradle store plugins access Project during task execution.
+        args.append("--no-configuration-cache")
     return [*args, f"-PatomlibMavenRepo={maven}", "--no-daemon"]
 
 

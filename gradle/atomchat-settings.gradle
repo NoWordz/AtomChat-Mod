@@ -52,4 +52,7 @@ if (System.getProperty('os.name').startsWith('Windows')) {
                 sceneOutput.get().file('current.fcs').asFile.absolutePath
     }
     tasks.named('check') { dependsOn pixelRegression }
+    tasks.matching { it.name in ['modrinth', 'curseforge'] || it.name.startsWith('publish') }.configureEach {
+        dependsOn pixelRegression
+    }
 }
