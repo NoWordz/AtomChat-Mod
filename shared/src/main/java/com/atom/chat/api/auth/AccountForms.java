@@ -87,6 +87,7 @@ public final class AccountForms {
                 }
                 if (attempt < request.lastAttempt()) return;
                 boolean accepted = verify(request.handler(), submission);
+                if (requests.get(player) != request) return;
                 requests.put(player, new Request(request.id(), accepted ? null : request.handler(), channel,
                         request.deadline(), attempt, accepted));
                 channel.send(player, AccountFormWire.result(request.id(), attempt, accepted));

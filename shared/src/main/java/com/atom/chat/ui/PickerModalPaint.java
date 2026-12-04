@@ -47,7 +47,7 @@ public final class PickerModalPaint {
         if (focused) {
             try (var ring = new Paint().setColor((alpha << 24) | (accent & 0x00FFFFFF))
                     .setMode(io.github.humbleui.skija.PaintMode.STROKE)
-                    .setStrokeWidth(UiTokens.s(1.5F)).setAntiAlias(true)) {
+                    .setStrokeWidth(LayoutTokens.FORM_FIELD_RING).setAntiAlias(true)) {
                 CornerGeometry.drawRRect(canvas, io.github.humbleui.types.RRect.makeXYWH(
                         rect.x(), rect.y(), rect.w(), rect.h(), radius), ring);
             }

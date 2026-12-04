@@ -53,7 +53,7 @@ public final class GlHudHint {
             glGetIntegerv(GL_VIEWPORT, viewport);
             if (viewport.get(0) != 0 || viewport.get(1) != 0
                     || viewport.get(2) != width || viewport.get(3) != height) return false;
-            var polygon = stack.mallocInt(2);
+            var polygon = stack.ints(GL_FILL, GL_FILL);
             glGetIntegerv(GL_POLYGON_MODE, polygon);
             if (polygon.get(0) != GL_FILL || polygon.get(1) != GL_FILL) return false;
             var color = stack.malloc(4);

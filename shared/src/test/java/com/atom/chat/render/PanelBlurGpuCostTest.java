@@ -32,6 +32,7 @@ class PanelBlurGpuCostTest {
             int position=GL20C.glGetAttribLocation(program,"Position");GL20C.glEnableVertexAttribArray(position);
             GL20C.glVertexAttribPointer(position,3,GL11C.GL_FLOAT,false,12,0L);
             try {
+                verifyCapacityEdge(program, spacing);
                 String target = Path.of("").toAbsolutePath().getFileName().toString();
                 var output = Path.of(System.getProperty("atomchat.repoRoot"),
                         "build/v098-perf/blur-gpu-" + target + ".csv");
@@ -46,6 +47,68 @@ class PanelBlurGpuCostTest {
                 Files.writeString(output, samples);
             } finally {GL15C.glDeleteBuffers(vbo);GL30C.glDeleteVertexArrays(vao);GL20C.glDeleteProgram(program);}
         } finally {GLFW.glfwMakeContextCurrent(0);GLFW.glfwDestroyWindow(window);GLFW.glfwTerminate();}
+    }
+
+    private static void verifyCapacityEdge(int program, int spacing) {
+        int validUv = GL20C.glGetUniformLocation(program, "u_ValidUv");
+        assertNotEquals(-1, validUv);
+        for (int[] size : new int[][]{{7, 9}, {15, 5}, {16, 11}}) {
+            var oldPixels = edgePixels(size[0], size[1], spacing, validUv, false);
+            var newPixels = edgePixels(size[0], size[1], spacing, validUv, true);
+            assertArrayEquals(oldPixels, newPixels, "visible output at " + size[0] + "x" + size[1]);
+        }
+        GL20C.glUniform2f(validUv, 0F, 0F);
+        GL15C.glBufferData(GL15C.GL_ARRAY_BUFFER, quad(1F, 1F), GL15C.GL_STATIC_DRAW);
+    }
+
+    private static byte[] edgePixels(int w, int h, int spacing, int validUv, boolean clamp) {
+        int capacity = 16;
+        int[] textures = {texture(capacity, capacity), texture(capacity, capacity)};
+        int[] buffers = {framebuffer(textures[0]), framebuffer(textures[1])};
+        try (var memory = org.lwjgl.system.MemoryStack.stackPush()) {
+            var input = memory.malloc(capacity * capacity * 4);
+            for (int y = 0; y < capacity; y++) for (int x = 0; x < capacity; x++) {
+                int sx = clamp ? x : Math.min(x, w - 1);
+                int sy = clamp ? y : Math.min(y, h - 1);
+                input.put((byte) (sx * 37 + sy * 7)).put((byte) (sx * 13 - sy * 41))
+                        .put((byte) (sx * 9 + sy * 97)).put((byte) 255);
+            }
+            input.flip();
+            GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, textures[0]);
+            GL11C.glTexSubImage2D(GL11C.GL_TEXTURE_2D, 0, 0, 0, capacity, capacity,
+                    GL11C.GL_RGBA, GL11C.GL_UNSIGNED_BYTE, input);
+            float u = (float) w / capacity, v = (float) h / capacity;
+            GL20C.glUniform2f(validUv, clamp ? u : 0F, clamp ? v : 0F);
+            GL15C.glBufferData(GL15C.GL_ARRAY_BUFFER, quad(2F * u - 1F, 2F * v - 1F), GL15C.GL_STATIC_DRAW);
+            GL11C.glViewport(0, 0, capacity, capacity);
+            GL11C.glDisable(GL11C.GL_BLEND);
+            GL11C.glDisable(GL11C.GL_SCISSOR_TEST);
+            for (int pass = 0; pass < KawaseBlur.PASSES; pass++) {
+                GL30C.glBindFramebuffer(GL30C.GL_FRAMEBUFFER, buffers[(pass + 1) % 2]);
+                GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, textures[pass % 2]);
+                GL20C.glUniform2f(spacing, KawaseBlur.spacing(pass, 1.33F), KawaseBlur.spacing(pass, .91F));
+                GL11C.glDrawArrays(GL11C.GL_TRIANGLES, 0, 6);
+                if (!clamp) {
+                    if (w < capacity) GL30C.glBlitFramebuffer(w - 1, 0, w, h, w, 0, capacity, h,
+                            GL11C.GL_COLOR_BUFFER_BIT, GL11C.GL_NEAREST);
+                    if (h < capacity) GL30C.glBlitFramebuffer(0, h - 1, capacity, h, 0, h, capacity, capacity,
+                            GL11C.GL_COLOR_BUFFER_BIT, GL11C.GL_NEAREST);
+                }
+            }
+            var pixels = memory.malloc(w * h * 4);
+            GL11C.glReadPixels(0, 0, w, h, GL11C.GL_RGBA, GL11C.GL_UNSIGNED_BYTE, pixels);
+            byte[] result = new byte[pixels.remaining()];
+            pixels.get(result);
+            assertEquals(GL11C.GL_NO_ERROR, GL11C.glGetError());
+            return result;
+        } finally {
+            for (int buffer : buffers) GL30C.glDeleteFramebuffers(buffer);
+            for (int texture : textures) GL11C.glDeleteTextures(texture);
+        }
+    }
+
+    private static float[] quad(float right, float top) {
+        return new float[]{-1, -1, 0, right, -1, 0, right, top, 0, -1, -1, 0, right, top, 0, -1, top, 0};
     }
     private static void measure(int deviceWidth, int deviceHeight, int divisor, int block,
                                 int spacing, StringBuilder samples) {

@@ -68,6 +68,13 @@ class GlHudHintTest {
                     assertEquals(GL_TEXTURE3, glGetInteger(GL_ACTIVE_TEXTURE));
                     assertEquals(GL_NO_ERROR, glGetError());
                     assertArrayEquals(expected, read(framebuffer));
+                    glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+                    try {
+                        assertFalse(fast.draw(new ChatShortcutHint.Raster(image, box, 1F), framebuffer, SIZE, SIZE, 1F));
+                        assertArrayEquals(expected, read(framebuffer));
+                    } finally {
+                        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+                    }
                 }
             } finally {
                 fast.release();

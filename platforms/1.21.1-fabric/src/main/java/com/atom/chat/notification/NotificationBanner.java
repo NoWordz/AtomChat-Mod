@@ -701,12 +701,12 @@ public final class NotificationBanner {
                 float btnY = y + (h - BUTTON_SIZE) / 2.0F;
                 float textX = avatarX + avatarSize + UiTokens.s(10);
                 float textEnd = interactive ? btnX - UiTokens.s(8) : x + w - padX;
-                boolean showJump = interactive && textEnd - textX >= UiTokens.s(48);
+                boolean showJump = interactive && textEnd - textX >= com.atom.chat.ui.LayoutTokens.BANNER_JUMP_MIN_ROOM;
                 if (showJump) {
                     drawIconCentered(canvas, com.atom.chat.render.DrawPrimitives.ICON_JUMP_MESSAGE_PATH,
-                            textEnd - UiTokens.s(7), y + h / 2F, UiTokens.s(13),
+                            textEnd - com.atom.chat.ui.LayoutTokens.BANNER_JUMP_INSET, y + h / 2F, com.atom.chat.ui.LayoutTokens.BANNER_JUMP_ICON,
                             UiTokens.onFloatSurfaceSecondary(fill));
-                    textEnd -= UiTokens.s(20);
+                    textEnd -= com.atom.chat.ui.LayoutTokens.BANNER_JUMP_LANE;
                 }
                 float textW = Math.max(UiTokens.s(20), textEnd - textX);
                 // One single-line row each, placed inside the box bannerHeight()

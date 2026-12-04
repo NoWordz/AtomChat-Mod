@@ -44,7 +44,7 @@ public final class AccountFormPanel {
     public UiLayout.Rect usernameCaret(float width, float height) {
         var layout = layout(width, height);
         var field = layout.username();
-        float inset = UiTokens.s(11.2F) * layout.scale();
+        float inset = LayoutTokens.AUTH_FORM_PADDING * .7F * layout.scale();
         var font = FontManager.font(UiTokens.FONT_BUTTON * layout.scale());
         float end = field.x() + inset + SkiaFontRenderer.getStringWidth(font, username.toString());
         return new UiLayout.Rect(Math.min(field.right() - inset, end), field.y(), 1F, field.h());
@@ -69,7 +69,7 @@ public final class AccountFormPanel {
         var body = FontManager.font(UiTokens.FONT_BUTTON * layout.scale());
         int alpha = Math.round(progress * 255F);
         float center = box.x() + box.w() / 2F;
-        float inset = UiTokens.s(16) * layout.scale();
+        float inset = LayoutTokens.AUTH_FORM_PADDING * layout.scale();
         PickerModalPaint.backdrop(canvas, new UiLayout.Rect(0F, 0F, width, height), progress);
         ConfirmationSurface.surface(canvas, box, progress);
         String mode = session.mode().name().toLowerCase(Locale.ROOT);
@@ -108,12 +108,12 @@ public final class AccountFormPanel {
         float advance = SkiaFontRenderer.getStringWidth(font, visible);
         if (focused && selectedAll && editable && advance > 0F) {
             CornerGeometry.drawRoundedRect(canvas, x, y - rect.h() * .30F, advance, rect.h() * .60F,
-                    UiTokens.s(2), UiTokens.withAlpha(accent, alpha * .45F));
+                    LayoutTokens.AUTH_CARET_GAP, UiTokens.withAlpha(accent, alpha * .45F));
         }
         SkiaFontRenderer.drawText(canvas, font, visible, x, SkiaFontRenderer.centerBaselineY(font, y), ink(alpha, 0xFFFFFF));
         if (focused && editable && Animations.caretVisible(now / 1_000_000L)) {
-            try (var caret = new Paint().setColor(ink(alpha, 0xFFFFFF)).setStrokeWidth(UiTokens.s(1.5F))) {
-                float cursor = Math.min(rect.right() - inset * .5F, x + advance + UiTokens.s(2));
+            try (var caret = new Paint().setColor(ink(alpha, 0xFFFFFF)).setStrokeWidth(LayoutTokens.FORM_FIELD_RING)) {
+                float cursor = Math.min(rect.right() - inset * .5F, x + advance + LayoutTokens.AUTH_CARET_GAP);
                 canvas.drawLine(cursor, y - rect.h() * .27F, cursor, y + rect.h() * .27F, caret);
             }
         }
@@ -127,16 +127,16 @@ public final class AccountFormPanel {
     private static int ink(int alpha, int rgb) { return (alpha << 24) | rgb; }
 
     private static Layout layout(float width, float height) {
-        float scale = Math.min(1F, Math.min(width / UiTokens.s(328), height / UiTokens.s(264)));
-        float w = UiTokens.s(300) * scale;
-        float h = UiTokens.s(240) * scale;
+        float scale = Math.min(1F, Math.min(width / LayoutTokens.AUTH_FORM_SAFE_W, height / LayoutTokens.AUTH_FORM_SAFE_H));
+        float w = LayoutTokens.AUTH_FORM_WIDTH * scale;
+        float h = LayoutTokens.AUTH_FORM_HEIGHT * scale;
         var box = new UiLayout.Rect((width - w) / 2F, (height - h) / 2F, w, h);
-        float pad = UiTokens.s(16) * scale;
-        float fieldHeight = UiTokens.s(30) * scale;
+        float pad = LayoutTokens.AUTH_FORM_PADDING * scale;
+        float fieldHeight = UiTokens.BUTTON_H * scale;
         float left = box.x() + pad;
         float inner = w - 2F * pad;
-        var user = new UiLayout.Rect(left, box.y() + UiTokens.s(70) * scale, inner, fieldHeight);
-        var password = new UiLayout.Rect(left, box.y() + UiTokens.s(129) * scale, inner, fieldHeight);
+        var user = new UiLayout.Rect(left, box.y() + LayoutTokens.AUTH_USER_FIELD_TOP * scale, inner, fieldHeight);
+        var password = new UiLayout.Rect(left, box.y() + LayoutTokens.AUTH_PASSWORD_FIELD_TOP * scale, inner, fieldHeight);
         float actionWidth = (inner - pad) / 2F;
         float buttonHeight = UiTokens.BUTTON_H * scale;
         float buttonY = box.bottom() - pad - buttonHeight;

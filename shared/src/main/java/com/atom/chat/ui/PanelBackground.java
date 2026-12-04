@@ -123,11 +123,11 @@ public final class PanelBackground {
         float straightHeight = outer.getBottom() - outer._radii[0] - straightTop;
         if (straightHeight <= 0F) return null;
 
-        float projection = Math.min(UiTokens.s(2.5F), Math.min(panel.w() * .02F, straightHeight * .12F));
+        float projection = Math.min(LayoutTokens.SHELL_KEY_PROJECTION, Math.min(panel.w() * .02F, straightHeight * .12F));
         float overlap = Math.min(rimWidth, projection);
-        float volumeHeight = Math.min(UiTokens.s(19F), straightHeight * .17F);
-        float gap = Math.min(UiTokens.s(5F), straightHeight * .06F);
-        float powerHeight = Math.min(UiTokens.s(26F), straightHeight * .23F);
+        float volumeHeight = Math.min(LayoutTokens.SHELL_VOLUME_H, straightHeight * .17F);
+        float gap = Math.min(LayoutTokens.SHELL_VOLUME_GAP, straightHeight * .06F);
+        float powerHeight = Math.min(LayoutTokens.SHELL_POWER_H, straightHeight * .23F);
         float volumeTop = straightTop + straightHeight * .12F;
         float powerTop = straightTop + straightHeight * .27F;
         float keyWidth = projection + overlap;
