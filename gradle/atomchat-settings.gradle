@@ -1,0 +1,55 @@
+def settings = new File(atomchatRepoRoot, "versions/frontend-contract/${projectDir.name}")
+def design = new File(settings, 'fields-candidate.fcl')
+def emitter = new File(atomchatRepoRoot, 'tools/java/EmitSettingsResources.java')
+def generatedResources = layout.buildDirectory.dir('generated/frontendContractResources')
+def launcher = javaToolchains.launcherFor(java.toolchain)
+
+def settingsCompiler = configurations.create('settingsCompiler') {
+    canBeConsumed = false
+}
+dependencies {
+    add(settingsCompiler.name, "com.atom.lib:atomlib-core:${atomlibVersion}")
+}
+
+def generateSettingsResources = tasks.register('generateSettingsResources', JavaExec) {
+    javaLauncher = launcher
+    classpath = settingsCompiler
+    mainClass = emitter.absolutePath
+    args design.absolutePath, generatedResources.get().asFile.absolutePath
+    inputs.files(design, emitter).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(generatedResources)
+}
+sourceSets.main.resources.srcDir(files(generatedResources).builtBy(generateSettingsResources))
+
+if (System.getProperty('os.name').startsWith('Windows')) {
+    def baseline = new File(settings, 'independent.fcs')
+    def clock = 'com.atom.lib.frontend.probe.FixedHeaderClockAgent'
+    def clockClass = clock.replace('.', '/')
+    def sceneOutput = layout.buildDirectory.dir('settings-pixel-regression')
+    sourceSets.test.java.srcDir(new File(atomchatRepoRoot, 'shared/src/frontendScene/java'))
+    dependencies {
+        testImplementation "com.atom.lib:atomlib-frontend-checker:${atomlibVersion}"
+    }
+
+    def sceneAgent = tasks.register('settingsSceneAgent', Jar) {
+        destinationDirectory = sceneOutput
+        archiveFileName = 'scene-agent.jar'
+        dependsOn tasks.named('testClasses')
+        from(sourceSets.test.output.classesDirs) {
+            include "${clockClass}.class", "${clockClass}\$*.class"
+        }
+        manifest.attributes('Premain-Class': clock)
+    }
+
+    def pixelRegression = tasks.register('settingsPixelRegression', JavaExec) {
+        group = 'verification'
+        description = 'Replay the settings scenes and compare pixels, interactions and sounds with their baseline.'
+        javaLauncher = launcher
+        dependsOn sceneAgent
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = 'com.atom.chat.config.SettingsPixelRegression'
+        args design.absolutePath, baseline.absolutePath, sceneAgent.get().archiveFile.get().asFile.absolutePath,
+                sceneOutput.get().file('current.fcs').asFile.absolutePath
+    }
+    tasks.named('check') { dependsOn pixelRegression }
+}

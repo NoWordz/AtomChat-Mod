@@ -77,8 +77,6 @@ jobs:
 
       - name: 导出验证和分发矩阵
         id: matrix
-        env:
-          CONTRACT_REVIEWED: ${{ vars.ATOMCHAT_FRONTEND_REVIEWED_REVISION }}
         run: python3 tools/frontend_contract_ci.py matrix "$RUNNER_TEMP/matrix.json"
 
   build:
@@ -137,8 +135,7 @@ jobs:
         env:
           PROJECT: ${{ matrix.project }}
           CONTRACT_MODE: ${{ matrix.mode }}
-          CONTRACT_REVIEWED: ${{ matrix.reviewed }}
-        run: python tools/frontend_contract_ci.py build "$PROJECT" "$RUNNER_TEMP/maven" --mode "$CONTRACT_MODE" --reviewed="$CONTRACT_REVIEWED" --dist dist
+        run: python tools/frontend_contract_ci.py build "$PROJECT" "$RUNNER_TEMP/maven" --mode "$CONTRACT_MODE" --dist dist
 
       - name: 上传分发包
         if: matrix.mode != 'linux-verify'
@@ -227,7 +224,6 @@ jobs:
     env:
       PROJECT: ${{ matrix.project }}
       CONTRACT_MODE: ${{ matrix.mode }}
-      CONTRACT_REVIEWED: ${{ matrix.reviewed }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -259,13 +255,13 @@ jobs:
       - name: 构建并检验商店归档
         if: inputs.target == '' || inputs.target == 'all' || inputs.target == matrix.target
         shell: bash
-        run: python tools/frontend_contract_ci.py build "$PROJECT" "$RUNNER_TEMP/maven" --mode "$CONTRACT_MODE" --reviewed="$CONTRACT_REVIEWED"
+        run: python tools/frontend_contract_ci.py build "$PROJECT" "$RUNNER_TEMP/maven" --mode "$CONTRACT_MODE"
 
-      # Reuse the verified build directory in the same job and pass the same reviewed revision.
+      # Reuse the verified build directory in the same job.
       - name: 发布到 Modrinth 与 CurseForge
         if: inputs.target == '' || inputs.target == 'all' || inputs.target == matrix.target
         shell: bash
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
-        run: python tools/frontend_contract_ci.py publish "$PROJECT" "$RUNNER_TEMP/maven" --mode "$CONTRACT_MODE" --reviewed="$CONTRACT_REVIEWED"
+        run: python tools/frontend_contract_ci.py publish "$PROJECT" "$RUNNER_TEMP/maven" --mode "$CONTRACT_MODE"

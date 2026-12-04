@@ -41,7 +41,8 @@
 
 - 继续运行普通三端test build、targets/JAR/bare及行为/原生像素回归；未跑或跳过不标通过
 - 不重录基线、删除回归测试或放宽像素容差来掩盖功能回归
-- Fabric CCB 每次部署使用 `tools/deploy_ccb.py`，传入独立审定的前端契约 Git 修订。它执行与 Windows CI 相同的 `clean build frontendContractCheck`，核对实际打入分发包的设计和准入清单，通过后备份并替换 CCB 的 AtomChat JAR。CCB 须已装同一构建输入的 AtomLib，部署时关闭实例。
+- Fabric CCB 部署使用 `tools/deploy_ccb.py`。它执行与 Windows CI 相同的 `clean build`，通过普通测试、设置场景像素回归与打包核验后备份并替换 CCB 的 AtomChat JAR。CCB 须已装同一构建输入的 AtomLib，部署时关闭实例。
+- Windows 三端继续回放现有设置场景，按原基线核对像素、动作与音效。打包使用已有的 AtomLib 设置设计和运行时清单格式。
 - SHA清单、独立trust、pre-commit、Gradle uiContractCheck和Windows只读门禁已按用户新指令取消，不再继续建设或激活
 
 ### 正式设置场景

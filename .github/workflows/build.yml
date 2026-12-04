@@ -15,6 +15,10 @@ on:
       - "docs/**"
   workflow_dispatch:
     inputs:
+      windows_settings_only:
+        description: 仅重跑 Forge 1.20.1 和 Fabric、NeoForge 1.21.1 的 Windows 分发构建
+        type: boolean
+        default: false
       atomlib_input_url:
         description: 'Explicit HTTPS Maven candidate archive (empty uses the configured input)'
         type: string
@@ -51,9 +55,11 @@ jobs:
       - name: 导出验证和分发矩阵
         id: matrix
         env:
-          CONTRACT_PR_BASE: ${{ github.event.pull_request.base.sha }}
-          CONTRACT_REVIEWED: ${{ vars.ATOMCHAT_FRONTEND_REVIEWED_REVISION }}
-        run: python3 tools/frontend_contract_ci.py matrix "$RUNNER_TEMP/matrix.json" --include-server-candidates
+          WINDOWS_SETTINGS_ONLY: ${{ inputs.windows_settings_only }}
+        run: |
+          options=(--include-server-candidates)
+          if [[ "$WINDOWS_SETTINGS_ONLY" == true ]]; then options+=(--windows-settings-only); fi
+          python3 tools/frontend_contract_ci.py matrix "$RUNNER_TEMP/matrix.json" "${options[@]}"
 
   build:
     name: 构建 ${{ matrix.target }} / ${{ matrix.mode }}
@@ -113,8 +119,7 @@ jobs:
         env:
           PROJECT: ${{ matrix.project }}
           CONTRACT_MODE: ${{ matrix.mode }}
-          CONTRACT_REVIEWED: ${{ matrix.reviewed }}
-        run: python tools/frontend_contract_ci.py build "$PROJECT" "$RUNNER_TEMP/maven" --mode "$CONTRACT_MODE" --reviewed="$CONTRACT_REVIEWED" --dist dist
+        run: python tools/frontend_contract_ci.py build "$PROJECT" "$RUNNER_TEMP/maven" --mode "$CONTRACT_MODE" --dist dist
 
       - name: 构建专服候选
         if: matrix.mode == 'server-candidate'

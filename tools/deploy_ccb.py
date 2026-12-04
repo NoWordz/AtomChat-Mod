@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Fabric CCB candidate with the reviewed frontend contract, then install it."""
+"""Build and verify the Fabric CCB candidate, then install it."""
 
 import argparse
 from datetime import datetime
@@ -12,7 +12,7 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
-from frontend_contract_ci import ROOT, command, publish_local_product, resolve, verify_product
+from frontend_contract_ci import ROOT, command, publish_local_product, verify_product
 
 
 TARGET = "1.21.1-fabric"
@@ -42,22 +42,20 @@ foreach ($client in $clients) {
     result.check_returncode()
 
 
-def build_candidate(project, maven, reviewed):
-    environment = os.environ.copy()
-    environment.pop("FCL_REVIEWED_REVISION", None)
-    tasks = command(project, maven, "strict", reviewed, "build", platform.system(), platform.machine())
-    subprocess.run(tasks, cwd=project, env=environment, check=True)
-    return verify_product(project, "strict", require_clean=False)
+def build_candidate(project, maven):
+    tasks = command(project, maven, "windows", "build", platform.system(), platform.machine())
+    subprocess.run(tasks, cwd=project, check=True)
+    return verify_product(project, "windows", require_clean=False)
 
 
-def install(instance, backup_root, product, atomlib_digest, reviewed):
+def install(instance, backup_root, product, atomlib_digest):
     mods = (instance / "mods").resolve(strict=True)
     if mods.parent != instance:
         raise ValueError("CCB mods directory must be inside the instance")
     libraries = list(mods.glob("atomlib-Fabric-1.21.1-*.jar"))
     old_products = list(mods.glob("atomchat-Fabric-1.21.1-*.jar"))
     if len(libraries) != 1 or digest(libraries[0]) != atomlib_digest:
-        raise ValueError("CCB must have the same AtomLib input used by the strict build")
+        raise ValueError("CCB must have the same AtomLib input used by the build")
     if len(old_products) != 1:
         raise ValueError("Expected one active AtomChat jar in CCB")
     previous, library = old_products[0], libraries[0]
@@ -87,7 +85,7 @@ def install(instance, backup_root, product, atomlib_digest, reviewed):
         retired = Path(staging) / "previous.jar"
         shutil.copy2(product, stage)
         if digest(stage) != artifact_digest:
-            raise ValueError("Staged AtomChat jar differs from the strict build")
+            raise ValueError("Staged AtomChat jar differs from the verified build")
         require_closed(instance)
         if any(digest(instance / relative) != saved for relative, saved in backed_up.items()):
             raise ValueError("CCB files changed during deployment")
@@ -101,7 +99,6 @@ def install(instance, backup_root, product, atomlib_digest, reviewed):
             receipt = {
                 "installed_at": now.isoformat(),
                 "instance": instance.as_posix(),
-                "reviewed_frontend_revision": reviewed,
                 "installed": {active.name: artifact_digest, library.name: atomlib_digest},
                 "backup": backed_up,
             }
@@ -124,21 +121,19 @@ def main():
     parser.add_argument("instance", type=Path)
     parser.add_argument("maven", type=Path)
     parser.add_argument("backup", type=Path)
-    parser.add_argument("--reviewed", required=True)
     parser.add_argument("--delivery-root", type=Path, help="checkout whose Fabric libs should receive the JAR")
     args = parser.parse_args()
     instance = args.instance.resolve(strict=True)
     if instance.name != "1.21.1-CCB":
         parser.error("the selected instance must be 1.21.1-CCB")
     require_closed(instance)
-    reviewed = resolve(ROOT, args.reviewed)
     lock = json.loads((ROOT / "versions/atomlib.json").read_text(encoding="utf-8"))
     delivery_project = ((args.delivery_root / "platforms" / TARGET).resolve(strict=True)
                         if args.delivery_root is not None else None)
-    product = build_candidate(ROOT / "platforms" / TARGET, args.maven.resolve(strict=True), reviewed)
+    product = build_candidate(ROOT / "platforms" / TARGET, args.maven.resolve(strict=True))
     if delivery_project is not None:
         print(publish_local_product(product, delivery_project))
-    print(install(instance, args.backup.resolve(), product, lock["sha256"][TARGET], reviewed))
+    print(install(instance, args.backup.resolve(), product, lock["sha256"][TARGET]))
 
 
 if __name__ == "__main__":

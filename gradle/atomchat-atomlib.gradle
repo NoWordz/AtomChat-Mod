@@ -45,8 +45,12 @@ repositories {
     exclusiveContent {
         forRepository { maven { name='AtomLibInput'; url=repositoryDir.toURI() } }
         // ForgeGradle serves a synthetic _mapped_ coordinate from its own
-        // repository; reserve only the original locked input for this repo.
-        filter { includeVersion(lock.group.toString(), definition.artifact.toString(), lock.version.toString()) }
+        // repository; reserve the original platform coordinate and settings tools here.
+        filter {
+            includeVersion(lock.group.toString(), definition.artifact.toString(), requiredVersion)
+            includeVersion(lock.group.toString(), 'atomlib-core', requiredVersion)
+            includeVersion(lock.group.toString(), 'atomlib-frontend-checker', requiredVersion)
+        }
     }
     exclusiveContent {
         forRepository { maven { name='AtomLibUpstream'; url='https://repo.maven.apache.org/maven2/' } }
@@ -91,12 +95,10 @@ tasks.register('verifyAtomLibInput') {
 }
 tasks.named('check') { dependsOn 'verifyAtomLibInput' }
 
-def productionContractPath = "versions/frontend-contract/${target}/contract.properties".toString()
-def productionContract = new File(atomchatRepoRoot, productionContractPath)
-def localContract = providers.gradleProperty('atomchatFrontendContract')
-// Enrolled Linux CI builds and tests without the Windows admission resources.
+def settingsDesign = new File(atomchatRepoRoot, "versions/frontend-contract/${target}/fields-candidate.fcl")
+// Linux verification retains its ordinary tests and never supplies release artifacts.
 if (providers.gradleProperty('atomchatFrontendLinuxVerification').isPresent()) {
-    if (System.getProperty('os.name') != 'Linux' || !productionContract.isFile() || localContract.isPresent()) {
+    if (System.getProperty('os.name') != 'Linux' || !settingsDesign.isFile()) {
         throw new GradleException('atomchatFrontendLinuxVerification requires a registered Linux verification build')
     }
     if (gradle.startParameter.taskNames != ['clean', 'build']) {
@@ -105,8 +107,6 @@ if (providers.gradleProperty('atomchatFrontendLinuxVerification').isPresent()) {
     tasks.matching { it.name.startsWith('publish') || it.name in ['modrinth', 'curseforge'] }.configureEach {
         doFirst { throw new GradleException('Linux verification archives cannot be published') }
     }
-} else if (localContract.isPresent() || productionContract.isFile()) {
-    ext.atomchatFrontendContractFile = localContract.isPresent() ? file(localContract.get()) : productionContract
-    ext.atomchatFrontendProductionPath = productionContractPath
-    apply from: new File(atomchatRepoRoot, 'gradle/atomchat-frontend-contract.gradle')
+} else if (settingsDesign.isFile()) {
+    apply from: new File(atomchatRepoRoot, 'gradle/atomchat-settings.gradle')
 }
