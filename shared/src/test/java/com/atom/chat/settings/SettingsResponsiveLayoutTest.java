@@ -11,6 +11,65 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SettingsResponsiveLayoutTest {
+    @Test void aboutLinkKeepsItsAccentOnTheValueAndDrawsANeutralJumpIcon() throws Exception {
+        var field = com.atom.chat.config.AtomChatConfig.class.getDeclaredField("instance");
+        field.setAccessible(true);
+        var previous = field.get(null);
+        var config = new com.atom.chat.config.AtomChatConfig();
+        config.textPrimaryColor = 0xFFF2F2F2;
+        field.set(null, config);
+        int accent = 0xFFEE6633;
+        var page = new SettingsSectionPage();
+        var row = SettingsSectionPage.Row.ofInfo(SettingsCatalog.aboutCoreRows().get(2));
+        var draw = SettingsSectionPage.class.getDeclaredMethod("drawInfo", io.github.humbleui.skija.Canvas.class,
+                SettingsSectionPage.Row.class, UiLayout.Rect.class, int.class);
+        draw.setAccessible(true);
+        try (var surface = Surface.makeRasterN32Premul(540, 200);
+             var bitmap = new io.github.humbleui.skija.Bitmap()) {
+            bitmap.allocN32Pixels(540, 200);
+            for (float width : new float[]{515, 185}) {
+                var box = new UiLayout.Rect(10, 10, width, 150);
+                var canvas = surface.getCanvas();
+                canvas.clear(0);
+                draw.invoke(page, canvas, row, box, accent);
+                assertTrue(surface.readPixels(bitmap, 0, 0));
+                int right = (int) (box.right() - UiTokens.SETTINGS_ROW_PAD);
+                int firstIconX = right - (int) UiTokens.SETTINGS_TILE_TITLE;
+                int neutralPixels = 0;
+                int accentPixels = 0;
+                int iconTop = (int) box.bottom();
+                int iconBottom = 0;
+                for (int y = (int) box.y(); y < box.bottom(); y++) {
+                    for (int x = (int) box.x(); x <= right; x++) {
+                        int ink = bitmap.getColor(x, y);
+                        if ((ink >>> 24) < 100) continue;
+                        if (x >= firstIconX && (ink & 0xFFFFFF) == (config.textPrimaryColor & 0xFFFFFF)) {
+                            neutralPixels++;
+                            iconTop = Math.min(iconTop, y);
+                            iconBottom = Math.max(iconBottom, y);
+                        }
+                        if (x < firstIconX && (ink & 0xFFFFFF) == (accent & 0xFFFFFF)) accentPixels++;
+                    }
+                }
+                assertTrue(neutralPixels >= 18, "the reserved trailing area contains visible neutral icon ink");
+                assertTrue(accentPixels > 0, "the actual link value follows the selected accent");
+                if (width > 500) {
+                    int oldLabelLeft = firstIconX - (int) UiTokens.s(62);
+                    int oldLabelRight = firstIconX - (int) UiTokens.s(5);
+                    for (int y = iconTop; y <= iconBottom; y++) {
+                        for (int x = oldLabelLeft; x <= oldLabelRight; x++) {
+                            int ink = bitmap.getColor(x, y);
+                            assertFalse((ink >>> 24) > 100 && (ink & 0xFFFFFF) == (config.textPrimaryColor & 0xFFFFFF),
+                                    "old action label ink at " + x + ", " + y);
+                        }
+                    }
+                }
+            }
+        } finally {
+            field.set(null, previous);
+        }
+    }
+
     @Test void crowdedSlidersKeepTheirTrackAndColorsFitBesideOneControl() {
         var page=new SettingsSectionPage();
         String title="Crowded ordinary control title";

@@ -8,6 +8,7 @@ import com.atom.lib.design.atomchat.SkiaDraw;
 import com.atom.lib.design.atomchat.UiTokens;
 import io.github.humbleui.skija.Canvas;
 import io.github.humbleui.skija.Paint;
+import io.github.humbleui.skija.Shader;
 import io.github.humbleui.types.RRect;
 
 /**
@@ -74,22 +75,17 @@ public final class PanelBackground {
 
     /** Inset the stroke centre and the corner token to place the rim over the panel tint. */
     public static void drawBezel(io.github.humbleui.skija.Canvas canvas, UiLayout.Rect panel) {
+        drawBezel(canvas, panel, Float.POSITIVE_INFINITY);
+    }
+
+    public static void drawBezel(Canvas canvas, UiLayout.Rect panel, float viewportWidth) {
         var config = com.atom.chat.config.AtomChatConfig.get();
         float width = renderOutlineInset();
         if (width <= 0 || panel.w() <= width || panel.h() <= width) return;
         float half = width / 2;
         int base = config.panelOutlineColor;
         int alpha = base & 0xFF000000;
-        var keys = sideKeys(panel, width);
-        if (keys != null) {
-            int keyColor = SkiaDraw.lerpColor(base, alpha, .18F);
-            try (var paint = new Paint().setColor(keyColor).setAntiAlias(CornerGeometry.ANTIALIAS)) {
-                canvas.drawRRect(keys.upperVolume(), paint);
-                canvas.drawRRect(keys.lowerVolume(), paint);
-                canvas.drawRRect(keys.power(), paint);
-            }
-        }
-        try (var light = io.github.humbleui.skija.Shader.makeLinearGradient(
+        try (var light = Shader.makeLinearGradient(
                 panel.x(), panel.y(), panel.x(), panel.bottom(),
                 // The outline is a coloured frame, so reflection must not bleach a dark choice grey.
                 new int[]{com.atom.lib.design.atomchat.SkiaDraw.lerpColor(base, alpha | 0x00FFFFFF, .045F),
@@ -101,41 +97,79 @@ public final class PanelBackground {
                 .setAntiAlias(CornerGeometry.ANTIALIAS).setShader(light)) {
             canvas.drawRRect(contour(panel, half), paint);
         }
+        var keys = sideKeys(panel, width, viewportWidth);
+        if (keys != null) drawSideKeys(canvas, keys, base);
+    }
+
+    private static void drawSideKeys(Canvas canvas, SideKeys keys, int rimColor) {
+        RRect volume = keys.upperVolume();
+        RRect power = keys.power();
+        int black = rimColor & 0xFF000000;
+        int white = black | 0x00FFFFFF;
+        // Light on the exposed cap rolls into a dark seam inside the outer part of the rim.
+        int[] finish = {SkiaDraw.lerpColor(rimColor, black, .14F),
+                SkiaDraw.lerpColor(rimColor, white, .27F),
+                SkiaDraw.lerpColor(rimColor, white, .12F),
+                SkiaDraw.lerpColor(rimColor, black, .37F), rimColor};
+        float[] stops = {0F, .26F, .53F, .84F, 1F};
+        try (var volumeFinish = Shader.makeLinearGradient(volume.getLeft(), 0, volume.getRight(), 0, finish, stops);
+             var powerFinish = Shader.makeLinearGradient(power.getRight(), 0, power.getLeft(), 0, finish, stops);
+             var paint = new Paint().setAntiAlias(CornerGeometry.ANTIALIAS)) {
+            paint.setShader(volumeFinish);
+            canvas.drawRRect(volume, paint);
+            canvas.drawRRect(keys.lowerVolume(), paint);
+            paint.setShader(powerFinish);
+            canvas.drawRRect(power, paint);
+        }
     }
 
     record SideKeys(RRect upperVolume, RRect lowerVolume, RRect power) {}
 
-    public static boolean containsFrame(UiLayout.Rect panel, float x, float y) {
+    public static boolean containsFrame(UiLayout.Rect panel, float viewportWidth, float x, float y) {
         if (panel.contains(x, y)) return true;
-        SideKeys keys = sideKeys(panel, renderOutlineInset());
+        SideKeys keys = sideKeys(panel, renderOutlineInset(), viewportWidth);
         return keys != null && (contains(keys.upperVolume(), x, y)
                 || contains(keys.lowerVolume(), x, y) || contains(keys.power(), x, y));
     }
 
     private static boolean contains(RRect key, float x, float y) {
-        return x >= key.getLeft() && x <= key.getRight() && y >= key.getTop() && y <= key.getBottom();
+        if (x < key.getLeft() || x > key.getRight() || y < key.getTop() || y > key.getBottom()) return false;
+        float radius = key._radii[0];
+        float dx = Math.max(0F, Math.max(key.getLeft() + radius - x, x - (key.getRight() - radius)));
+        float dy = Math.max(0F, Math.max(key.getTop() + radius - y, y - (key.getBottom() - radius)));
+        return dx * dx + dy * dy <= radius * radius;
     }
 
-    static SideKeys sideKeys(UiLayout.Rect panel, float rimWidth) {
+    static SideKeys sideKeys(UiLayout.Rect panel, float rimWidth, float viewportWidth) {
         if (rimWidth <= 0F || panel.w() <= rimWidth || panel.h() <= rimWidth) return null;
         RRect outer = contour(panel, 0F);
         float straightTop = outer.getTop() + outer._radii[0];
         float straightHeight = outer.getBottom() - outer._radii[0] - straightTop;
         if (straightHeight <= 0F) return null;
 
-        float projection = Math.min(LayoutTokens.SHELL_KEY_PROJECTION, Math.min(panel.w() * .02F, straightHeight * .12F));
-        float overlap = Math.min(rimWidth, projection);
-        float volumeHeight = Math.min(LayoutTokens.SHELL_VOLUME_H, straightHeight * .17F);
-        float gap = Math.min(LayoutTokens.SHELL_VOLUME_GAP, straightHeight * .06F);
-        float powerHeight = Math.min(LayoutTokens.SHELL_POWER_H, straightHeight * .23F);
+        // Scale the whole range by the frame proportions so wider outlines still grow on narrow panels.
+        float ratio = Math.min(1.5F, Math.min(panel.w() / LayoutTokens.SHELL_KEY_WIDTH_REFERENCE,
+                straightHeight / LayoutTokens.SHELL_KEY_HEIGHT_REFERENCE));
+        float projection = rimWidth * ratio;
+        float volumeHeight = Math.min(LayoutTokens.SHELL_VOLUME_H, straightHeight * .075F);
+        float gap = Math.min(LayoutTokens.SHELL_VOLUME_GAP, straightHeight * .023F);
+        float powerHeight = Math.min(LayoutTokens.SHELL_POWER_H, straightHeight * .102F);
         float volumeTop = straightTop + straightHeight * .12F;
-        float powerTop = straightTop + straightHeight * .27F;
-        float keyWidth = projection + overlap;
-        float volumeX = outer.getLeft() - projection;
-        float radius = projection / 2F;
-        return new SideKeys(RRect.makeXYWH(volumeX, volumeTop, keyWidth, volumeHeight, radius),
-                RRect.makeXYWH(volumeX, volumeTop + volumeHeight + gap, keyWidth, volumeHeight, radius),
-                RRect.makeXYWH(outer.getRight() - overlap, powerTop, keyWidth, powerHeight, radius));
+        float powerTop = straightTop + straightHeight * .20F;
+        float leftRoom = Math.max(0F, outer.getLeft());
+        float rightRoom = Math.max(0F, viewportWidth - outer.getRight());
+        return new SideKeys(sideKey(outer.getLeft(), volumeTop, volumeHeight, projection, rimWidth, leftRoom, false),
+                sideKey(outer.getLeft(), volumeTop + volumeHeight + gap, volumeHeight, projection, rimWidth, leftRoom, false),
+                sideKey(outer.getRight(), powerTop, powerHeight, projection, rimWidth, rightRoom, true));
+    }
+
+    private static RRect sideKey(float edge, float top, float height, float projection,
+                                 float rimWidth, float outsideRoom, boolean right) {
+        float exposed = Math.min(projection, outsideRoom);
+        float seat = Math.min(rimWidth * .9F, Math.min(rimWidth * .6F, projection * .4F) + projection - exposed);
+        float width = exposed + seat;
+        float radius = Math.min(width * .42F, height / 2F);
+        return RRect.makeXYWH(edge - (right ? seat : exposed), top, width, height, radius);
     }
 
     /** Clip panel-local overlays to the rendered shell. The caller owns canvas save/restore. */

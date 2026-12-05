@@ -11,6 +11,101 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PanelBezelContourTest {
+    @Test void darkFrameShowsTwoVolumeCapsAndOneLongerSideCap() throws Exception {
+        var field = AtomChatConfig.class.getDeclaredField("instance");
+        field.setAccessible(true);
+        var previousConfig = field.get(null);
+        var config = new AtomChatConfig();
+        config.panelOutlineColor = 0xFF161C26;
+        config.setPanelOutlineWidth(4F);
+        field.set(null, config);
+        var panel = new UiLayout.Rect(26, 24, 320, 560);
+        try (var surface = Surface.makeRasterN32Premul(380, 620); var bitmap = new Bitmap()) {
+            var canvas = surface.getCanvas();
+            int world = 0xFF84ABDE;
+            canvas.clear(world);
+            PanelBackground.drawBezel(canvas, panel);
+            bitmap.allocN32Pixels(380, 620);
+            assertTrue(surface.readPixels(bitmap, 0, 0));
+            var keys = PanelBackground.sideKeys(panel, PanelBackground.renderOutlineInset(), 380F);
+            assertNotNull(keys);
+            int left = (int) panel.x() - (int) UiTokens.s(4F);
+            int right = (int) panel.right() + (int) UiTokens.s(4F) - 1;
+            int volumeRows = assertKeyFace(bitmap, keys.upperVolume(), left, (int) panel.x(), world);
+            assertEquals(volumeRows, assertKeyFace(bitmap, keys.lowerVolume(), left, (int) panel.x(), world), 1);
+            assertTrue(assertKeyFace(bitmap, keys.power(), right, (int) panel.right() - 1, world) > volumeRows);
+            int gap = (int) ((keys.upperVolume().getBottom() + keys.lowerVolume().getTop()) / 2F);
+            assertEquals(world, bitmap.getColor(left, gap), "a visible gap separates the volume keys");
+            assertTrue(PanelBackground.containsFrame(panel, 380F, left + .5F, keyCenter(keys.upperVolume()) + .5F));
+            assertFalse(PanelBackground.containsFrame(panel, 380F, left + .5F, gap + .5F));
+            assertFalse(PanelBackground.containsFrame(panel, 380F,
+                    keys.upperVolume().getLeft() + .1F, keys.upperVolume().getTop() + .1F),
+                    "the game visible outside the cap's round corner can close the panel");
+            int previousLeftDepth = 0;
+            int previousRightDepth = 0;
+            for (float width : new float[]{1F, 2F, 4F, 6F}) {
+                config.setPanelOutlineWidth(width);
+                canvas.clear(world);
+                PanelBackground.drawBezel(canvas, panel);
+                assertTrue(surface.readPixels(bitmap, 0, 0));
+                int leftDepth = 0;
+                int rightDepth = 0;
+                for (int x = 0; x < panel.x(); x++) {
+                    if (bitmap.getColor(x, keyCenter(keys.upperVolume())) != world) leftDepth++;
+                }
+                for (int x = (int) panel.right(); x < 380; x++) {
+                    if (bitmap.getColor(x, keyCenter(keys.power())) != world) rightDepth++;
+                }
+                assertTrue(leftDepth > previousLeftDepth, "volume key projection follows outline width " + width);
+                assertTrue(rightDepth > previousRightDepth, "power key projection follows outline width " + width);
+                assertEquals(leftDepth, rightDepth, 1);
+                previousLeftDepth = leftDepth;
+                previousRightDepth = rightDepth;
+            }
+            var narrow = new UiLayout.Rect(25F, 24F, 256F, 460F);
+            var widthFive = PanelBackground.sideKeys(narrow, UiTokens.s(5F), 320F);
+            var widthSix = PanelBackground.sideKeys(narrow, UiTokens.s(6F), 320F);
+            assertTrue(widthSix.upperVolume().getLeft() < widthFive.upperVolume().getLeft());
+            assertTrue(widthSix.power().getRight() > widthFive.power().getRight());
+            var flush = new UiLayout.Rect(0F, 24F, 320F, 560F);
+            var flushKeys = PanelBackground.sideKeys(flush, PanelBackground.renderOutlineInset(), 320F);
+            assertEquals(0F, flushKeys.upperVolume().getLeft());
+            assertEquals(320F, flushKeys.power().getRight(), .001F);
+            canvas.clear(world);
+            PanelBackground.drawBezel(canvas, flush, 320F);
+            assertTrue(surface.readPixels(bitmap, 0, 0));
+            assertNotEquals(bitmap.getColor(1, gap), bitmap.getColor(1, keyCenter(flushKeys.upperVolume())));
+            config.halfScreenMode = true;
+            assertFalse(PanelBackground.containsFrame(panel, 380F, left + .5F, keyCenter(keys.upperVolume()) + .5F));
+            canvas.clear(world);
+            PanelBackground.drawBezel(canvas, panel);
+            assertTrue(surface.readPixels(bitmap, 0, 0));
+            assertEquals(world, bitmap.getColor(left, keyCenter(keys.upperVolume())));
+            config.halfScreenMode = false;
+            config.setPanelOutlineWidth(0F);
+            assertFalse(PanelBackground.containsFrame(panel, 380F, left + .5F, keyCenter(keys.upperVolume()) + .5F));
+        } finally {
+            field.set(null, previousConfig);
+        }
+    }
+
+    private static int assertKeyFace(Bitmap bitmap, RRect key, int outside, int joint, int world) {
+        int center = keyCenter(key);
+        int face = bitmap.getColor(outside, center);
+        int seat = bitmap.getColor(joint, center);
+        assertNotEquals(world, face, "cap should visibly project beyond the frame");
+        assertTrue((face >> 16 & 255) >= (seat >> 16 & 255) + 12, "a highlight separates the cap from its seat");
+        int rows = 0;
+        for (int y = (int) key.getTop(); y < key.getBottom(); y++) {
+            if (bitmap.getColor(outside, y) != world) rows++;
+        }
+        return rows;
+    }
+
+    private static int keyCenter(RRect key) {
+        return (int) ((key.getTop() + key.getBottom()) / 2F);
+    }
+
     @Test void bezelRetainsFractionalInnerEdgeAndCornerCoverage() throws Exception {
         var field = AtomChatConfig.class.getDeclaredField("instance");
         field.setAccessible(true);

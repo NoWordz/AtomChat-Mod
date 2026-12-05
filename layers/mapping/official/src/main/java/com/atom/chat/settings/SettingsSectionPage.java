@@ -764,7 +764,7 @@ public final class SettingsSectionPage {
             case INFO -> {
                 title = tr(row.info().titleKey()); desc = row.info().value();
                 if (row.info().isLink()) {
-                    reserved = SkiaFontRenderer.getStringWidth(titleFont, tr("atomchat.settings.about.open")) + s(12);
+                    reserved = AboutLinkAction.reservedWidth(titleFont, tr("atomchat.settings.about.open"));
                     controlH = SkiaFontRenderer.getHeight(titleFont);
                 }
             }
@@ -943,9 +943,8 @@ public final class SettingsSectionPage {
             case INFO -> {
                 float reserved = 0.0F;
                 if (row.info().isLink()) {
-                    Font hintFont = FontManager.font(UiTokens.SETTINGS_TILE_TITLE);
-                    reserved = SkiaFontRenderer.getStringWidth(hintFont,
-                            tr("atomchat.settings.about.open")) + s(12);
+                    reserved = AboutLinkAction.reservedWidth(FontManager.font(UiTokens.SETTINGS_TILE_TITLE),
+                            tr("atomchat.settings.about.open"));
                 }
                 yield Math.max(0.0F, rowW - padX * 2.0F - reserved);
             }
@@ -3365,26 +3364,23 @@ public final class SettingsSectionPage {
     }
 
     private void drawInfo(Canvas canvas, Row row, UiLayout.Rect rect, int accent) {
+        boolean link = row.info().isLink();
+        Font titleFont = FontManager.font(UiTokens.SETTINGS_TILE_TITLE);
         CompactText compact = compactText(row, rect.w());
         if (compact != null) {
-            drawCompactText(canvas, rect, compact, row.info().isLink() ? accent : sec(200));
-            if (row.info().isLink()) SkiaFontRenderer.drawTextRight(canvas,
-                    FontManager.font(UiTokens.SETTINGS_TILE_TITLE), tr("atomchat.settings.about.open"),
-                    rect.right() - UiTokens.SETTINGS_ROW_PAD,
-                    rect.bottom() - UiTokens.SETTINGS_ROW_PAD - compact.controlH() / 2.0F, accent);
+            drawCompactText(canvas, rect, compact, link ? accent : sec(200));
+            if (link) {
+                AboutLinkAction.draw(canvas, rect,
+                        rect.bottom() - UiTokens.SETTINGS_ROW_PAD - compact.controlH() / 2.0F, textPrimary());
+            }
             return;
         }
-        Font titleFont = FontManager.font(UiTokens.SETTINGS_TILE_TITLE);
         Font valueFont = FontManager.font(UiTokens.SETTINGS_TILE_SUB);
         float textX = rect.x() + UiTokens.SETTINGS_ROW_PAD;
         float maxW = rect.w() - UiTokens.SETTINGS_ROW_PAD * 2.0F;
-        boolean link = row.info().isLink();
-        // Reserve room for the right-aligned "opens a browser" hint so a long
-        // value can never run under it.
-        float valueMaxW = maxW;
-        if (link) {
-            valueMaxW -= SkiaFontRenderer.getStringWidth(titleFont, tr("atomchat.settings.about.open")) + s(12);
-        }
+        float valueMaxW = link
+                ? Math.max(1F, maxW - AboutLinkAction.reservedWidth(titleFont, tr("atomchat.settings.about.open")))
+                : maxW;
 
         SkiaFontRenderer.drawText(canvas, titleFont,
                 SkiaFontRenderer.truncate(titleFont, tr(row.info().titleKey()), maxW), textX,
@@ -3394,9 +3390,7 @@ public final class SettingsSectionPage {
         String valueText = row.info().value();
         boolean valueFits = valueMaxW <= 0.0F
                 || SkiaFontRenderer.getStringWidth(valueFont, valueText) <= valueMaxW;
-        // Link affordance = colour plus underline, so it stays distinct from
-        // the grey non-link values on the same page. The right-aligned hint
-        // tells the user the whole card is clickable before they try it.
+        // The link value follows the accent; the action uses the ordinary foreground.
         if (valueFits) {
             SkiaFontRenderer.drawText(canvas, valueFont, valueText, textX,
                     SkiaFontRenderer.centerBaselineY(valueFont, rect.y() + s(37)),
@@ -3426,13 +3420,7 @@ public final class SettingsSectionPage {
             }
         }
         if (link) {
-            // Full-weight and vertically centred: it is the card's call to
-            // action, not a footnote.
-            String hint = tr("atomchat.settings.about.open");
-            Font hintFont = FontManager.font(UiTokens.SETTINGS_TILE_TITLE);
-            SkiaFontRenderer.drawTextRight(canvas, hintFont, hint,
-                    rect.right() - UiTokens.SETTINGS_ROW_PAD,
-                    rect.y() + rect.h() / 2.0F, accent);
+            AboutLinkAction.draw(canvas, rect, rect.y() + rect.h() / 2.0F, textPrimary());
         }
     }
 

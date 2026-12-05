@@ -1,5 +1,14 @@
 # AtomChat 当前状态
 
+## 2026-12-05 · Preview.r2 八端候选
+
+- `1.0.0-Preview.r2` 已接入八个构建目标。聊天框与横幅共用 HUD 布局编辑器，聊天 HUD 进入右半屏时自动镜像。同步更新账号表单、会话卡片高亮、跳转与传送图标、面板动效和外部释放行为。
+- 关于页的「点击跳转」改为开口圆角框与右上箭头。链接值跟随强调色，整行继续可点击。传送与分享坐标共用定位针。
+- 普通面板按手机边框绘制两枚音量键和一枚较长的电源键。键帽随描边宽度变化，贴屏时在边框内保留键帽，半屏或关闭描边时不绘制。
+- 客户端最低依赖为同 Minecraft 版本和加载器的 AtomLib 0.8.0。Windows 三端设置回放和完整八端 CI 通过。 [AtomLib 前端契约锁](https://github.com/NoWordz/AtomLib-Mod/actions/runs/47325459823) · [Windows 三端回放](https://github.com/NoWordz/AtomChat-Mod/actions/runs/47357984745) · [八端构建](https://github.com/NoWordz/AtomChat-Mod/actions/runs/47357994617)
+- Fabric 1.21.1 OpenGL 的隔离性能组合搭配 AtomLib 0.8.1 性能候选。两轮共 12 对比较，HUD 平均 FPS 提升 34.25%，聊天面板提升 14.41%，两项 p95 帧时均下降。文字面板、媒体面板和聊天 HUD 的固定画面逐像素一致。
+- 26.3 已实测原版 Vulkan 的 HUD、面板和窗口缩放恢复。配 AtomLib 0.8.0，六对 r1/r2 测试中 HUD 和面板的 95% 置信区间均跨零。该后端的帧率收益尚未证实。
+
 ## 2026-12-04 · Windows 三端恢复打包
 
 - 移除了 AtomChat 对旧界面方法快照和独立审定提交的依赖。设置设计和运行时清单继续使用 AtomLib 0.8.0 的格式，三端新生成的两份资源均与已发布 r1 包中的字节一致。
