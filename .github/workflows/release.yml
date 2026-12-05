@@ -60,9 +60,15 @@ jobs:
           fetch-depth: 0
 
       - name: 校验版本和归档规则
+        shell: bash
         run: |
-          python3 tools/verify_targets.py --matrix-out "$RUNNER_TEMP/matrix.json"
+          version="$(sed -n 's/^mod_version=//p' gradle.properties)"
+          options=()
+          # The Fabric 1.20.1 preview has a verified matching AtomLib input.
+          if [[ "$version" == *-Preview* ]]; then options+=(--include-local-candidates); fi
+          python3 tools/verify_targets.py --matrix-out "$RUNNER_TEMP/matrix.json" "${options[@]}"
           python3 tools/test_verify_jars.py
+          if [[ "$version" == *-Preview* ]]; then python3 tools/test_frontend_contract_ci.py; fi
 
       - name: 校验仓库版本号与标签一致
         if: startsWith(github.ref, 'refs/tags/v')
@@ -120,6 +126,11 @@ jobs:
           ATOMLIB_INPUT_SHA256: ${{ matrix.mode != 'fabric-port' && (inputs.atomlib_input_sha256 || (matrix.mode != 'legacy' && vars.ATOMLIB_INPUT_SHA256)) || '' }}
           ATOMLIB_LOCK: ${{ matrix.mode == 'fabric-port' && 'versions/atomlib-fabric-ports.json' || 'versions/atomlib.json' }}
         run: python tools/fetch_atomlib_input.py --lock "$ATOMLIB_LOCK" --url "$ATOMLIB_INPUT_URL" --sha256 "$ATOMLIB_INPUT_SHA256" --output "$RUNNER_TEMP/atomlib-input-path"
+
+      - name: 获取并认证 Fabric 1.20.1 的 AtomLib
+        if: matrix.mode == 'fabric-1201-validation'
+        shell: bash
+        run: python tools/frontend_contract_ci.py prepare-fabric-1201 "$RUNNER_TEMP/maven"
 
       - name: Linux 构建与测试
         if: matrix.mode == 'linux-verify'
@@ -205,6 +216,19 @@ jobs:
           draft: false
           # 带后缀的标签（-rc1 / -beta / -alpha）就是预发布
           prerelease: ${{ contains(github.ref_name, '-') }}
+
+      - name: 下载已发布附件并核对 SHA-256
+        if: contains(github.ref_name, '-Preview')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern '*.jar' --dir release-readback
+          (cd release-out && sha256sum -- *.jar) > release-expected.sha256
+          (cd release-readback && sha256sum -- *.jar) > release-readback.sha256
+          diff -u release-expected.sha256 release-readback.sha256
+          cat release-readback.sha256
 
   publish:
     name: 发布到商店 ${{ matrix.target }}

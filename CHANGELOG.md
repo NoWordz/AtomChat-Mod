@@ -1,5 +1,57 @@
 # Changelog
 
+## v1.0.0-Preview.r2
+
+**新增**
+
+- 聊天框和通知横幅共用 HUD 布局编辑器。两个组件可独立拖动、设置锚点和保存位置。聊天框移到屏幕右半边时，头像、气泡、图标和按键提示随之镜像，文字阅读顺序保留。
+- 从「外观与交互 → 布局」打开 HUD 编辑器，也可从「聊天与通知」直达。
+- 新增供服务器扩展选择接入的账号弹窗，支持登录、注册和绑定。需要加密连接或由扩展提供可信的加密传输，收到成功结果后自动关闭。
+
+**更改**
+
+- 会话卡片各自过渡到悬停和高亮状态，鼠标扫过列表时衔接更平滑。
+- 常规面板的滑动动画统一改为由下往上入场，半屏沿用原滑动方向。
+- 「传送」与「分享坐标」共用定位针，通知横幅使用消息跳转符号。关于页以外链图标替代「点击跳转」，链接值和下划线跟随强调色。
+
+**修复**
+
+- 在面板外按下并松开鼠标才关闭面板。按下后将指针拖回面板内再松开时，面板保持打开。
+
+**性能**
+
+- 减少聊天 HUD 和面板的 OpenGL 状态切换与模糊绘制开销。
+
+**说明**
+
+- 提供八个 Minecraft 与加载器组合的安装包。客户端需要同 Minecraft 版本和加载器的 AtomLib 0.8.0 或更新版本。
+
+----
+
+**Added**
+
+- Chat HUD and notification banners share one layout editor. Drag, anchor, and save each independently. Moving the chat HUD to the right half of the screen mirrors avatars, bubbles, icons, and key hints while preserving text direction.
+- Open the HUD editor from Appearance & Interaction → Layout, or use the shortcut under Chat & Notifications.
+- Server extensions can opt into an account dialog for sign-in, registration, or account linking. It requires an encrypted connection or trusted encrypted transport supplied by the extension and closes automatically after a successful response.
+
+**Changed**
+
+- Conversation cards animate their hover highlights independently for smoother transitions as the pointer moves through the list.
+- In slide mode, the regular panel enters from the bottom. The half-screen panel retains its original slide direction.
+- Teleport and Share Coordinates share the location pin, and notification banners use a jump-to-message icon. About page links use an external-link icon in place of the action label. Link values and underlines follow the accent color.
+
+**Fixed**
+
+- The panel closes when the pointer is pressed and released outside it. Dragging the pointer back inside before releasing keeps it open.
+
+**Performance**
+
+- Reduced OpenGL state changes and blur rendering overhead in the chat HUD and panel.
+
+**Notes**
+
+- Installation JARs cover eight Minecraft and loader combinations. Clients require AtomLib 0.8.0 or later for the matching Minecraft version and loader.
+
 ## v1.0.0-Preview.r1
 
 **新增**

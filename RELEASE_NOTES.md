@@ -1,5 +1,23 @@
 # Release Notes
 
+## v1.0.0-Preview.r2
+
+- 聊天框和通知横幅共用 HUD 布局编辑器。两个组件可独立拖动，聊天框移到右半屏时会自动镜像。
+- 改善会话卡片高亮过渡。滑动模式下，常规面板由下向上滑入。在面板外按下并松开才关闭。
+- 传送复用坐标定位针，关于页改用外链图标，网页链接随强调色。
+- 启用服务器扩展后，可以通过加密连接使用登录、注册和账号绑定弹窗。
+- 减少聊天 HUD 和面板的 OpenGL 绘制开销。
+- 八端客户端需安装同 Minecraft 版本、同加载器的 AtomLib 0.8.0 或更新版本。
+
+----
+
+- Chat HUD and notification banners share a layout editor, with independent dragging and automatic mirroring for the chat HUD on the right side.
+- Conversation cards have smoother hover highlights. In slide mode, the regular panel enters from the bottom. A press and release outside closes the panel.
+- Teleport uses the coordinate pin. The About page uses external-link icons and accent-colored links.
+- Server extensions can enable encrypted sign-in, registration, and account-linking dialogs.
+- Reduced OpenGL rendering overhead in the chat HUD and panel.
+- All eight client builds require AtomLib 0.8.0 or later for the matching Minecraft version and loader.
+
 ## v1.0.0-Preview.r1
 
 **新增**
