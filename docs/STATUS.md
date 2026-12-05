@@ -1,12 +1,13 @@
 # AtomChat 当前状态
 
-## 2026-12-05 · Preview.r2 八端候选
+## 2026-12-05 · Preview.r2 八端已发布
 
 - `1.0.0-Preview.r2` 已接入八个构建目标。聊天框与横幅共用 HUD 布局编辑器，聊天 HUD 进入右半屏时自动镜像。同步更新账号表单、会话卡片高亮、跳转与传送图标、面板动效和外部释放行为。
 - 关于页的「点击跳转」改为开口圆角框与右上箭头。链接值跟随强调色，整行继续可点击。传送与分享坐标共用定位针。
 - 面板保留原有描边。按用户最新决定撤掉音量键和电源键装饰。
 - 客户端最低依赖为同 Minecraft 版本和加载器的 AtomLib 0.8.0。最终候选 `6897db48` 的 Windows 三端各通过 196 个零容差设置场景，完整八端 CI 在重跑后 12 项均通过。 [AtomLib 前端契约锁](https://github.com/NoWordz/AtomLib-Mod/actions/runs/47325459823) · [八端构建与三端回放](https://github.com/NoWordz/AtomChat-Mod/actions/runs/47487409145)
 - 最终候选已部署到八个测试目标并核对安装包摘要。CCB 使用 AtomLib 0.8.1，26.2 使用独立的 `26.2-AtomChat-Preview-r2` 实例以保留 IRC 联调环境。
+- GitHub 预览版 `v1.0.0-Preview.r2` 已公开。Release 工作流重跑 NeoForge Linux 验证后通过，从发布页下载的八份 AtomChat 和八份配套 AtomLib 0.8.0 均与构建产物的 SHA-256 一致。 [GitHub Release](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.0.0-Preview.r2) · [Release 工作流](https://github.com/NoWordz/AtomChat-Mod/actions/runs/47491506705)
 - Fabric 1.21.1 OpenGL 的隔离性能组合搭配 AtomLib 0.8.1 性能候选。两轮共 12 对比较，HUD 平均 FPS 提升 34.25%，聊天面板提升 14.41%，两项 p95 帧时均下降。文字面板、媒体面板和聊天 HUD 的固定画面逐像素一致。
 - 26.3 已实测原版 Vulkan 的 HUD、面板和窗口缩放恢复。配 AtomLib 0.8.0，六对 r1/r2 测试中 HUD 和面板的 95% 置信区间均跨零。该后端的帧率收益尚未证实。
 
