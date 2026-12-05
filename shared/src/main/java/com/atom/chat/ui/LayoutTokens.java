@@ -26,11 +26,6 @@ public final class LayoutTokens {
     private static final float BANNER_JUMP_ICON_LOGICAL = 13;
     private static final float BANNER_JUMP_INSET_LOGICAL = 7;
     private static final float BANNER_JUMP_LANE_LOGICAL = 20;
-    private static final float SHELL_VOLUME_H_LOGICAL = 33F;
-    private static final float SHELL_VOLUME_GAP_LOGICAL = 7F;
-    private static final float SHELL_POWER_H_LOGICAL = 46F;
-    private static final float SHELL_KEY_WIDTH_REFERENCE_LOGICAL = 170F;
-    private static final float SHELL_KEY_HEIGHT_REFERENCE_LOGICAL = 110F;
     private static final float ABOUT_LINK_GAP_LOGICAL = 12F;
     private static final float FORM_FIELD_RING_LOGICAL = 1.5F;
     private static final float AUTH_FORM_WIDTH_LOGICAL = 300;
@@ -44,11 +39,6 @@ public final class LayoutTokens {
     public static final float BANNER_JUMP_ICON = UiTokens.s(BANNER_JUMP_ICON_LOGICAL);
     public static final float BANNER_JUMP_INSET = UiTokens.s(BANNER_JUMP_INSET_LOGICAL);
     public static final float BANNER_JUMP_LANE = UiTokens.s(BANNER_JUMP_LANE_LOGICAL);
-    public static final float SHELL_VOLUME_H = UiTokens.s(SHELL_VOLUME_H_LOGICAL);
-    public static final float SHELL_VOLUME_GAP = UiTokens.s(SHELL_VOLUME_GAP_LOGICAL);
-    public static final float SHELL_POWER_H = UiTokens.s(SHELL_POWER_H_LOGICAL);
-    public static final float SHELL_KEY_WIDTH_REFERENCE = UiTokens.s(SHELL_KEY_WIDTH_REFERENCE_LOGICAL);
-    public static final float SHELL_KEY_HEIGHT_REFERENCE = UiTokens.s(SHELL_KEY_HEIGHT_REFERENCE_LOGICAL);
     public static final float ABOUT_LINK_GAP = UiTokens.s(ABOUT_LINK_GAP_LOGICAL);
     public static final float FORM_FIELD_RING = UiTokens.s(FORM_FIELD_RING_LOGICAL);
     public static final float AUTH_FORM_WIDTH = UiTokens.s(AUTH_FORM_WIDTH_LOGICAL);

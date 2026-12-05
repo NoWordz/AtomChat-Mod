@@ -922,7 +922,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
     private InputHandler outsidePanelInput() {
         return new com.atom.chat.ui.input.OutsidePanelInput(new com.atom.chat.ui.input.OutsidePanelInput.Host() {
             public UiLayout.Rect panelRect() { return layout().rect(); }
-            public boolean panelContains(float x, float y) { return PanelBackground.containsFrame(panelRect(), vw(), x, y); }
+            public boolean panelContains(float x, float y) { return panelRect().contains(x, y); }
             public boolean dismissalAllowed() {
                 return panelEditor == null && !colorPicker.isActive() && !imagePreview.isActive()
                         && !imageCropper.isActive() && !settingsSectionPage.confirmation().isActive();
@@ -3440,7 +3440,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
      * respected, even when its contrast against the panel is low.
      */
     private void drawBezel(Canvas canvas, UiLayout layout) {
-        PanelBackground.drawBezel(canvas, layout.rect(), vw());
+        PanelBackground.drawBezel(canvas, layout.rect());
     }
 
     private UiLayout rootLayout() {
