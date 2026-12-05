@@ -134,9 +134,82 @@ def version_ids(names, types, versions):
     return ids
 
 
+def github_jar(repo, tag, name, path):
+    url = f"https://github.com/{repo}/releases/download/{quote(tag)}/{quote(name)}"
+    subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location",
+                    "--retry", "2", "--max-time", "75", "--retry-max-time", "150",
+                    "--output", str(path), url], check=True)
+
+
+def checked_digest(path, expected):
+    with path.open("rb") as stream:
+        digest = file_digest(stream, "sha256").hexdigest()
+    if digest != expected:
+        raise ValueError(f"Checksum mismatch for {path.name}")
+    return digest
+
+
+def staged_atomlib(args, directory, expected):
+    tag = args.atomlib
+    draft_repo = PROJECTS["atomchat"][0]
+    release = json.loads(subprocess.check_output([
+        "gh", "api", f"repos/{draft_repo}/releases/{args.atomlib_draft_id}",
+    ], encoding="utf-8"))
+    if not release["draft"] or release["tag_name"] != f"atomlib-{tag}-curseforge-staging":
+        raise ValueError("The selected draft is not the staged AtomLib release input")
+    bundle_name = f"atomlib-{tag[1:]}-curseforge-transfer.zip"
+    if len(release["assets"]) != 1 or release["assets"][0]["name"] != bundle_name:
+        raise ValueError("Expected one verified AtomLib transfer archive in the draft")
+    bundle = release["assets"][0]
+    if bundle.get("digest") != f"sha256:{args.atomlib_draft_sha256}":
+        raise ValueError("The draft archive does not match the verified AtomLib transfer")
+    source = directory / bundle_name
+    with source.open("wb") as destination:
+        subprocess.run(["gh", "api", f"repos/{draft_repo}/releases/assets/{bundle['id']}",
+                        "--header", "Accept: application/octet-stream"], stdout=destination, check=True)
+    checked_digest(source, args.atomlib_draft_sha256)
+    patch = directory / "installers.patch"
+    with ZipFile(source) as archive:
+        if sorted(archive.namelist()) != ["catalog.json", "installers.patch"]:
+            raise ValueError("Unexpected files in the AtomLib transfer archive")
+        catalog = json.loads(archive.read("catalog.json"))
+        patch.write_bytes(archive.read("installers.patch"))
+    assets = select_assets("atomlib", tag, [{"name": name} for name in catalog])
+    targets = {asset.target for asset in assets}
+    required = expected | {"1.20.1-fabric"}
+    if set(catalog) != {asset.name for asset in assets} or targets != required:
+        raise ValueError(f"Staged AtomLib targets do not match the eight release targets: {sorted(targets)}")
+    if args.target != "all" and args.target not in targets:
+        raise ValueError(f"No staged AtomLib installer for {args.target}")
+
+    repo = PROJECTS["atomlib"][0]
+    bases = select_assets("atomlib", "v0.8.0", [{"name": item["baseName"]} for item in catalog.values()])
+    base_by_target = {asset.target: asset.name for asset in bases}
+    installers = directory / "atomlib"
+    installers.mkdir()
+    for asset in assets:
+        item = catalog[asset.name]
+        if item["baseName"] != base_by_target.get(asset.target):
+            raise ValueError(f"Wrong baseline platform for {asset.name}")
+        path = installers / asset.name
+        github_jar(repo, "v0.8.0", item["baseName"], path)
+        checked_digest(path, item["baseSha256"])
+    subprocess.run(["git", "apply", "-p2", "--check", str(patch)], cwd=installers, check=True)
+    subprocess.run(["git", "apply", "-p2", str(patch)], cwd=installers, check=True)
+    changelog = store_changelog(release["body"])
+    plans = []
+    for asset in assets:
+        path = installers / asset.name
+        digest = checked_digest(path, catalog[asset.name]["sha256"])
+        if args.target in ("all", asset.target):
+            plans.append((asset, path, digest, metadata(asset, path, changelog)))
+    return plans
+
+
 def release_plans(args, directory):
     matrix = json.loads(TARGETS.read_text(encoding="utf-8"))
     expected = {key for key, row in matrix.items() if isinstance(row, dict) and row.get("buildable")}
+    all_targets = expected
     if args.target != "all":
         expected = {args.target}
     plans = []
@@ -146,6 +219,9 @@ def release_plans(args, directory):
             continue
         if not TAG.fullmatch(tag):
             raise ValueError(f"Invalid release tag: {tag!r}")
+        if mod == "atomlib" and getattr(args, "atomlib_draft_id", None):
+            plans.extend(staged_atomlib(args, directory, all_targets))
+            continue
         release = json.loads(subprocess.check_output([
             "gh", "release", "view", tag, "--repo", repo, "--json", "assets,body,isDraft",
         ], encoding="utf-8"))
@@ -161,10 +237,7 @@ def release_plans(args, directory):
         location.mkdir()
         for asset in assets:
             path = location / asset.name
-            url = f"https://github.com/{repo}/releases/download/{quote(tag)}/{quote(asset.name)}"
-            subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location",
-                            "--retry", "2", "--max-time", "75", "--retry-max-time", "150",
-                            "--output", str(path), url], check=True)
+            github_jar(repo, tag, asset.name, path)
             with path.open("rb") as stream:
                 digest = file_digest(stream, "sha256").hexdigest()
             if asset.digest != f"sha256:{digest}":
@@ -349,6 +422,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--atomchat", default="", help="AtomChat GitHub Release tag")
     parser.add_argument("--atomlib", default="", help="AtomLib GitHub Release tag")
+    parser.add_argument("--atomlib-draft-id", type=int, help="Private AtomLib staging draft in the AtomChat repository")
+    parser.add_argument("--atomlib-draft-sha256", help="SHA-256 of the verified draft transfer archive")
     parser.add_argument("--target", default="all", help="all or a target such as 26.3-fabric")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--receipt", type=Path, help="Location of previously submitted file IDs")
@@ -356,6 +431,10 @@ def main():
     args = parser.parse_args()
     if not (args.atomchat or args.atomlib):
         parser.error("specify at least one release tag")
+    if args.atomlib_draft_id is not None and (args.atomlib_draft_id <= 0 or not args.atomlib):
+        parser.error("--atomlib-draft-id needs a positive ID and an AtomLib version tag")
+    if args.atomlib_draft_id and not re.fullmatch("[a-f0-9]{64}", args.atomlib_draft_sha256 or ""):
+        parser.error("--atomlib-draft-id needs --atomlib-draft-sha256 from the verified JARs")
     token = os.environ.get("CURSEFORGE_UPLOAD_TOKEN", "").strip()
     if not args.dry_run and not token:
         parser.error("CURSEFORGE_UPLOAD_TOKEN is required for publication")

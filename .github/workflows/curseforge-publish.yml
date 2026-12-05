@@ -9,6 +9,12 @@ on:
       atomlib_tag:
         description: AtomLib GitHub Release tag (blank skips this project)
         type: string
+      atomlib_draft_id:
+        description: Optional private AtomLib staging draft ID in this repository
+        type: string
+      atomlib_draft_sha256:
+        description: SHA-256 of the verified draft transfer archive
+        type: string
       target:
         description: all or one target (e.g. 26.3-fabric)
         type: string
@@ -22,7 +28,7 @@ on:
         default: false
 
 permissions:
-  contents: read
+  contents: write
   actions: read
 
 concurrency:
@@ -57,12 +63,17 @@ jobs:
           CURSEFORGE_UPLOAD_TOKEN: ${{ secrets.CURSEFORGE_UPLOAD_TOKEN }}
           ATOMCHAT_TAG: ${{ inputs.atomchat_tag }}
           ATOMLIB_TAG: ${{ inputs.atomlib_tag }}
+          ATOMLIB_DRAFT_ID: ${{ inputs.atomlib_draft_id }}
+          ATOMLIB_DRAFT_SHA256: ${{ inputs.atomlib_draft_sha256 }}
           TARGET: ${{ inputs.target }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           mode=()
           if [[ "$DRY_RUN" == true ]]; then
             mode+=(--dry-run)
+          fi
+          if [[ -n "$ATOMLIB_DRAFT_ID" ]]; then
+            mode+=(--atomlib-draft-id "$ATOMLIB_DRAFT_ID" --atomlib-draft-sha256 "$ATOMLIB_DRAFT_SHA256")
           fi
           python tools/publish_curseforge.py --atomchat "$ATOMCHAT_TAG" --atomlib "$ATOMLIB_TAG" \
             --target "${TARGET:-all}" --receipt "$RUNNER_TEMP/curseforge-submissions.json" "${mode[@]}"

@@ -101,6 +101,60 @@ class PublishCurseForgeTest(unittest.TestCase):
                 cf.release_plans(args, Path(directory))
             download.assert_not_called()
 
+    def test_staged_library_requires_fabric_1201_before_download(self):
+        from hashlib import sha256
+        from io import BytesIO
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        targets = json.loads(cf.TARGETS.read_text(encoding="utf-8"))
+        tags = {name: mode for name, mode in targets.items() if isinstance(mode, dict) and mode.get("buildable")}
+        catalog = {f"AtomLib-{row['loader']}-{row['minecraft']}-v0.8.1.jar": {} for row in tags.values()}
+        bundle = BytesIO()
+        with ZipFile(bundle, "w") as archive:
+            archive.writestr("catalog.json", json.dumps(catalog))
+            archive.writestr("installers.patch", "")
+        data = bundle.getvalue()
+        digest = sha256(data).hexdigest()
+        assets = [{"name": "atomlib-0.8.1-curseforge-transfer.zip", "digest": f"sha256:{digest}", "id": 1}]
+        draft = {"draft": True, "tag_name": "atomlib-v0.8.1-curseforge-staging", "assets": assets}
+        args = SimpleNamespace(atomlib="v0.8.1", atomchat="", atomlib_draft_id=42,
+                               atomlib_draft_sha256=digest, target="all")
+        with (TemporaryDirectory() as directory,
+              patch.object(cf.subprocess, "check_output", return_value=json.dumps(draft)) as info,
+              patch.object(cf.subprocess, "run", side_effect=lambda _, stdout, check: stdout.write(data)) as download):
+            with self.assertRaisesRegex(ValueError, "do not match the eight release targets"):
+                cf.release_plans(args, Path(directory))
+            info.assert_called_once_with(["gh", "api", "repos/NoWordz/AtomChat-Mod/releases/42"], encoding="utf-8")
+            self.assertEqual(download.call_count, 1)
+
+    def test_staging_rejects_a_published_release(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        args = SimpleNamespace(atomlib="v0.8.1", atomchat="", atomlib_draft_id=42, target="all")
+        release = {"draft": False, "tag_name": "atomlib-v0.8.1-curseforge-staging"}
+        with (TemporaryDirectory() as directory,
+              patch.object(cf.subprocess, "check_output", return_value=json.dumps(release))):
+            with self.assertRaisesRegex(ValueError, "not the staged AtomLib release input"):
+                cf.release_plans(args, Path(directory))
+
+    def test_staging_rejects_a_replaced_attachment_before_downloading(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        filename = "atomlib-0.8.1-curseforge-transfer.zip"
+        current = [{"name": filename, "digest": "sha256:replacement", "id": 2}]
+        args = SimpleNamespace(atomlib="v0.8.1", atomchat="", atomlib_draft_id=42,
+                               atomlib_draft_sha256="a" * 64, target="26.3-fabric")
+        release = {"draft": True, "tag_name": "atomlib-v0.8.1-curseforge-staging", "assets": current}
+        with (TemporaryDirectory() as directory,
+              patch.object(cf.subprocess, "check_output", return_value=json.dumps(release)),
+              patch.object(cf.subprocess, "run") as download):
+            with self.assertRaisesRegex(ValueError, "does not match the verified AtomLib transfer"):
+                cf.release_plans(args, Path(directory))
+            download.assert_not_called()
+
     def test_public_files_reads_next_page(self):
         from unittest.mock import patch
 
