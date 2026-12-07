@@ -199,6 +199,7 @@ def main():
     cli.add_argument("--editor-only", action="store_true", help="repeat the continuous editor input route")
     cli.add_argument("--vulkan-submission-batch", action="store_true", help="enable experimental AtomLib batching when available")
     cli.add_argument("--vulkan-shared-backdrop", action="store_true", help="enable experimental Vulkan world capture reuse when available")
+    cli.add_argument("--vulkan-borrowed-backdrop", action="store_true", help="sample copied world RGB within the blur submission")
     cli.add_argument("--component-timing-only", action="store_true", help="record only the production replay timing event")
     cli.add_argument("--submission-events", action="store_true", help="record AtomLib Vulkan GUI batch diagnostics")
     cli.add_argument("--debug", action="store_true", help="record the production heavyweight diagnostics")
@@ -269,6 +270,8 @@ def main():
         cli.error("The submission batch is a Vulkan experiment")
     if args.vulkan_shared_backdrop and args.backend != "vulkan":
         cli.error("Vulkan world capture reuse requires the Vulkan backend")
+    if args.vulkan_borrowed_backdrop and (args.backend != "vulkan" or args.vulkan_submission_batch):
+        cli.error("Vulkan borrowed backdrop requires Vulkan without the submission batch experiment")
     if args.component_timing_only and (not args.modern_probe or args.submission_events or args.debug):
         cli.error("Component-only timing requires the modern probe without submission or debug diagnostics")
     if args.submission_events and not args.vulkan_submission_batch:
@@ -311,6 +314,8 @@ def main():
             f"-Datomchat.replay.legacyVulkanBlur={str(args.legacy_vulkan_blur).lower()}"]
     if args.vulkan_shared_backdrop:
         jvm.append("-Datomchat.experimental.vulkanSharedBackdrop=true")
+    if args.vulkan_borrowed_backdrop:
+        jvm.append("-Datomchat.experimental.vulkanBorrowedBackdrop=true")
     if v098_route:
         jvm += ["-Dsteady.reverse=true", "-Datomchat.replay.measurePanel=true"]
     if args.legacy_smoke:
@@ -375,6 +380,7 @@ def main():
         "markdown_smoke": args.markdown_smoke,
         "vulkan_submission_batch": args.vulkan_submission_batch,
         "vulkan_shared_backdrop": args.vulkan_shared_backdrop,
+        "vulkan_borrowed_backdrop": args.vulkan_borrowed_backdrop,
         "component_timing_only": args.component_timing_only,
         "submission_events": args.submission_events,
         "java": str(java), "debug": args.debug, "gpu_timestamps": args.gpu_timestamps, "legacy_vulkan_blur": args.legacy_vulkan_blur, "width": args.width, "height": args.height, "scale": args.scale, "fps_limit": args.fps_limit,

@@ -96,7 +96,7 @@ def order(events, first, second):
         raise ValueError(f"expected {first} before {second}, got {events}")
 
 
-def trace(scene, details, expected_batch, shared):
+def trace(scene, details, expected_batch, shared, borrowed=False):
     events = details["events"]
     has_blur = scene != "ink-only"
     batching = expected_batch and has_blur
@@ -130,12 +130,22 @@ def trace(scene, details, expected_batch, shared):
         raise ValueError(f"{scene}: native base copy must precede ink, got {events}")
     if has_blur:
         capture = [event for event in events if event.startswith("capture-submit:")]
-        if len(capture) != 1:
+        if borrowed:
+            if capture:
+                raise ValueError(f"{scene}: borrowed blur still submits an independent capture")
+            order(events, copies[0][1], "acquire:input")
+            order(events, "acquire:input", "blur-paint")
+            order(events, submits[0], "release:input")
+            order(events, "release:input", "ink-paint")
+            if "host-submit" not in events[events.index("release:input") + 1:ink_index]:
+                raise ValueError(f"{scene}: borrowed input was not returned before ink")
+        elif len(capture) != 1:
             raise ValueError(f"{scene}: expected one independent Skija capture submit, got {events}")
-        order(events, copies[0][1], capture[0])
-        order(events, capture[0], "blur-paint")
+        else:
+            order(events, copies[0][1], capture[0])
+            order(events, capture[0], "blur-paint")
         order(events, "blur-paint", "ink-paint")
-        if shared:
+        if shared and not borrowed:
             order(events, copies[0][1], "acquire:input")
             order(events, "acquire:input", capture[0])
             order(events, capture[0], "release:input")
@@ -196,7 +206,7 @@ def load(root):
     return receipt, capture, base
 
 
-def compare(before, after, fallback=False):
+def compare(before, after, fallback=False, borrowed=False):
     a, ac, ad = load(before)
     b, bc, bd = load(after)
     paired = ("version", "width", "height", "scale", "fixture_sha256", "profile_sha256", "client_sha256",
@@ -210,7 +220,10 @@ def compare(before, after, fallback=False):
     if a["vulkan_submission_batch"] != b["vulkan_submission_batch"]:
         raise ValueError("submission batching must be fixed across both arms")
     batching = a["vulkan_submission_batch"] and not fallback
-    if ac["requested_shared_capture"] or not bc["requested_shared_capture"]:
+    if borrowed:
+        if a.get("vulkan_borrowed_backdrop") or not b.get("vulkan_borrowed_backdrop") or batching:
+            raise ValueError("expected borrowed capture A off and B on with batching off")
+    elif ac["requested_shared_capture"] or not bc["requested_shared_capture"]:
         raise ValueError("expected shared capture A off and B on")
     for capture in (ac, bc):
         if (capture["shared_capture_api"], capture["batch_api"]) != (not fallback, not fallback):
@@ -230,7 +243,7 @@ def compare(before, after, fallback=False):
                 raise ValueError(f"{scene}/{plane}: expected {expected_length} native bytes per arm")
             exact(ai[plane], bi[plane], width, f"{scene}/{plane}")
         copies_a = trace(scene, ac["scenes"][scene], batching, shared=False)
-        copies_b = trace(scene, bc["scenes"][scene], batching, shared=not fallback)
+        copies_b = trace(scene, bc["scenes"][scene], batching, shared=not fallback, borrowed=borrowed)
         shape_a = ac["scenes"][scene]["panel"]
         shape_b = bc["scenes"][scene]["panel"]
         if shape_a != shape_b:
@@ -330,10 +343,11 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--self-test", action="store_true")
     modes.add_argument("--fallback", action="store_true")
+    modes.add_argument("--borrowed", action="store_true")
     args = parser.parse_args()
     if args.self_test:
         self_test()
     elif args.before and args.after:
-        print(json.dumps(compare(args.before, args.after, args.fallback), indent=2))
+        print(json.dumps(compare(args.before, args.after, args.fallback, args.borrowed), indent=2))
     else:
         parser.error("provide both run directories or --self-test")

@@ -1,7 +1,9 @@
 package com.atom.chat.render;
 
 import com.atom.lib.client.render.GuiTextureLayer;
+import com.atom.lib.client.render.BorrowedFramePainter;
 import io.github.humbleui.skija.Image;
+import java.util.function.Function;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -10,12 +12,15 @@ import java.lang.invoke.MethodType;
 final class VulkanBackdropSource {
     private record Access(MethodHandle capture, MethodHandle prepareColor) {}
 
+    private static final boolean SHARE = Boolean.getBoolean("atomchat.experimental.vulkanSharedBackdrop");
+    private static final boolean BORROW = Boolean.getBoolean("atomchat.experimental.vulkanBorrowedBackdrop");
     private static final Access ACCESS = findAccess();
+    private static final MethodHandle BORROWED_DRAW = findBorrowedDraw();
 
     private VulkanBackdropSource() {}
 
     static Image capture(GuiTextureLayer layer) {
-        if (ACCESS == null) return null;
+        if (!SHARE || ACCESS == null) return null;
         try {
             return (Image) ACCESS.capture().invokeExact(layer);
         } catch (RuntimeException | Error failure) {
@@ -35,8 +40,31 @@ final class VulkanBackdropSource {
         }
     }
 
+    static boolean drawBorrowed(GuiTextureLayer layer, Function<Image, BorrowedFramePainter> painter) {
+        if (BORROWED_DRAW == null) return false;
+        try {
+            return (boolean) BORROWED_DRAW.invokeExact(layer, painter);
+        } catch (RuntimeException | Error failure) {
+            throw failure;
+        } catch (Throwable failure) {
+            throw new IllegalStateException("AtomLib Vulkan borrowed backdrop paint failed", failure);
+        }
+    }
+
+    private static MethodHandle findBorrowedDraw() {
+        if (!BORROW || ACCESS == null) return null;
+        try {
+            return MethodHandles.publicLookup().findVirtual(GuiTextureLayer.class,
+                    "drawVulkanBackdropFromMain", MethodType.methodType(boolean.class, Function.class));
+        } catch (NoSuchMethodException unavailable) {
+            return null;
+        } catch (IllegalAccessException failure) {
+            throw new IllegalStateException("AtomLib Vulkan borrowed backdrop is inaccessible", failure);
+        }
+    }
+
     private static Access findAccess() {
-        if (!Boolean.getBoolean("atomchat.experimental.vulkanSharedBackdrop")) return null;
+        if (!SHARE && !BORROW) return null;
         try {
             var lookup = MethodHandles.publicLookup();
             var capture = lookup.findVirtual(GuiTextureLayer.class,

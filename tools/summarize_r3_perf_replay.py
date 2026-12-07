@@ -73,8 +73,10 @@ def compare_vulkan_attribution(runs):
     return blocks
 
 
-def compare_pair(before, after, library_only=False, submission_only=False, shared_backdrop_only=False):
-    defaults = {"vulkan_submission_batch": False, "vulkan_shared_backdrop": False, "component_timing_only": False}
+def compare_pair(before, after, library_only=False, submission_only=False, shared_backdrop_only=False,
+                 borrowed_backdrop_only=False):
+    defaults = {"vulkan_submission_batch": False, "vulkan_shared_backdrop": False,
+                "vulkan_borrowed_backdrop": False, "component_timing_only": False}
     a, b = ({**defaults, **run["metadata"]} for run in (before, after))
     changing = "chat_sha256"
     if library_only:
@@ -83,6 +85,8 @@ def compare_pair(before, after, library_only=False, submission_only=False, share
         changing = "vulkan_submission_batch"
     if shared_backdrop_only:
         changing = "vulkan_shared_backdrop"
+    if borrowed_backdrop_only:
+        changing = "vulkan_borrowed_backdrop"
     fixed = tuple(key for key in (*PAIR_KEYS, "chat_sha256", *defaults) if key != changing)
     differ = [key for key in fixed if a.get(key) is None or b.get(key) is None or a[key] != b[key]]
     if a.get("editor_only", False) != b.get("editor_only", False):
@@ -91,7 +95,7 @@ def compare_pair(before, after, library_only=False, submission_only=False, share
         differ.append("submission_events")
 
     def matched_inputs(run):
-        if submission_only or shared_backdrop_only:
+        if submission_only or shared_backdrop_only or borrowed_backdrop_only:
             return run["mods"]
         return {name: value for name, value in run["mods"].items() if value != run[changing]}
 
@@ -103,6 +107,8 @@ def compare_pair(before, after, library_only=False, submission_only=False, share
         raise ValueError("A submission comparison requires disabled then enabled")
     if shared_backdrop_only and (before["metadata"].get(changing) is not False or b[changing] is not True):
         raise ValueError("A shared backdrop comparison requires explicitly recorded disabled then enabled")
+    if borrowed_backdrop_only and (before["metadata"].get(changing) is not False or b[changing] is not True):
+        raise ValueError("A borrowed backdrop comparison requires explicitly recorded disabled then enabled")
     if matched_inputs(a) != matched_inputs(b):
         differ.append("mods other than the selected comparison variable")
     if differ:
@@ -173,6 +179,8 @@ def main():
     comparison.add_argument("--compare-submission", action="store_true", help="compare batching off and on with both jars fixed")
     comparison.add_argument("--compare-shared-backdrop", action="store_true",
                             help="compare shared capture off and on with both jars and submission batching fixed")
+    comparison.add_argument("--compare-borrowed-backdrop", action="store_true",
+                            help="compare the fused blur capture with all other inputs fixed")
     comparison.add_argument("--compare-vulkan-attribution", action="store_true",
                             help="compare the shared capture and batching switches in a mirrored 2x2 run")
     args = parser.parse_args()
@@ -193,12 +201,14 @@ def main():
         except ValueError as failure:
             parser.error(str(failure))
         results = {"runs": results, "attribution_p95": blocks}
-    if args.compare_pair or args.compare_library or args.compare_submission or args.compare_shared_backdrop:
+    if (args.compare_pair or args.compare_library or args.compare_submission or args.compare_shared_backdrop
+            or args.compare_borrowed_backdrop):
         if len(results) != 2:
             parser.error("Comparison requires two runs in baseline/candidate order")
         try:
             paired = compare_pair(*results, library_only=args.compare_library, submission_only=args.compare_submission,
-                                  shared_backdrop_only=args.compare_shared_backdrop)
+                                  shared_backdrop_only=args.compare_shared_backdrop,
+                                  borrowed_backdrop_only=args.compare_borrowed_backdrop)
         except ValueError as failure:
             parser.error(str(failure))
         variable = "atomchat"
@@ -208,6 +218,8 @@ def main():
             variable = "vulkan_submission_batch"
         if args.compare_shared_backdrop:
             variable = "vulkan_shared_backdrop"
+        if args.compare_borrowed_backdrop:
+            variable = "vulkan_borrowed_backdrop"
         results = {"runs": results, "comparison_variable": variable,
                    "paired_p95": paired}
     summary = json.dumps(results, ensure_ascii=False, indent=2) + "\n"

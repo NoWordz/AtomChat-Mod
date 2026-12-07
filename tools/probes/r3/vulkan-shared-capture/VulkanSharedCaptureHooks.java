@@ -94,8 +94,18 @@ public final class VulkanSharedCaptureHooks {
         }
 
         @Inject(method = "draw", at = @At("HEAD"))
-        private void vkProbeInkBegin(CallbackInfo ci) {
+        private void vkProbeInkBegin(BorrowedFramePainter painter, CallbackInfo ci) {
             VulkanSharedCapturePixels.phase((GuiTextureLayer) (Object) this, "ink");
+        }
+
+        @Inject(method = "drawVulkanBackdropFromMain", at = @At("HEAD"), require = 0)
+        private void vkProbeBorrowedBlurBegin(CallbackInfoReturnable<Boolean> ci) {
+            VulkanSharedCapturePixels.phase((GuiTextureLayer) (Object) this, "blur");
+        }
+
+        @Inject(method = "drawVulkanBackdropFromMain", at = @At("RETURN"), require = 0)
+        private void vkProbeBorrowedBlurEnd(CallbackInfoReturnable<Boolean> ci) {
+            VulkanSharedCapturePixels.phase((GuiTextureLayer) (Object) this, null);
         }
 
         @Inject(method = "draw", at = @At("RETURN"))

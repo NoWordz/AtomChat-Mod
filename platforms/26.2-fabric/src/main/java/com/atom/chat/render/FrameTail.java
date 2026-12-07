@@ -103,6 +103,13 @@ public final class FrameTail {
         }
     }
 
+    static boolean drawBorrowedVulkanBackdrop(java.util.function.Function<Image, BorrowedFramePainter> painter) {
+        if (activeLayer == null || !ordinaryPanelBackdrop || activeLayerPainted
+                || sharedBackdropCaptured || !VulkanBackdropSource.drawBorrowed(activeLayer, painter)) return false;
+        sharedBackdropCaptured = true;
+        return true;
+    }
+
     static Image captureVulkanBlurSource(boolean ordinaryPanel) {
         if (ordinaryPanel && ordinaryPanelBackdrop && !activeLayerPainted) {
             Image captured = VulkanBackdropSource.capture(activeLayer);
