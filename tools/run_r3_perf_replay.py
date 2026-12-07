@@ -94,14 +94,16 @@ def native_classpath(paths, natives):
                     dest.write_bytes(data)
 
 
-def build_probe(java, output, classpath, version, library, scratch_pixels, legacy, appearance_smoke, command_focus_smoke):
+def build_probe(java, output, classpath, version, library, scratch_pixels, legacy, appearance_smoke, command_focus_smoke,
+                markdown_smoke=False):
     classes = output / "probe-classes"
     classes.mkdir()
     probe_source = "legacy" if legacy else "modern"
     sources = sorted(path for path in (ROOT / "tools/probes/r3" / probe_source).glob("*.java")
                      if (scratch_pixels or path.name != "VulkanScratchPixels.java")
                      and (appearance_smoke or path.name != "AppearanceSmoke.java")
-                     and (command_focus_smoke or path.name != "CommandFocusSmoke.java"))
+                     and (command_focus_smoke or path.name != "CommandFocusSmoke.java")
+                     and (markdown_smoke or path.name != "MarkdownSmoke.java"))
     if legacy and version == "26.1.2":
         source, = sources
         named = source.read_text(encoding="utf-8")
@@ -180,8 +182,10 @@ def main():
     cli.add_argument("--gpu-timestamps", action="store_true", help="sample GPU layer time separately from the CPU baseline")
     cli.add_argument("--legacy-vulkan-blur", action="store_true", help="use fresh blur scratch surfaces for attribution")
     cli.add_argument("--scratch-pixels", action="store_true", help="compare fresh and reused Vulkan blur surfaces")
-    cli.add_argument("--appearance-smoke", action="store_true", help="exercise and capture the new appearance controls")
-    cli.add_argument("--command-focus-smoke", action="store_true", help="verify typing after a blank click dismisses slash suggestions")
+    smoke = cli.add_mutually_exclusive_group()
+    smoke.add_argument("--appearance-smoke", action="store_true", help="exercise and capture the new appearance controls")
+    smoke.add_argument("--command-focus-smoke", action="store_true", help="verify typing after a blank click dismisses slash suggestions")
+    smoke.add_argument("--markdown-smoke", action="store_true", help="toggle Markdown and capture the chat panel and HUD")
     cli.add_argument("--editor-only", action="store_true", help="repeat the continuous editor input route")
     cli.add_argument("--vulkan-submission-batch", action="store_true", help="enable experimental AtomLib batching when available")
     cli.add_argument("--submission-events", action="store_true", help="record AtomLib Vulkan GUI batch diagnostics")
@@ -244,11 +248,10 @@ def main():
         cli.error("The OpenGL panel probe requires a supported Fabric client")
     if args.scratch_pixels and (args.backend != "vulkan" or not args.modern_probe):
         cli.error("The scratch pixel check needs the modern Vulkan probe")
-    if args.appearance_smoke and not args.modern_probe:
-        cli.error("The appearance smoke check needs the modern probe")
-    if args.command_focus_smoke and (not args.modern_probe or args.appearance_smoke):
-        cli.error("The command focus smoke check requires the modern probe on its own")
-    if args.editor_only and (not args.modern_probe or args.appearance_smoke or args.command_focus_smoke or args.startup_only):
+    smoke_route = args.appearance_smoke or args.command_focus_smoke or args.markdown_smoke
+    if smoke_route and not args.modern_probe:
+        cli.error("The smoke routes require the modern probe")
+    if args.editor_only and (not args.modern_probe or smoke_route or args.startup_only):
         cli.error("The editor-only route requires the modern probe without another short route")
     if args.vulkan_submission_batch and args.backend != "vulkan":
         cli.error("The submission batch is a Vulkan experiment")
@@ -285,6 +288,7 @@ def main():
             f"-Datomchat.r3.replay.scratchPixels={str(args.scratch_pixels).lower()}",
             f"-Datomchat.r3.replay.appearanceSmoke={str(args.appearance_smoke).lower()}",
             f"-Datomchat.r3.replay.commandFocusSmoke={str(args.command_focus_smoke).lower()}",
+            f"-Datomchat.r3.replay.markdownSmoke={str(args.markdown_smoke).lower()}",
             f"-Datomchat.r3.replay.editorOnly={str(args.editor_only).lower()}",
             f"-Datomchat.experimental.vulkanSubmissionBatch={str(args.vulkan_submission_batch).lower()}",
             f"-Datomchat.r3.replay.gpuTimestamps={str(args.gpu_timestamps).lower()}",
@@ -310,7 +314,7 @@ def main():
                                     gl_bindings_probe=args.gl_bindings_probe))
     if args.modern_probe or args.legacy_smoke:
         mods.append(build_probe(java, output, [*classpath, *mods], version, args.library, args.scratch_pixels,
-                               args.legacy_smoke, args.appearance_smoke, args.command_focus_smoke))
+                               args.legacy_smoke, args.appearance_smoke, args.command_focus_smoke, args.markdown_smoke))
     native_classpath(classpath, natives)
     for mod in mods:
         shutil.copyfile(mod, output / "mods" / mod.name)
@@ -328,6 +332,11 @@ def main():
                              panelHeightAutomatic=False, panelWidth=660, panelHeight=390,
                              panelPositionCustom=True, panelPositionX=.5, panelPositionY=.5,
                              uiScale=1, contentScale=1, contentWidthFraction=.2)
+    if args.markdown_smoke:
+        configuration.update(animationEnabled=False, halfScreenMode=False, panelWidthAutomatic=False,
+                             panelHeightAutomatic=False, panelWidth=520, panelHeight=470,
+                             panelPositionCustom=True, panelPositionX=.5, panelPositionY=.5,
+                             uiScale=1, contentScale=1)
     settings_config = output / "config/atomchat/atomchat-client.json"
     settings_config.write_text(json.dumps(configuration, sort_keys=True), encoding="utf-8")
     (output / "atomchat/client/onboarding.json").write_text(
@@ -345,6 +354,7 @@ def main():
         "editor_only": args.editor_only,
         "appearance_smoke": args.appearance_smoke,
         "command_focus_smoke": args.command_focus_smoke,
+        "markdown_smoke": args.markdown_smoke,
         "vulkan_submission_batch": args.vulkan_submission_batch,
         "submission_events": args.submission_events,
         "java": str(java), "debug": args.debug, "gpu_timestamps": args.gpu_timestamps, "legacy_vulkan_blur": args.legacy_vulkan_blur, "width": args.width, "height": args.height, "scale": args.scale, "fps_limit": args.fps_limit,

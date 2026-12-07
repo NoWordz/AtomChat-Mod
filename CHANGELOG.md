@@ -7,11 +7,18 @@
 - 新建外观预设时可以命名，主题卡片会显示该预设保存的壁纸。
 - 自定义壁纸支持横屏和竖屏独立构图，并可用八向触点调整选区后预览铺满效果。
 - 「外观 → 布局」新增内容宽度选项，默认跟随面板，也可将内容列限制为手机面板的默认宽度。
+- 「聊天与通知 → 高级 → 实验性内容」新增默认关闭的 Markdown 模式，开启后可渲染聊天面板、历史消息和聊天 HUD 中的 Markdown。
 
 **更改**
 
 - 头像、公屏头像和壁纸裁切界面在右侧增加连续缩放拖动块，保留原滚轮档位。
 - 表情、常用语及其他 AtomChat 滚动区域使用和聊天页相同的滚动动画，各区域保留原来的滚动距离。
+- 「聊天与通知」的「特效」页签更名为「高级」。
+
+**修复**
+
+- 自定义壁纸在背景不透明度为 100% 时显示原图色彩，降低数值时逐渐变暗。
+- 输入 `/` 后点击面板空白可收起指令补全，输入框仍可继续打字。
 
 **性能**
 
@@ -29,11 +36,18 @@
 - New appearance presets can be named, and their theme cards display the wallpaper saved with each preset.
 - Custom wallpapers support independent portrait and landscape crops, with eight resize handles and a preview of how the crop fills the panel.
 - Appearance → Layout has a content width setting that follows the panel by default and can narrow the content to the default phone width.
+- The optional Markdown Mode in Chat & Notifications → Advanced → Experimental Content formats messages in the chat panel, chat history, and the chat HUD.
 
 **Changed**
 
 - Profile avatar, public chat avatar, and wallpaper croppers have a continuous zoom control on the right and retain their original wheel steps.
 - Emoji, quick phrases, and other AtomChat scroll areas use the chat page's scroll animation and keep their original scroll distances.
+- Renamed the Effects tab in Chat & Notifications to Advanced.
+
+**Fixed**
+
+- Custom wallpapers show their original colors at 100% background opacity and darken as the setting is lowered.
+- Clicking blank space to dismiss slash command suggestions keeps the input focused for typing.
 
 **Performance**
 

@@ -25,6 +25,7 @@ public final class ReplayRoute {
     private static final boolean STARTUP_ONLY = Boolean.getBoolean("atomchat.r3.replay.startupOnly");
     private static final boolean APPEARANCE_SMOKE = Boolean.getBoolean("atomchat.r3.replay.appearanceSmoke");
     private static final boolean COMMAND_FOCUS_SMOKE = Boolean.getBoolean("atomchat.r3.replay.commandFocusSmoke");
+    private static final boolean MARKDOWN_SMOKE = Boolean.getBoolean("atomchat.r3.replay.markdownSmoke");
     private static final boolean EDITOR_ONLY = Boolean.getBoolean("atomchat.r3.replay.editorOnly");
     private static final String IMAGE_URL = "https://fixture.invalid/atomchat-r3.png";
     private static final KeyEvent OPEN_KEY = new KeyEvent(InputConstants.KEY_Y, 0, 0);
@@ -78,8 +79,9 @@ public final class ReplayRoute {
             worldReadyAt = now;
             entered = now;
         }
-        if (APPEARANCE_SMOKE || COMMAND_FOCUS_SMOKE) {
-            advanceSmoke(APPEARANCE_SMOKE ? "AppearanceSmoke" : "CommandFocusSmoke", client, now);
+        if (APPEARANCE_SMOKE || COMMAND_FOCUS_SMOKE || MARKDOWN_SMOKE) {
+            String smoke = APPEARANCE_SMOKE ? "AppearanceSmoke" : COMMAND_FOCUS_SMOKE ? "CommandFocusSmoke" : "MarkdownSmoke";
+            advanceSmoke(smoke, client, now);
             return;
         }
         if (lastFrame != 0L) sample("frame_interval", lastFrame, now);
