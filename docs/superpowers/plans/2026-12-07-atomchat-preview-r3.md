@@ -103,3 +103,13 @@ Sodium 的 multi-draw 用于合并独立引擎内的绘制批次。ImmediatelyFa
 - [ ] 验证输入在原生读取前回到 GENERAL。宿主纹理重新分配或快照后执行原生绘制边界时，重新复制合成所需的新颜色。首次准备、单图层、独立卡片模糊、关闭、通知与 0.8.0 路径按原入口验证。
 - [ ] 在 26.2、26.3 奇偶尺寸执行同包开关对照，读取原始输入、模糊、墨迹和合成 RGBA。增加中途把同一宿主纹理写成不同颜色的场景，确认模糊继续用先前取得的快照，原版合成看到后续颜色。记录普通帧是否实际省一次主颜色复制。
 - [ ] 逐字节一致且确认实际减少复制后，在独占环境测开关 ABBA。分别报告共享拷贝增量和 r2→r3 主性能门槛，保留原动效。
+
+## 11. OpenGL 桥接归因与优化实验
+
+用户同意在 AtomLib 的独立 `codex/r3-opengl-bridge` 工作树验证，以发布的 0.8.2 源码 `fd4c2a7` 为基准。优先复用现有 OpenGL 探针与隐藏窗口回归。
+
+- [ ] 固定发布的 AtomLib 0.8.2 与最终本地 AtomChat 候选，验证现有 `atomlib.bridge.fastState` 开关在 1.20.1／1.21.1 的实际作用。源码中的默认值为关闭。它仍重置 Skija 所用的 11 个有效状态位，旧版减少有效位的做法已有像素反例。
+- [ ] 在 `SkijaRenderBridge` 将状态捕获、像素传输准备、Ganesh 重置、绘制、提交、GL 恢复拆开。记录实际帧的阶段和完整入口时长。诊断录制独立于主配对，保留异常传播与归还逻辑。
+- [ ] 发布版已省去同值的 pixel store 设置。状态捕获可验证 DSA 提供的纹理绑定按单元查询，减少切换活动单元。状态恢复可验证以 multi-bind 恢复连续 sampler 单元，并保持其它目标各自的纹理绑定。低版本按能力退回。先以现有隐藏原生回归对照 RGBA、各纹理单元、读写 FBO、pixel store、PBO、stencil、blend 和交错宿主绘制。再用面板、HUD、连续编辑器的实际回放核对时间和像素。 [Khronos DSA](https://registry.khronos.org/OpenGL/extensions/ARB/ARB_direct_state_access.txt) · [Khronos Multi Bind](https://registry.khronos.org/OpenGL/extensions/ARB/ARB_multi_bind.txt)
+- [ ] 既有 slim 纹理单元档位保持实验。先打开完整快照与差异检测，确认实际回放涉及的单元范围。超范围的合成测试应能使检测报错，第三方绘制及未验证入口继续完整捕获。
+- [ ] 同时报告实验开关的独立增量和 r2／r3 的主验收。覆盖同目标的 AtomLib 0.8.0 回退、原生采样和外部宿主交错环境后再决定集成，保持现有动效与截止指标。
