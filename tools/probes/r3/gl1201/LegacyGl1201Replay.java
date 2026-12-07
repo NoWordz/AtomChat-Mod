@@ -3,6 +3,7 @@ package atomchatreplay;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import jdk.jfr.Event;
@@ -239,14 +240,17 @@ public final class LegacyGl1201Replay {
     private static void seedText() throws ReflectiveOperationException {
         bindings.reset.invoke(null);
         Object chat = bindings.store.invoke(null);
-        int added = 0;
+        var seeded = new ArrayList<>(120);
         for (int i = 0; i < 120; i++) {
             var component = bindings.literal.invoke(null,
                     "Replay " + i + " — fixed public chat body for wrapping and layout / 长聊天列表");
-            if ((boolean) bindings.addMessage.invoke(chat, bindings.row.newInstance(component, i % 3 == 0))) added++;
+            var message = bindings.row.newInstance(component, i % 3 == 0);
+            bindings.addMessage.invoke(chat, message);
+            seeded.add(message);
         }
-        require(added == 120, "the real public feed did not retain the fixture rows");
-        System.out.println("ATOMCHAT_GL1201_TEXT_ROWS " + added);
+        var stored = (List<?>) bindings.rawSnapshot.invoke(chat);
+        require(stored.equals(seeded), "the real public feed did not retain the fixture rows");
+        System.out.println("ATOMCHAT_GL1201_TEXT_ROWS " + stored.size());
     }
 
     private static void verifyVisibleText() throws ReflectiveOperationException {
@@ -328,7 +332,7 @@ public final class LegacyGl1201Replay {
         final Method window, frameWidth, frameHeight, guiScale, stop, setScreen;
         final Method openWorldChat, switchRoot, openSettingsSection, shortcutVisibility;
         final Method worldChat, visibleHits, textLines, nav, section;
-        final Method literal, store, addMessage, reset, clickKey, defaultKey, chat, nativeAddMessage;
+        final Method literal, store, addMessage, rawSnapshot, reset, clickKey, defaultKey, chat, nativeAddMessage;
         final Constructor<?> row;
 
         Bindings(Class<?> client) throws ReflectiveOperationException {
@@ -375,6 +379,7 @@ public final class LegacyGl1201Replay {
             row = message.getConstructor(text, boolean.class);
             store = storeType.getMethod("get");
             addMessage = storeType.getMethod("add", message);
+            rawSnapshot = storeType.getMethod("rawSnapshot");
             reset = storeType.getMethod("reset");
             chat = type("net.minecraft.class_329").getMethod("method_1743");
             nativeAddMessage = type("net.minecraft.class_338").getMethod("method_1812", text);
@@ -383,7 +388,8 @@ public final class LegacyGl1201Replay {
 
     /** Adapts the shared EditorRoute to the legacy pointer input signatures. */
     private static final class Editor {
-        final Object target, model;
+        final Object target, owner;
+        final Field modelField;
         final Method x, y, width, height, dragging, grips, press, drag, release;
         final Constructor<?> rect;
         final double vx, vy;
@@ -396,9 +402,10 @@ public final class LegacyGl1201Replay {
             Class<?> screenType = screen.getClass();
             var settingsActions = privateField(screenType, "settingsActions").get(screen);
             settingsActions.getClass().getMethod("handleSettingsAction", String.class).invoke(settingsActions, "panel_edit");
-            var editor = privateField(screenType, "panelEditor").get(screen);
-            require(editor != null, "the settings action did not open the real panel editor");
-            model = privateField(editor.getClass(), "model").get(editor);
+            owner = privateField(screenType, "panelEditor").get(screen);
+            require(owner != null, "the settings action did not open the real panel editor");
+            modelField = privateField(owner.getClass(), "model");
+            var model = modelField.get(owner);
             var geometry = type("com.atom.chat.ui.PanelEditorGeometry");
             var bounds = type("com.atom.chat.ui.UiLayout$Rect");
             rect = bounds.getConstructor(float.class, float.class, float.class, float.class);
@@ -420,6 +427,9 @@ public final class LegacyGl1201Replay {
         }
 
         boolean step(int action) throws ReflectiveOperationException {
+            // followPanel replaces the model during idle rendering. Read the one
+            // the editor actually hit-tests, even between completed gestures.
+            Object model = modelField.get(owner);
             int stage = action % (DRAG_STEPS + 2);
             if (stage == 0) {
                 startWidth = (float) width.invoke(model);

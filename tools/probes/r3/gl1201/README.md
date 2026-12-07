@@ -4,7 +4,7 @@
 
 ## 固定输入
 
-- Windows Fabric 1.20.1 KnotClient，Java 17，1280×720，GUI 3，260 FPS 上限，VSync 关闭。
+- Windows Fabric 1.20.1 KnotClient，Java 17，1280×720，GUI 3，配置 maxFps=260，VSync 关闭。该档在实际回放中帧率可超过 260。
 - 发布的 AtomChat Preview.r2 与待测的 Fabric 1.20.1 Preview.r3。r2 安装包 SHA-256 必须为 f1c3e7abce5549830b73995b4e503dcc0b19af964cd64880a49dbf4ff8f03da1。
 - 两边都用同一份已发布的 AtomLib Fabric 1.20.1 0.8.2，SHA-256 为 2412823744f619c086fd0f0182ed636234e73de21e571aa9bf196e8b80895f89。0.8.0 的兼容启动另有回放。
 - Fabric API 固定为归档的 0.92.6+1.20.1。使用已验证的离线超平坦合成世界，启动器复制完整世界到当前工作树 build 目录。现有 profile 只提供只读版本、资源、运行库和加载器。
