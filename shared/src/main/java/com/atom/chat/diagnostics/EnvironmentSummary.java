@@ -80,6 +80,10 @@ public final class EnvironmentSummary {
      * @param artifact        本模组的 jar 路径，取不到就给 null
      */
     public static void logOnce(String reportedVersion, Path artifact) {
+        logOnce(reportedVersion, artifact, EnvironmentSummary::gpuLine);
+    }
+
+    public static void logOnce(String reportedVersion, Path artifact, java.util.function.Supplier<String> gpu) {
         try {
             if (IDENTITY_DONE.compareAndSet(false, true)) {
                 AtomChat.LOGGER.info(com.atom.chat.diagnostics.AtomChatLog.message("startup", identityLine(reportedVersion, artifact)));
@@ -96,7 +100,7 @@ public final class EnvironmentSummary {
             truth3.seedMeasureOnly(config.diagnosticMeasureOnly);
             FrameProfile.setEnabled(Truth3Probe.instrumentEnabled(config.debug, truth3.measureOnly()));
             if (config.debug && DEBUG_BLOCK_DONE.compareAndSet(false, true)) {
-                AtomChat.LOGGER.info(com.atom.chat.diagnostics.AtomChatLog.message("startup", debugBlock(reportedVersion, artifact, config, EnvironmentSummary::gpuLine)));
+                AtomChat.LOGGER.info(com.atom.chat.diagnostics.AtomChatLog.message("startup", debugBlock(reportedVersion, artifact, config, gpu)));
             }
         } catch (Throwable t) {
             AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("startup", "AtomChat environment summary failed"), t);

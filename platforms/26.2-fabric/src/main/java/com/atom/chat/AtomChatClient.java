@@ -209,7 +209,8 @@ public class AtomChatClient implements ClientModInitializer {
             // block when debug is on. It lives here rather than in client init
             // because the GPU rows need a current GL context, which only the
             // render thread has — and the tick runs on it.
-            com.atom.chat.diagnostics.EnvironmentSummary.logOnce(AtomChat.version(), AtomChat.artifactPath());
+            com.atom.chat.diagnostics.EnvironmentSummary.logOnce(AtomChat.version(), AtomChat.artifactPath(),
+                    com.atom.chat.diagnostics.GraphicsDeviceSummary::describe);
             com.atom.chat.history.ChatHistory.tick(client);
             com.atom.chat.net.MediaCompanionClient.tick();
         com.atom.chat.net.ProfileCompanionClient.tick();
