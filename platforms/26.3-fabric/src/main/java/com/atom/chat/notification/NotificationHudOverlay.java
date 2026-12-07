@@ -15,7 +15,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import com.atom.chat.AtomChat;
 import com.atom.chat.fun.NewYearFireworks;
 import com.atom.chat.notification.NotificationBanner.HudFrame;
+import com.atom.chat.render.FrameTail;
 import com.atom.chat.render.ItemIconRenderer;
+import com.atom.chat.render.ShortcutVulkanRegion;
 import com.atom.chat.render.PanelBlurRenderer;
 import com.atom.chat.render.SkiaGraphics;
 import com.atom.chat.screen.ScreenMetrics;
@@ -90,15 +92,33 @@ public final class NotificationHudOverlay {
         if (!banner && hint <= 0F && !paintExit && !fireworks) return;
         float hintVisibility = hint;
         var hudTransform = hintVisibility > 0F ? HudTransform.from(com.atom.chat.render.GuiPose.asMatrix4(gui.pose())) : null;
-        com.atom.chat.render.FrameTail.enqueue(gui, () ->
-                renderOverlay(gui, client, now, fireworksTime, fireworks, hintVisibility, hudTransform, exit, paintExit, banner));
+        Runnable full = () -> renderOverlay(gui, client, now, fireworksTime, fireworks, hintVisibility,
+                hudTransform, exit, paintExit, banner, null);
+        if (hudTransform != null && !banner && !paintExit && !fireworks && FrameTail.supportsShortcutRegion()) {
+            var target = client.gameRenderer.mainRenderTarget();
+            int guiScale = client.getWindow().getGuiScale();
+            if (guiScale > 0 && target.width > 0 && target.height > 0) {
+                String key = com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.getTranslatedKeyMessage().getString();
+                var placement = ChatHudPlacement.configured(chatMetrics(gui.guiWidth(), gui.guiHeight(), guiScale),
+                        com.atom.chat.config.AtomChatConfig.get());
+                var region = ShortcutVulkanRegion.prepare(Math.ceilDiv(target.width, guiScale),
+                        Math.ceilDiv(target.height, guiScale), guiScale, density, gui.guiHeight(), key,
+                        hintVisibility, hudTransform, placement);
+                if (region != null) {
+                    FrameTail.enqueueShortcutRegion(gui, region, () -> renderOverlay(gui, client, now, fireworksTime,
+                            false, hintVisibility, hudTransform, exit, false, false, region), full);
+                    return;
+                }
+            }
+        }
+        FrameTail.enqueue(gui, full);
     }
 
     private static void renderOverlay(GuiGraphicsExtractor gui, Minecraft client, long now, long fireworksTime,
                                       boolean fireworks, float hintVisibility, HudTransform hudTransform,
-                                      PanelCloseOverlay exit, boolean paintExit, boolean banner) {
+                                      PanelCloseOverlay exit, boolean paintExit, boolean banner, ShortcutVulkanRegion region) {
         var window = client.getWindow();
-        float density = ScreenMetrics.uiDensity(window);
+        float density = region != null ? region.density() : ScreenMetrics.uiDensity(window);
         float width = ScreenMetrics.vw(window), height = ScreenMetrics.vh(window);
         long hudStart = com.atom.chat.diagnostics.FrameProfile.startHud();
         boolean exitGlass = paintExit && exit.hasCardMasks();
@@ -150,7 +170,9 @@ public final class NotificationHudOverlay {
                                     NotificationBanner.INSTANCE.renderInHud(canvas, frame);
                                 }
                             }
-                            if (hudTransform != null) {
+                            if (region != null) {
+                                region.paint(canvas);
+                            } else if (hudTransform != null) {
                                 ChatShortcutHint.renderOnHud(canvas, gui.guiHeight(), guiScale / density, guiScale,
                                         hudTransform, com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.getTranslatedKeyMessage().getString(), hintVisibility,
                                         ChatHudPlacement.configured(chatMetrics(gui.guiWidth(), gui.guiHeight(), guiScale),
