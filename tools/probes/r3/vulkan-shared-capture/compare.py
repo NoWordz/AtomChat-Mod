@@ -177,6 +177,9 @@ def trace(scene, details, expected_batch, shared, borrowed=False):
         if batching:
             order(events, painted, f"flush:{plane}")
             order(events, f"flush:{plane}", plane_submit)
+        elif borrowed and plane == "blur":
+            if not plane_submit.endswith(":submit-sync-argument"):
+                raise ValueError(f"{scene}: expected a checked submission for borrowed blur")
         elif not plane_submit.endswith((":surface", ":surface-nosync")):
             raise ValueError(f"{scene}: expected baseline per-Surface flushAndSubmit")
         order(events, release, "native-readback")
