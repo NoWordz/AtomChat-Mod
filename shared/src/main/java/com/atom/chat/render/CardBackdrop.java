@@ -125,6 +125,12 @@ public final class CardBackdrop implements AutoCloseable {
     }
 
     public static void drawWallpaper(Canvas canvas, Image wallpaper, UiLayout.Rect panel, float opacity) {
+
+        var region = com.atom.chat.wallpaper.WallpaperImage.region(wallpaper, panel.w(), panel.h());
+        if (region != null) {
+            drawWallpaperRegion(canvas, wallpaper, panel, opacity, region);
+            return;
+        }
         float scale = Math.max(panel.w() / wallpaper.getWidth(), panel.h() / wallpaper.getHeight());
         float width = wallpaper.getWidth() * scale;
         float height = wallpaper.getHeight() * scale;
@@ -134,6 +140,20 @@ public final class CardBackdrop implements AutoCloseable {
         try (Paint paint = new Paint().setAlphaf(Math.max(0F, Math.min(1F, opacity)))) {
             canvas.drawImageRect(fitted, Rect.makeWH(fitted.getWidth(), fitted.getHeight()), dst,
                     SamplingMode.LINEAR, paint, false);
+        }
+    }
+
+    /** Draws a cover region resolved against the actual destination aspect. */
+    public static void drawWallpaperRegion(Canvas canvas, Image image, UiLayout.Rect destination, float opacity,
+                                           com.atom.chat.wallpaper.WallpaperComposition.Frame region) {
+        float width = image.getWidth();
+        float height = image.getHeight();
+        try (Paint paint = new Paint().setAlphaf(Math.max(0F, Math.min(1F, opacity)))) {
+            canvas.drawImageRect(image,
+                    Rect.makeLTRB((float) (region.left() * width), (float) (region.top() * height),
+                            (float) (region.right() * width), (float) (region.bottom() * height)),
+                    Rect.makeXYWH(destination.x(), destination.y(), destination.w(), destination.h()),
+                    SamplingMode.LINEAR, paint, true);
         }
     }
 

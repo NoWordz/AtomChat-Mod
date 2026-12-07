@@ -80,4 +80,50 @@ class CropMathTest {
         assertEquals(50.0F, sq[3], EPS);
         assertTrue(sq[0] + sq[2] <= 400 + EPS);
     }
+
+    @Test
+    void dragPositionIsContinuousAndUsesTheSameCoverBoundsAsWheelZoom() {
+        float base = .37F;
+        assertEquals(base, CropMath.scaleForPosition(-.1F, base), EPS);
+        assertEquals(base * 4, CropMath.scaleForPosition(1.1F, base), EPS);
+        assertEquals(base * 2.11F, CropMath.scaleForPosition(.37F, base), EPS);
+        assertEquals(.37F, CropMath.positionForScale(base * 2.11F, base), EPS);
+        assertEquals(1.12F, CropMath.WHEEL_STEP, EPS);
+    }
+
+    @Test
+    void allEightWallpaperGripsCaptureAndKeepTheOpposingSidesAnchored() {
+        var area = new com.atom.chat.ui.UiLayout.Rect(0, 0, 400, 300);
+        var landscape = com.atom.chat.wallpaper.WallpaperComposition.Direction.LANDSCAPE;
+        var portrait = com.atom.chat.wallpaper.WallpaperComposition.Direction.PORTRAIT;
+        for (var handle : com.atom.chat.ui.PanelEditorModel.Handle.values()) {
+            if (handle == com.atom.chat.ui.PanelEditorModel.Handle.MOVE) continue;
+            var edit = new WallpaperCropEdit(landscape, null);
+            edit.layout(area, 800, 600, 4.0 / 3);
+            var start = edit.frame();
+            var grip = com.atom.chat.ui.PanelEditorGeometry.grips(start).stream()
+                    .filter(g -> g.handle() == handle).findFirst().orElseThrow();
+            assertEquals(handle, edit.handle(grip.x(), grip.y()));
+
+            boolean west = handle.name().contains("WEST");
+            boolean east = handle.name().contains("EAST");
+            boolean north = handle.name().contains("NORTH");
+            boolean south = handle.name().contains("SOUTH");
+            edit.resize(handle, start, west ? 20 : -20, north ? 20 : -20);
+            var resized = edit.frame();
+            assertEquals(start.x() + (west ? 20 : 0), resized.x(), EPS);
+            assertEquals(start.right() - (east ? 20 : 0), resized.right(), EPS);
+            assertEquals(start.y() + (north ? 20 : 0), resized.y(), EPS);
+            assertEquals(start.bottom() - (south ? 20 : 0), resized.bottom(), EPS);
+
+            var saved = edit.composition().landscape();
+            edit.select(portrait, 9.0 / 16);
+            edit.zoom(1.12F);
+            assertEquals(saved, edit.composition().landscape());
+            assertTrue(edit.composition().portrait().height() < 1);
+            edit.select(landscape, 16.0 / 9);
+            assertEquals(saved.width(), edit.sourceFrame().width(), EPS);
+            assertEquals(saved.height(), edit.sourceFrame().height(), EPS);
+        }
+    }
 }

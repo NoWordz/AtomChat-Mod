@@ -440,4 +440,90 @@ class SettingsPresetStripTest {
             Files.write(dir.resolve(name), data.getBytes());
         }
     }
+
+    @Test
+    void presetNameInputKeepsEditsAfterFailureAndEscNeverSaves() {
+        var config = AtomChatConfig.get();
+        config.animationEnabled = false;
+        var draft = AppearancePresetStore.captureDraft(config, null, 300, 520,
+                com.atom.chat.wallpaper.WallpaperComposition.Direction.PORTRAIT);
+        List<String> attempts = new ArrayList<>();
+        page.openSavePreset(draft, 1, name -> {
+            attempts.add(name);
+            return attempts.size() == 2;
+        });
+        var dialog = page.confirmation();
+        var routed = new com.atom.chat.ui.ConfirmationInput(page::confirmation, x -> (float) x,
+                y -> (float) y, () -> "海岸 Coast", text -> {});
+        try (var surface = Surface.makeRasterN32Premul(520, 900)) {
+            dialog.render(surface.getCanvas(), layout.rect(), -1, -1, 1000);
+            assertNotNull(dialog.focusedTextBounds(), "focus starts in the picker-styled field");
+            assertTrue(routed.onKey(86, 0, 2));
+            assertTrue(routed.onKey(257, 0, 0));
+            assertTrue(dialog.namedActive(), "write failure keeps the modal and name");
+            routed.onChar('!', 0);
+            routed.onKey(257, 0, 0);
+            assertEquals(List.of("海岸 Coast", "海岸 Coast!"), attempts);
+            assertTrue(!dialog.namedActive());
+
+            page.openSavePreset(draft, 2, name -> { attempts.add(name); return true; });
+            dialog.render(surface.getCanvas(), layout.rect(), -1, -1, 1000);
+            routed.onChar('x', 0);
+            routed.onKey(256, 0, 0);
+            assertTrue(!dialog.namedActive());
+            assertEquals(2, attempts.size());
+        }
+    }
+
+    @Test
+    void thumbnailPaintUsesEachSavedImageAndFallsBackWhenItsOwnSourceIsMissing() throws Exception {
+        var store = AppearancePresetStore.get();
+        var cfg = AtomChatConfig.get();
+        cfg.panelOpacity = 1;
+        cfg.panelBgColor = 0xFF18191A;
+        var blue = saveTintedPreset(store, cfg, "blue.png", 0xFF164EB5);
+        var orange = saveTintedPreset(store, cfg, "orange.png", 0xFFE76E26);
+        var missing = saveTintedPreset(store, cfg, "gone.png", 0xFF3CCA44);
+        Files.delete(missing.source().path());
+        com.atom.chat.wallpaper.WallpaperThumbnails.release();
+        try (var surface = Surface.makeRasterN32Premul(300, 100);
+             var bitmap = new Bitmap()) {
+            bitmap.allocN32Pixels(300, 100);
+            int bluePixel = 0, orangePixel = 0, missingPixel = 0;
+            long stop = System.nanoTime() + 2_000_000_000L;
+            do {
+                var canvas = surface.getCanvas();
+                surface.getCanvas().clear(0);
+                com.atom.chat.theme.AppearancePresetPreview.draw(canvas, new UiLayout.Rect(0, 0, 100, 100), blue);
+                com.atom.chat.theme.AppearancePresetPreview.draw(canvas, new UiLayout.Rect(100, 0, 100, 100), orange);
+                com.atom.chat.theme.AppearancePresetPreview.draw(canvas, new UiLayout.Rect(200, 0, 100, 100), missing);
+                assertTrue(surface.readPixels(bitmap, 0, 0));
+                bluePixel = bitmap.getColor(50, 26);
+                orangePixel = bitmap.getColor(150, 26);
+                missingPixel = bitmap.getColor(250, 26);
+                if (bluePixel == 0xFF164EB5 && orangePixel == 0xFFE76E26) break;
+                Thread.sleep(5);
+            } while (System.nanoTime() < stop);
+            assertEquals(0xFF164EB5, bluePixel);
+            assertEquals(0xFFE76E26, orangePixel);
+            assertEquals(cfg.panelBgColor, missingPixel);
+        } finally {
+            com.atom.chat.wallpaper.WallpaperThumbnails.release();
+        }
+    }
+
+    private AppearancePresetStore.Preset saveTintedPreset(AppearancePresetStore store, AtomChatConfig cfg,
+                                                           String fileName, int color) throws Exception {
+        Path file = tmp.resolve(fileName);
+        try (var surface = Surface.makeRasterN32Premul(64, 64)) {
+            surface.getCanvas().clear(color);
+            try (var image = surface.makeImageSnapshot(); var data = image.encodeToData(EncodedImageFormat.PNG)) {
+                Files.write(file, data.getBytes());
+            }
+        }
+        var source = new com.atom.chat.wallpaper.WallpaperStore.Source(file, null, null);
+        var draft = AppearancePresetStore.captureDraft(cfg, source, 100, 100,
+                com.atom.chat.wallpaper.WallpaperComposition.Direction.PORTRAIT);
+        return store.save(draft, "Coast").preset();
+    }
 }

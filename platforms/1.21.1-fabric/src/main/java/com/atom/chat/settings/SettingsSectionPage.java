@@ -35,6 +35,7 @@ import com.atom.chat.theme.ThemeService;
 import com.atom.chat.api.ui.AppearanceUi;
 import com.atom.chat.api.ui.AppearanceUi.Part;
 import com.atom.chat.theme.AppearancePresetStore;
+import com.atom.chat.theme.AppearancePresetPreview;
 import com.atom.chat.ui.Animations;
 import com.atom.chat.ui.PanelOpenMotion;
 import com.atom.chat.ui.PressScale;
@@ -226,6 +227,7 @@ public final class SettingsSectionPage {
     private static final String LABEL_APPEARANCE_ADVANCED = "atomchat.settings.group.advancedcolors";
     private static final String ACTION_WALLPAPER_PICK = "wallpaper_pick";
     private static final String ACTION_WALLPAPER_CLEAR = "wallpaper_clear";
+    private static final String ACTION_WALLPAPER_ADJUST_CROP = "wallpaper_adjust_crop";
     private static final String ACTION_TELEPORT_MODE = "teleport_mode";
     private static final String ACTION_PAGE_NAV_STYLE = "page_nav_style";
     private static final String ACTION_HUD_EDIT = "hud_edit";
@@ -246,6 +248,12 @@ public final class SettingsSectionPage {
                 "atomchat.settings.appearance.wallpaper.desc",
                 () -> true, v -> {
         });
+    }
+
+    private SettingsItem wallpaperAdjustCropItem() {
+        return new SettingsItem(ACTION_WALLPAPER_ADJUST_CROP,
+                "atomchat.settings.appearance.wallpaper.adjustCrop",
+                "atomchat.settings.appearance.wallpaper.adjustCrop.desc", () -> true, v -> {});
     }
 
     /** "Clear wallpaper" card: only offered while a wallpaper is actually set. */
@@ -503,6 +511,15 @@ public final class SettingsSectionPage {
     private final com.atom.chat.ui.ConfirmationDialog confirmation = new com.atom.chat.ui.ConfirmationDialog();
 
     public com.atom.chat.ui.ConfirmationDialog confirmation() { return confirmation; }
+
+    public void openSavePreset(AppearancePresetStore.Draft draft, int number,
+                               java.util.function.Predicate<String> save) {
+        confirmation.openNamed(tr("atomchat.settings.appearance.presets.save"),
+                tr("atomchat.settings.appearance.presets.name"),
+                tr("atomchat.settings.appearance.presets.number", number),
+                tr("atomchat.confirm.cancel"), tr("atomchat.settings.appearance.presets.saveAction"),
+                (canvas, rect) -> AppearancePresetPreview.draw(canvas, rect, draft), save);
+    }
 
     /** Session-only user folds. Every group starts expanded; a click may
      *  collapse it until this settings page instance is discarded. */
@@ -1216,6 +1233,9 @@ public final class SettingsSectionPage {
                     rows.add(new Row(RowKind.WALLPAPERS, null, null, null, null, null, null, null, null, null));
                     rows.add(Row.ofAction(ACTION_WALLPAPER_PICK, wallpaperPickItem()));
                     if (WallpaperStore.isSet()) {
+                        if (!WallpaperStore.isGeneratedImage() && AtomChatConfig.get().dynamicWallpaperAppearanceId == null) {
+                            rows.add(Row.ofAction(ACTION_WALLPAPER_ADJUST_CROP, wallpaperAdjustCropItem()));
+                        }
                         rows.add(Row.ofAction(ACTION_WALLPAPER_CLEAR, wallpaperClearItem()));
                     }
                 });
@@ -2516,7 +2536,7 @@ public final class SettingsSectionPage {
                 drawPreviewCard(canvas, wallpaperStrip, row, i, preview,
                         tr("atomchat.settings.wallpaper." + preset.id()), preset.id().equals(selected),
                         false, cfg.effectiveBubbleStyle(), dtMs,
-                        com.atom.chat.wallpaper.WallpaperPresets.preview(preset.id()), true);
+                        com.atom.chat.wallpaper.WallpaperPresets.preview(preset.id()), true, null);
             }
         } finally { canvas.restore(); }
     }
@@ -2683,7 +2703,8 @@ public final class SettingsSectionPage {
                 AppearancePresetStore.Preset preset = custom.get(i);
                 drawPreviewCard(canvas, strip, rect, customStart + i,
                         previewOf(preset.snapshot()), presetName(preset), preset == matchingCustom,
-                        strip == themeStrip, AtomChatConfig.BubbleStyle.valueOf(preset.snapshot().bubbleStyle()), dtMs);
+                        strip == themeStrip, AtomChatConfig.BubbleStyle.valueOf(preset.snapshot().bubbleStyle()),
+                        dtMs, null, false, preset);
             }
             drawAddThemeCard(canvas, strip, rect, customStart + custom.size(), dtMs);
         } finally {
@@ -2704,7 +2725,7 @@ public final class SettingsSectionPage {
     }
 
     private static String presetName(AppearancePresetStore.Preset preset) {
-        return tr("atomchat.settings.appearance.presets.number", preset.number());
+        return preset.name().isEmpty() ? tr("atomchat.settings.appearance.presets.number", preset.number()) : preset.name();
     }
 
     private static ThemeService.Preview previewOf(AppearancePresetStore.Snapshot s) {
@@ -2721,12 +2742,13 @@ public final class SettingsSectionPage {
     private void drawPreviewCard(Canvas canvas, CardStrip strip, UiLayout.Rect rect, int index,
                                  ThemeService.Preview preview, String name,
                                  boolean selected, boolean deletable, AtomChatConfig.BubbleStyle bubbleStyle, float dtMs) {
-        drawPreviewCard(canvas, strip, rect, index, preview, name, selected, deletable, bubbleStyle, dtMs, null, false);
+        drawPreviewCard(canvas, strip, rect, index, preview, name, selected, deletable, bubbleStyle, dtMs, null, false, null);
     }
 
     private void drawPreviewCard(Canvas canvas, CardStrip strip, UiLayout.Rect rect, int index,
                                  ThemeService.Preview preview, String name,
-                                 boolean selected, boolean deletable, AtomChatConfig.BubbleStyle bubbleStyle, float dtMs, io.github.humbleui.skija.Image image, boolean wallpaper) {
+                                 boolean selected, boolean deletable, AtomChatConfig.BubbleStyle bubbleStyle, float dtMs, io.github.humbleui.skija.Image image, boolean wallpaper,
+                                 AppearancePresetStore.Preset customPreset) {
         float x = themeCardX(rect, index, strip.scroll);
         float y = themeCardY(rect);
         float w = UiTokens.THEME_CARD_W;
@@ -2743,7 +2765,9 @@ public final class SettingsSectionPage {
         press.begin(canvas, x + w / 2.0F, y + h / 2.0F);
         try {
             SettingsPreviewCard.drawSurface(canvas, x, y, w, h, radius, preview.panelBg());
-            if (wallpaper) {
+            if (customPreset != null) {
+                AppearancePresetPreview.draw(canvas, new UiLayout.Rect(x, y, w, h), customPreset);
+            } else if (wallpaper) {
                 if (image != null) {
                     canvas.save();
                     try {

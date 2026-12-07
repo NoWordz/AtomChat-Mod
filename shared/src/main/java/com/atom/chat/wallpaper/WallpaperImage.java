@@ -9,7 +9,6 @@ import io.github.humbleui.types.Rect;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Decoded wallpaper cache. Decoding a user photo can be several megapixels, so
@@ -35,6 +34,21 @@ public final class WallpaperImage {
     private static volatile Path decodedFrom;
     private static volatile boolean failed;
     private static volatile long decodedRevision = -1;
+    private static WallpaperComposition.Direction lastDirection = WallpaperComposition.Direction.PORTRAIT;
+
+    public static WallpaperComposition.Direction observeViewport(float width, float height) {
+        lastDirection = WallpaperComposition.Direction.of(width, height, lastDirection);
+        return lastDirection;
+    }
+
+    public static WallpaperComposition.Frame region(Image image, float width, float height) {
+        if (image != decoded || decodedRevision != WallpaperStore.revision()) return null;
+        WallpaperComposition composition = WallpaperStore.composition();
+        if (composition == null || width <= 0 || height <= 0) return null;
+        var direction = WallpaperComposition.Direction.of(width, height, lastDirection);
+        return composition.frame(direction).cover(image.getWidth(), image.getHeight(), width / (double) height);
+    }
+
 
     private WallpaperImage() {
     }
@@ -104,7 +118,7 @@ public final class WallpaperImage {
     }
 
     /** Fits the image inside {@link #MAX_DIM} without ever upscaling it. */
-    private static Image downscale(Image source, int maxSide) {
+    public static Image downscale(Image source, int maxSide) {
         if (source == null) {
             return null;
         }
@@ -116,7 +130,7 @@ public final class WallpaperImage {
         }
         int tw = Math.max(1, Math.round(w * scale));
         int th = Math.max(1, Math.round(h * scale));
-        try (Surface surface = Surface.makeRasterN32Premul(tw, th)) {
+        try (source; Surface surface = Surface.makeRasterN32Premul(tw, th)) {
             Canvas canvas = surface.getCanvas();
             try (Paint paint = new Paint().setAntiAlias(true)) {
                 canvas.drawImageRect(source,
@@ -124,7 +138,6 @@ public final class WallpaperImage {
                         Rect.makeXYWH(0, 0, tw, th),
                         SamplingMode.LINEAR, paint, false);
             }
-            source.close();
             return surface.makeImageSnapshot();
         }
     }

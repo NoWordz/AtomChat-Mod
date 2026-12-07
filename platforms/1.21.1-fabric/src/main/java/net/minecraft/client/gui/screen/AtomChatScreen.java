@@ -661,6 +661,11 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         }
 
         @Override
+        public UiLayout.Rect appearanceViewport() {
+            return new UiLayout.Rect(panelX(), panelY(), panelWidth(), panelHeight());
+        }
+
+        @Override
         public SettingsSectionPage sectionPage() {
             return settingsSectionPage;
         }
@@ -1059,7 +1064,8 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
             .add(new ClosingStateInput())
             .add(tutorial)
             .add(new com.atom.chat.ui.ConfirmationInput(settingsSectionPage::confirmation,
-                    this::toVirtualX, this::toVirtualY))
+                    this::toVirtualX, this::toVirtualY, () -> client.keyboard.getClipboard(),
+                    value -> client.keyboard.setClipboard(value)))
             .add(new ModalInput())
             .add(serverConfigInput())
             .add(panelEditorInput())
@@ -2996,6 +3002,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         settingsSectionPage.closeHistoryContract();
         if (serverConfigPage != null) serverConfigPage.closeHostingContract();
         settingsSectionPage.confirmation().reset();
+        com.atom.chat.wallpaper.WallpaperThumbnails.release();
         chatEffects.close();
         avatarWiring.poke().uninstall();
         // Hygiene on screen teardown: release the borrowed field so the parked
@@ -3066,6 +3073,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         PanelBackground.drawShadow(backdropCanvas, panel, settledPanel);
         // A custom wallpaper owns the panel background and beats the blur: one
         // shows the world through, the other covers it, so they never stack.
+        WallpaperImage.observeViewport(panel.w(), panel.h());
         Image wallpaper = WallpaperImage.current(WallpaperStore.current());
         if (wallpaper != null) {
             // Solid base first, then the image on top at the configured

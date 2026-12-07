@@ -716,4 +716,64 @@ class AppearancePresetStoreTest {
         assertEquals(active, WallpaperStore.current());
         assertTrue(Files.exists(active));
     }
+
+    @Test
+    void namedDuplicatesRestoreTheirOwnWallpaperAndIndependentCompositionsAfterRestart() throws Exception {
+        var portrait = new com.atom.chat.wallpaper.WallpaperComposition.Frame(0, 0, .4, 1);
+        var landscape = new com.atom.chat.wallpaper.WallpaperComposition.Frame(0, .3, 1, .9);
+        var crops = new com.atom.chat.wallpaper.WallpaperComposition(portrait, landscape);
+        byte[] blue = solidPng(0xFF164EB5);
+        byte[] orange = solidPng(0xFFE76E26);
+        assertTrue(WallpaperStore.replaceCrop(blue, "blue.png", crops, () -> true));
+        var firstDraft = AppearancePresetStore.captureDraft(appearance(), WallpaperStore.currentSource(),
+                640, 360, com.atom.chat.wallpaper.WallpaperComposition.Direction.LANDSCAPE);
+        var first = store.save(firstDraft, "  海岸 Coast  ").preset();
+
+        assertTrue(WallpaperStore.replaceCrop(orange, "orange.png", crops.with(
+                com.atom.chat.wallpaper.WallpaperComposition.Direction.PORTRAIT, null), () -> true));
+        var secondDraft = AppearancePresetStore.captureDraft(appearance(), WallpaperStore.currentSource(),
+                360, 640, com.atom.chat.wallpaper.WallpaperComposition.Direction.PORTRAIT);
+        var second = store.save(secondDraft, "海岸 Coast").preset();
+        var unnamed = store.save(secondDraft, "   ").preset();
+        var old = store.saveCurrent(appearance(), null).preset();
+        assertNotEquals(first.id(), second.id());
+
+        WallpaperStore.clear();
+        var restarted = new AppearancePresetStore(tmp.resolve("appearance-presets"));
+        var cards = restarted.list();
+        assertEquals(java.util.List.of("海岸 Coast", "海岸 Coast", "", ""), cards.stream()
+                .map(AppearancePresetStore.Preset::name).toList());
+        assertEquals(3, unnamed.number());
+        assertEquals(4, old.number());
+        assertEquals(16F / 9, cards.get(0).previewAspect(), .0001F);
+        assertEquals(9F / 16, cards.get(1).previewAspect(), .0001F);
+        assertArrayEquals(blue, Files.readAllBytes(cards.get(0).source().path()));
+        assertArrayEquals(orange, Files.readAllBytes(cards.get(1).source().path()));
+
+        var target = new AtomChatConfig();
+        assertTrue(restarted.apply(first.id(), target).ok());
+        assertEquals(first.id(), AppearancePresetStore.selected(restarted.list(), target).id());
+        assertEquals(crops, WallpaperStore.composition());
+        assertArrayEquals(blue, Files.readAllBytes(WallpaperStore.current()));
+        assertTrue(restarted.apply(second.id(), target).ok());
+        assertEquals(second.id(), AppearancePresetStore.selected(restarted.list(), target).id());
+        assertNull(WallpaperStore.composition().portrait());
+        assertArrayEquals(orange, Files.readAllBytes(WallpaperStore.current()));
+
+        Files.delete(first.source().path());
+        assertEquals(first.id(), restarted.refresh().get(0).id(), "the card remains usable with a plain preview");
+        assertFalse(restarted.apply(first.id(), target).ok());
+        assertTrue(restarted.delete(first.id()).ok());
+        assertTrue(Files.isRegularFile(second.source().path()));
+        assertArrayEquals(orange, Files.readAllBytes(WallpaperStore.current()));
+    }
+
+    private static byte[] solidPng(int color) {
+        try (var surface = Surface.makeRasterN32Premul(80, 60)) {
+            surface.getCanvas().clear(color);
+            try (var image = surface.makeImageSnapshot(); var data = image.encodeToData(EncodedImageFormat.PNG)) {
+                return data.getBytes();
+            }
+        }
+    }
 }

@@ -5,6 +5,9 @@ import com.atom.chat.config.AtomChatConfig;
 import com.atom.chat.image.ImageBounds;
 import com.atom.chat.util.DataMigration;
 import com.atom.chat.wallpaper.WallpaperStore;
+import com.atom.chat.wallpaper.WallpaperComposition;
+import com.atom.chat.wallpaper.WallpaperComposition.Direction;
+import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -47,6 +50,7 @@ public final class AppearancePresetStore {
     private static final int SCHEMA = 2;
     private static final String MANIFEST = "preset.json";
     private static final String WALLPAPER = "wallpaper";
+    private static final Gson JSON = new Gson();
     private static final Pattern ID = Pattern.compile(
             "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
@@ -194,16 +198,26 @@ public final class AppearancePresetStore {
         }
     }
 
-    private record WallpaperChoice(boolean specified, String extension, String identity) {}
+    private record WallpaperChoice(boolean specified, String extension, WallpaperStore.Source source) {}
+
+    public record Draft(Snapshot snapshot, Parts parts, WallpaperStore.Source source,
+                        float aspect, Direction direction) {
+        public Draft {
+            if (!Float.isFinite(aspect) || aspect <= 0) throw new IllegalArgumentException("Invalid preset aspect");
+        }
+    }
 
     public record Preset(String id, int order, int number, Snapshot snapshot, Parts parts,
-                         WallpaperChoice wallpaper, boolean legacy) {
+                         WallpaperChoice wallpaper, boolean legacy, String name, float previewAspect,
+                         Direction previewDirection) {
+        public WallpaperStore.Source source() { return wallpaper.source(); }
         public boolean hasWallpaper() { return wallpaper.extension() != null || parts.dynamic().id() != null; }
         public String wallpaperExtension() { return wallpaper.extension(); }
         public Float panelBlurStrength() { return snapshot.panelBlurStrength(); }
 
         private boolean matches(AtomChatConfig config, Snapshot live) {
-            if (!parts.matches(config) || (wallpaper.specified() && !WallpaperStore.matchesCurrent(wallpaper.identity()))) {
+            if (!parts.matches(config) || (wallpaper.specified() && !WallpaperStore.matchesCurrent(
+                    wallpaper.source().identity(), wallpaper.source().composition()))) {
                 return false;
             }
             Snapshot actual = config.halfScreenMode || snapshot.panelBlurStrength() == null
@@ -269,8 +283,33 @@ public final class AppearancePresetStore {
         return null;
     }
 
+    public static Draft captureDraft(AtomChatConfig config, WallpaperStore.Source source, float width, float height,
+                                     Direction direction) {
+        Parts parts = Parts.capture(config);
+        return new Draft(Snapshot.capture(config), parts, parts.dynamic().id() == null ? source : null,
+                width / height, direction);
+    }
+
     /** Captures the live appearance under the smallest free positive number. */
     public synchronized Result saveCurrent(AtomChatConfig config, Path wallpaperSource) {
+        Snapshot snapshot = Snapshot.capture(config);
+        Parts parts = Parts.capture(config);
+        WallpaperStore.Source source = wallpaperSource == null || parts.dynamic().id() != null ? null
+                : new WallpaperStore.Source(wallpaperSource, null, null);
+        return save(new Draft(snapshot, parts, source, inferredAspect(snapshot), null), null);
+    }
+
+    public synchronized int nextNumber() {
+        boolean[] used = new boolean[MAX_PRESETS + 1];
+        for (Preset preset : list()) {
+            if (preset.number() > 0 && preset.number() < used.length) used[preset.number()] = true;
+        }
+        int number = 1;
+        while (number < used.length && used[number]) number++;
+        return number;
+    }
+
+    public synchronized Result save(Draft draft, String name) {
         if (!DataMigration.allowPersonalPath(dir)) {
             return Result.failure("unavailable");
         }
@@ -278,37 +317,31 @@ public final class AppearancePresetStore {
         if (current.size() >= MAX_PRESETS) {
             return Result.failure("too_many");
         }
-        Snapshot snapshot = Snapshot.capture(config);
-        Parts parts = Parts.capture(config);
-        if (!validSnapshot(snapshot) || !parts.valid()) {
-            return Result.failure("invalid_snapshot");
-        }
-        if (parts.dynamic().id() != null) wallpaperSource = null;
+        if (!validSnapshot(draft.snapshot()) || !draft.parts().valid()) return Result.failure("invalid_snapshot");
+        Path wallpaperSource = draft.source() == null ? null : draft.source().path();
         String extension = wallpaperSource == null ? null : extensionOf(wallpaperSource);
-        if (extension != null && !WallpaperStore.isSupportedName(extension)) return Result.failure("invalid_wallpaper");
-        boolean[] used = new boolean[Math.max(MAX_PRESETS + 2, current.size() + 2)];
-        for (Preset preset : current) {
-            if (preset.number() > 0 && preset.number() < used.length) {
-                used[preset.number()] = true;
-            }
+        if (wallpaperSource != null && (extension == null || !WallpaperStore.isSupportedName(extension))) {
+            return Result.failure("invalid_wallpaper");
         }
-        int number = 1;
-        while (number < used.length && used[number]) {
-            number++;
-        }
-        if (number >= used.length) {
-            return Result.failure("too_many");
-        }
+        int number = nextNumber();
         int order = current.stream().mapToInt(Preset::order).max().orElse(0) + 1;
         String id = UUID.randomUUID().toString();
-        return write(id, order, number, snapshot, parts, wallpaperSource, extension);
+        return write(id, order, number, draft, normalizedName(name), extension);
+    }
+
+    private static String normalizedName(String name) {
+        return name == null ? "" : name.strip();
+    }
+
+    private static float inferredAspect(Snapshot snapshot) {
+        return Math.max(1, snapshot.panelWidth()) / Math.max(1, snapshot.panelHeight());
     }
 
     public synchronized Result apply(String id, AtomChatConfig config) {
         if (!validId(id) || dir == null || !DataMigration.allowPersonalPath(dir.resolve(id))) {
             return Result.failure("invalid_id");
         }
-        Preset preset = read(dir.resolve(id), id);
+        Preset preset = read(dir.resolve(id), id, true);
         if (preset == null) {
             return Result.failure("invalid_preset");
         }
@@ -320,9 +353,7 @@ public final class AppearancePresetStore {
         try {
             boolean saved;
             if (preset.wallpaper().specified()) {
-                String extension = preset.wallpaperExtension();
-                Path source = extension == null ? null : dir.resolve(id).resolve(WALLPAPER + extension);
-                saved = WallpaperStore.replaceWithConfig(source, commit);
+                saved = WallpaperStore.replaceWithConfig(preset.source().path(), preset.source().composition(), commit);
             } else {
                 synchronized (WallpaperStore.class) {
                     saved = commit.getAsBoolean();
@@ -362,12 +393,13 @@ public final class AppearancePresetStore {
         if (!validId(id) || dir == null || !DataMigration.allowPersonalPath(dir.resolve(id))) {
             return Result.failure("invalid_id");
         }
-        Preset existing = read(dir.resolve(id), id);
+        Preset existing = read(dir.resolve(id), id, false);
         if (existing == null) {
             return Result.failure("not_found");
         }
         try {
             deleteTree(dir.resolve(id));
+            com.atom.chat.wallpaper.WallpaperThumbnails.evict(existing.source());
             refresh();
             return Result.success(existing);
         } catch (IOException e) {
@@ -376,21 +408,28 @@ public final class AppearancePresetStore {
         }
     }
 
-    private Result write(String id, int order, int number, Snapshot snapshot, Parts parts,
-                         Path wallpaperSource, String extension) {
+    private Result write(String id, int order, int number, Draft draft, String name, String extension) {
         Path stage = null;
         try {
             Path target = dir.resolve(id);
             DataMigration.noLinks(target);
             Files.createDirectories(dir);
             stage = Files.createTempDirectory(dir, ".stage-");
-            String identity = wallpaperSource == null ? null
-                    : WallpaperStore.copyValidated(wallpaperSource, stage.resolve(WALLPAPER + extension));
+            Path image = extension == null ? null : target.resolve(WALLPAPER + extension);
+            WallpaperStore.Source selected = draft.source();
+            String identity = image == null ? null
+                    : WallpaperStore.copyValidated(selected.path(), stage.resolve(WALLPAPER + extension));
+            if (image != null && selected.identity() != null && !selected.identity().equals(identity)) {
+                throw new IOException("Wallpaper changed after the preset preview was opened");
+            }
+            WallpaperComposition composition = image == null ? null : selected.composition();
+            WallpaperStore.Source saved = new WallpaperStore.Source(image, identity, composition);
             Files.writeString(stage.resolve(MANIFEST),
-                    toJson(id, order, number, snapshot, parts, extension), StandardCharsets.UTF_8);
+                    toJson(id, order, number, draft, name, extension, saved), StandardCharsets.UTF_8);
             move(stage, target);
-            Preset preset = new Preset(id, order, number, snapshot, parts,
-                    new WallpaperChoice(true, extension, identity), false);
+            Preset preset = new Preset(id, order, number, draft.snapshot(), draft.parts(),
+                    new WallpaperChoice(true, extension, saved), false, name, draft.aspect(),
+                    draft.direction() != null ? draft.direction() : directionForAspect(draft.aspect()));
             var updated = new ArrayList<>(list());
             updated.add(preset);
             cache = List.copyOf(updated);
@@ -410,7 +449,7 @@ public final class AppearancePresetStore {
             entries.filter(Files::isDirectory)
                     .filter(p -> validId(p.getFileName().toString()))
                     .forEach(path -> {
-                        Preset preset = read(path, path.getFileName().toString());
+                        Preset preset = read(path, path.getFileName().toString(), false);
                         if (preset != null) {
                             out.add(preset);
                         }
@@ -423,7 +462,7 @@ public final class AppearancePresetStore {
         return out;
     }
 
-    private static Preset read(Path presetDir, String id) {
+    private static Preset read(Path presetDir, String id, boolean applying) {
         Path manifest = presetDir.resolve(MANIFEST);
         if (!DataMigration.allowPersonalPath(manifest)) return null;
         if (!Files.isRegularFile(manifest)) {
@@ -474,20 +513,39 @@ public final class AppearancePresetStore {
             String extension = root.has("wallpaper") && !root.get("wallpaper").isJsonNull()
                     ? string(root, "wallpaper").toLowerCase(Locale.ROOT) : null;
             String identity = null;
+            Path image = null;
+            WallpaperComposition composition = root.has("composition")
+                    ? JSON.fromJson(root.get("composition"), WallpaperComposition.class) : null;
+            if (extension == null && composition != null) return null;
             if (extension != null) {
                 if (!WallpaperStore.isSupportedName(extension) || extension.charAt(0) != '.'
                         || extension.indexOf('.', 1) != -1) return null;
+                image = presetDir.resolve(WALLPAPER + extension);
                 if (!legacy) {
                     if (parts.dynamic().id() != null) return null;
-                    Path image = presetDir.resolve(WALLPAPER + extension);
-                    DataMigration.noLinks(image);
-                    identity = WallpaperStore.validatedIdentity(image);
+                    if (root.has("wallpaperIdentity")) {
+                        identity = string(root, "wallpaperIdentity");
+                        if (!identity.matches("[0-9a-f]{64}")) return null;
+                        if (applying) {
+                            DataMigration.noLinks(image);
+                            if (!identity.equals(WallpaperStore.validatedIdentity(image))) return null;
+                        }
+                    } else {
+                        DataMigration.noLinks(image);
+                        identity = WallpaperStore.validatedIdentity(image);
+                    }
                 }
             }
             // Schema 1 wrote null by default and treated historical static copies as independent.
             boolean replaceWallpaper = !legacy && (root.has("wallpaper") || parts.dynamic().id() != null);
+            float aspect = root.has("previewAspect") ? number(root, "previewAspect") : inferredAspect(snapshot);
+            if (!Float.isFinite(aspect) || aspect <= 0) return null;
+            Direction direction = root.has("previewDirection") ? Direction.valueOf(string(root, "previewDirection"))
+                    : directionForAspect(aspect);
+            String name = root.has("name") ? normalizedName(string(root, "name")) : "";
             return new Preset(id, order, number, snapshot, parts,
-                    new WallpaperChoice(replaceWallpaper, extension, identity), legacy);
+                    new WallpaperChoice(replaceWallpaper, extension, new WallpaperStore.Source(image, identity, composition)),
+                    legacy, name, aspect, direction);
         } catch (IOException | RuntimeException e) {
             return null;
         }
@@ -569,13 +627,27 @@ public final class AppearancePresetStore {
         return value.getAsJsonObject();
     }
 
-    private static String toJson(String id, int order, int number, Snapshot s, Parts parts, String extension) {
+    private static Direction directionForAspect(float aspect) {
+        return Direction.of(aspect, 1F, Direction.PORTRAIT);
+    }
+
+    private static String toJson(String id, int order, int number, Draft draft, String name,
+                                 String extension, WallpaperStore.Source source) {
+        Snapshot s = draft.snapshot();
+        Parts parts = draft.parts();
         JsonObject root = new JsonObject();
         root.addProperty("schema", SCHEMA);
         root.addProperty("id", id);
         root.addProperty("order", order);
         root.addProperty("number", number);
         root.addProperty("wallpaper", extension);
+        if (!name.isEmpty()) root.addProperty("name", name);
+        if (draft.direction() != null) {
+            root.addProperty("previewAspect", draft.aspect());
+            root.addProperty("previewDirection", draft.direction().name());
+            if (source.identity() != null) root.addProperty("wallpaperIdentity", source.identity());
+        }
+        if (source.composition() != null) root.add("composition", JSON.toJsonTree(source.composition()));
         JsonObject a = new JsonObject();
         a.addProperty("accentColor", s.accentColor());
         a.addProperty("ownBubbleColor", s.ownBubbleColor());

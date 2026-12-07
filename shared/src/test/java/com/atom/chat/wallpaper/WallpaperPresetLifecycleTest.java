@@ -153,4 +153,29 @@ class WallpaperPresetLifecycleTest {
         assertNotNull(image,"actual asynchronous wallpaper decode must complete");
         return image;
     }
+
+    @Test void failedRecropRestoresSourceAndTwoCompositionsAcrossRestart() throws Exception {
+        byte[] original = WallpaperPresets.renderPng("cobalt", 96, 64);
+        byte[] replacement = WallpaperPresets.renderPng("silk", 96, 64);
+        var crop = new WallpaperComposition(new WallpaperComposition.Frame(0, .1, .5, .9),
+                new WallpaperComposition.Frame(.1, 0, 1, .8));
+        assertTrue(WallpaperStore.replaceCrop(original, "initial.png", crop, () -> true));
+
+        var changed = crop.with(WallpaperComposition.Direction.PORTRAIT, WallpaperComposition.Frame.FULL);
+        assertFalse(WallpaperStore.replaceCrop(replacement, "changed.png", changed, () -> false));
+        assertEquals(crop, WallpaperStore.composition());
+        WallpaperStore.init(tmp.resolve("wallpaper"));
+        assertEquals(crop, WallpaperStore.composition());
+        assertArrayEquals(original, Files.readAllBytes(WallpaperStore.current()));
+
+        var landscape = WallpaperImage.observeViewport(16, 9);
+        assertEquals(WallpaperComposition.Direction.LANDSCAPE, landscape);
+        assertSame(landscape, WallpaperImage.observeViewport(1, 1));
+        assertEquals(WallpaperComposition.Direction.PORTRAIT, WallpaperImage.observeViewport(9, 16));
+        assertArrayEquals(original, Files.readAllBytes(WallpaperStore.current()));
+        assertTrue(WallpaperStore.setPng(replacement));
+        assertNull(WallpaperStore.composition(), "legacy image replacement must also remove composition metadata");
+        WallpaperStore.init(tmp.resolve("wallpaper"));
+        assertNull(WallpaperStore.composition());
+    }
 }

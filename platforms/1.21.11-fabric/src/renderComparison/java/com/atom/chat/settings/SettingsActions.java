@@ -20,6 +20,7 @@ import com.atom.chat.notification.NotificationHudLayout.Anchor;
 import com.atom.chat.ui.UiLayout;
 import com.atom.lib.design.atomchat.UiTokens;
 import com.atom.chat.util.FilePicker;
+import com.atom.chat.wallpaper.WallpaperComposition;
 import com.atom.chat.wallpaper.WallpaperImage;
 import com.atom.chat.wallpaper.WallpaperStore;
 import java.nio.file.Path;
@@ -98,6 +99,8 @@ public final class SettingsActions {
 
         /** D10: the detail page's layout — the wallpaper's crop aspect. */
         UiLayout layout();
+
+        default UiLayout.Rect appearanceViewport() { return layout().rect(); }
 
         /** D10: the list column's layout — the banner card's crop aspect. */
         UiLayout listLayout();
@@ -215,6 +218,11 @@ public final class SettingsActions {
                     () -> AppearanceSettings.commitStaticWallpaperFor(selectedDynamic));
         } else if ("wallpaper_pick".equals(actionId)) {
             pickWallpaperFile();
+        } else if ("wallpaper_adjust_crop".equals(actionId)) {
+            WallpaperStore.Source source = WallpaperStore.currentSource();
+            if (source.path() != null && !WallpaperStore.isGeneratedImage()) {
+                openWallpaperCrop(source.path(), source.composition());
+            }
         } else if ("wallpaper_clear".equals(actionId)) {
             boolean removed = WallpaperStore.clear();
             WallpaperImage.release();
@@ -288,12 +296,17 @@ public final class SettingsActions {
     }
 
     private void saveThemePreset() {
-        boolean ok = AppearancePresetStore.get()
-                .saveCurrent(AtomChatConfig.get(), WallpaperStore.current()).ok();
-        if (ok) {
-            host.sectionPage().requestRevealLatestPreset();
-        }
-        host.feedback(ok ? "atomchat.feedback.presetSaved" : "atomchat.feedback.presetFailed", ok);
+        var store = AppearancePresetStore.get();
+        var viewport = host.appearanceViewport();
+        var direction = WallpaperImage.observeViewport(viewport.w(), viewport.h());
+        var draft = AppearancePresetStore.captureDraft(AtomChatConfig.get(), WallpaperStore.currentSource(),
+                viewport.w(), viewport.h(), direction);
+        host.sectionPage().openSavePreset(draft, store.nextNumber(), name -> {
+            boolean ok = store.save(draft, name).ok();
+            if (ok) host.sectionPage().requestRevealLatestPreset();
+            host.feedback(ok ? "atomchat.feedback.presetSaved" : "atomchat.feedback.presetFailed", ok);
+            return ok;
+        });
     }
 
     private void applyThemePreset(String id) {
@@ -319,14 +332,23 @@ public final class SettingsActions {
             if (file == null) {
                 return;
             }
-            host.client().execute(() -> {
-                UiLayout l = host.layout();
-                float[] frame = wallpaperFrame(l.rect().w(), l.rect().h());
-                host.imageCropper().open(file, false, frame[0], frame[1], "wallpaper");
-            });
+            host.client().execute(() -> openWallpaperCrop(file, null));
         }, "AtomChat-WallpaperPicker");
         worker.setDaemon(true);
         worker.start();
+    }
+
+    private void openWallpaperCrop(Path file, WallpaperComposition composition) {
+        var viewport = host.appearanceViewport();
+        var direction = WallpaperImage.observeViewport(viewport.w(), viewport.h());
+        host.imageCropper().openWallpaper(file, direction, composition, (bytes, name, crops) -> {
+            String dynamic = AtomChatConfig.get().dynamicWallpaperAppearanceId;
+            boolean saved = WallpaperStore.replaceCrop(bytes, name, crops,
+                    () -> AppearanceSettings.commitStaticWallpaperFor(dynamic));
+            if (saved) WallpaperImage.release();
+            else host.feedback("atomchat.feedback.wallpaperCropFailed", false);
+            return saved;
+        });
     }
 
     /** Picks a custom avatar off-thread; the cropper opens on the render side. */

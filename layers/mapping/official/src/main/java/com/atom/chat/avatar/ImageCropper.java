@@ -9,6 +9,11 @@ import com.atom.lib.design.atomchat.AppIcons;
 import com.atom.chat.ui.PressScale;
 import com.atom.chat.ui.UiLayout;
 import com.atom.chat.ui.UiMotion;
+import com.atom.chat.ui.PanelEditorModel.Handle;
+import com.atom.chat.wallpaper.WallpaperComposition;
+import com.atom.chat.wallpaper.WallpaperComposition.Direction;
+import com.atom.chat.wallpaper.WallpaperImage;
+import com.atom.chat.wallpaper.WallpaperStore;
 import com.atom.lib.design.atomchat.UiTokens;
 import static com.atom.lib.design.atomchat.UiTokens.s;
 import io.github.humbleui.skija.Canvas;
@@ -30,14 +35,7 @@ import net.minecraft.network.chat.Component;
 import java.nio.file.Files;
 import java.util.function.Consumer;
 
-/**
- * QQ-style image crop overlay: a modal inside the panel. A fixed frame sits in
- * the middle — a circle (avatar) or a rounded rectangle with a given aspect
- * (wallpaper) — and the image pans underneath it (drag), zooms around the
- * frame centre (wheel), resets on double-click, and must always cover the
- * frame. Confirming encodes the visible region to PNG and hands the bytes to
- * the callback together with the caller's target id.
- */
+/** Modal image editing for avatars, the profile banner and the active wallpaper source. */
 public final class ImageCropper {
     private static final int OUT_MAX = 1024;
     private static final int AVATAR_OUT = 256;
@@ -52,6 +50,19 @@ public final class ImageCropper {
 
     private final Callback callback;
     private Consumer<byte[]> publicAvatarCallback;
+    private WallpaperCropEdit wallpaper;
+    private WallpaperCommit wallpaperCommit;
+    private String wallpaperFileName;
+    private byte[] wallpaperBytes;
+    private Handle heldGrip;
+    private UiLayout.Rect gripStart;
+    private UiLayout.Rect preparedArea;
+    private boolean draggingZoom;
+
+    @FunctionalInterface
+    public interface WallpaperCommit {
+        boolean save(byte[] bytes, String fileName, WallpaperComposition composition);
+    }
 
     private int decodeGeneration;
     private volatile Image decoded;
@@ -104,22 +115,28 @@ public final class ImageCropper {
     private boolean pointerMoved;
 
     public void openPublicChatAvatar(java.nio.file.Path source, Consumer<byte[]> receive) {
-        open(source, false, 1, 1, "", receive);
-    }
-
-    private float rectangularRadius(float width) {
-        if (publicAvatarCallback == null) return s(12);
-        return com.atom.chat.render.PublicChatAvatarPaint.radius(width);
+        open(source, true, 1, 1, "", receive, null, null, null);
     }
 
     public void open(java.nio.file.Path source, boolean circle, float frameW, float frameH, String targetId) {
-        open(source, circle, frameW, frameH, targetId, null);
+        open(source, circle, frameW, frameH, targetId, null, null, null, null);
+    }
+
+    public void openWallpaper(java.nio.file.Path source, Direction direction, WallpaperComposition composition,
+                              WallpaperCommit commit) {
+        open(source, false, 1, 1, "wallpaper", null, direction, composition, commit);
     }
 
     private void open(java.nio.file.Path source, boolean circle, float frameW, float frameH,
-                      String targetId, Consumer<byte[]> receive) {
+                      String targetId, Consumer<byte[]> receive, Direction direction,
+                      WallpaperComposition composition, WallpaperCommit commit) {
         release();
         publicAvatarCallback = receive;
+        if (commit != null) {
+            wallpaper = new WallpaperCropEdit(direction, composition);
+            wallpaperCommit = commit;
+            wallpaperFileName = source == null ? null : source.getFileName().toString();
+        }
         opening = new Object();
         heldAction = null;
         active = true;
@@ -138,18 +155,26 @@ public final class ImageCropper {
         final int generation = decodeGeneration;
         Thread worker = new Thread(() -> {
             Image result = null;
+            byte[] bytes = null;
             try {
-                result = downscale(Image.makeFromEncoded(Files.readAllBytes(source)));
-            } catch (java.io.IOException | RuntimeException | LinkageError ignored) {
+                if (commit != null) {
+                    bytes = WallpaperStore.readCropSource(source);
+                    result = WallpaperImage.downscale(Image.makeFromEncoded(bytes), WallpaperImage.MAX_DIM);
+                } else {
+                    result = downscale(Image.makeFromEncoded(Files.readAllBytes(source)));
+                }
+            } catch (java.io.IOException | RuntimeException | LinkageError failure) {
+                com.atom.chat.AtomChat.LOGGER.warn(
+                        com.atom.chat.diagnostics.AtomChatLog.message("resource", "Could not decode crop image"), failure);
                 // Report failure on the render thread, where the modal and its owner live.
             }
-            publishDecode(generation, result);
+            publishDecode(generation, result, bytes);
         }, "AtomChat-CropDecode");
         worker.setDaemon(true);
         worker.start();
     }
 
-    private synchronized void publishDecode(int generation, Image result) {
+    private synchronized void publishDecode(int generation, Image result, byte[] bytes) {
         if (generation != decodeGeneration) {
             if (result != null) result.close();
             return;
@@ -160,6 +185,7 @@ public final class ImageCropper {
         }
         decodeW = result.getWidth();
         decodeH = result.getHeight();
+        wallpaperBytes = bytes;
         decoded = result;
     }
 
@@ -200,6 +226,11 @@ public final class ImageCropper {
 
     private void finishClose() {
         publicAvatarCallback = null;
+        wallpaper = null;
+        wallpaperCommit = null;
+        wallpaperFileName = null;
+        preparedArea = null;
+        endDrag();
         active = false;
         closing = false;
         dragging = false;
@@ -208,6 +239,7 @@ public final class ImageCropper {
 
     private synchronized void discardDecode() {
         decodeGeneration++;
+        wallpaperBytes = null;
         if (decoded != null) {
             decoded.close();
             decoded = null;
@@ -233,18 +265,50 @@ public final class ImageCropper {
         return CropMath.baseScale(decodeW, decodeH, 2.0F * frameRx(panel), 2.0F * frameRy(panel));
     }
 
+    private boolean showsZoom() { return circle || wallpaper != null; }
+
+    private UiLayout.Rect frameArea(UiLayout.Rect panel) {
+        return showsZoom() ? CropControls.workArea(panel, wallpaper != null) : panel;
+    }
+
+    private void prepareTransform(UiLayout.Rect panel) {
+        var area = frameArea(panel);
+        if (!transformReady || !area.equals(preparedArea)) {
+            if (preparedArea != null) endDrag();
+            if (wallpaper != null) wallpaper.layout(area, decodeW, decodeH, CropControls.aspectFor(panel, wallpaper.direction()));
+            else if (!transformReady || circle) {
+                if (transformReady && preparedArea != null) {
+                    float oldCx = preparedArea.x() + preparedArea.w() / 2;
+                    float oldCy = preparedArea.y() + preparedArea.h() / 2;
+                    float resize = Math.min(area.w(), area.h()) / Math.min(preparedArea.w(), preparedArea.h());
+                    scale *= resize;
+                    offX = frameCx(panel) + (offX - oldCx) * resize;
+                    offY = frameCy(panel) + (offY - oldCy) * resize;
+                } else resetToBase(panel);
+            }
+            transformReady = true;
+            preparedArea = area;
+        }
+    }
+
     private float frameCx(UiLayout.Rect panel) {
-        return panel.x() + panel.w() / 2.0F;
+        if (wallpaper != null && wallpaper.frame() != null) return wallpaper.frame().x() + wallpaper.frame().w() / 2;
+        var area = frameArea(panel);
+        return area.x() + area.w() / 2;
     }
 
     private float frameCy(UiLayout.Rect panel) {
-        return panel.y() + panel.h() / 2.0F;
+        if (wallpaper != null && wallpaper.frame() != null) return wallpaper.frame().y() + wallpaper.frame().h() / 2;
+        var area = frameArea(panel);
+        return area.y() + area.h() / 2;
     }
 
     /** Circle radius, or the rect frame's half width. */
     private float frameRx(UiLayout.Rect panel) {
+        if (wallpaper != null && wallpaper.frame() != null) return wallpaper.frame().w() / 2;
         if (circle) {
-            return Math.min(panel.w(), panel.h()) * 0.30F;
+            var area = frameArea(panel);
+            return Math.min(area.w(), area.h()) * 0.30F;
         }
         float maxW = panel.w() * 0.62F;
         float maxH = panel.h() * 0.62F;
@@ -254,26 +318,36 @@ public final class ImageCropper {
 
     /** Circle radius, or the rect frame's half height. */
     private float frameRy(UiLayout.Rect panel) {
+        if (wallpaper != null && wallpaper.frame() != null) return wallpaper.frame().h() / 2;
         if (circle) {
             return frameRx(panel);
         }
         return frameRx(panel) * frameH / frameW;
     }
 
+    private float buttonRadius(UiLayout.Rect panel) {
+        return showsZoom() ? Math.min(s(24), Math.min(panel.w(), panel.h()) * .085F) : s(24);
+    }
+
     private float btnCy(UiLayout.Rect panel) {
-        return panel.y() + panel.h() - s(56);
+        float bottom = showsZoom() ? Math.min(s(48), panel.h() * .12F) : s(56);
+        return panel.bottom() - bottom;
+    }
+
+    private float buttonOffset(UiLayout.Rect panel) {
+        return showsZoom() ? Math.min(s(36), panel.w() * .19F) : s(36);
     }
 
     private float confirmCx(UiLayout.Rect panel) {
-        return panel.x() + panel.w() / 2.0F + s(36);
+        return panel.x() + panel.w() / 2 + buttonOffset(panel);
     }
 
     private float cancelCx(UiLayout.Rect panel) {
-        return panel.x() + panel.w() / 2.0F - s(36);
+        return panel.x() + panel.w() / 2 - buttonOffset(panel);
     }
 
     private boolean inButton(float vmx, float vmy, float bxCx, UiLayout.Rect panel) {
-        float r = s(24);
+        float r = buttonRadius(panel);
         float cy = btnCy(panel);
         float dx = vmx - bxCx;
         float dy = vmy - cy;
@@ -294,24 +368,48 @@ public final class ImageCropper {
 
     /** A press on the crop canvas arms continuous panning. */
     public void onClick(float vmx, float vmy, UiLayout.Rect panel) {
-        if (closing) {
+        if (closing || !panel.contains(vmx, vmy) || decoded == null || !transformReady) return;
+        if (wallpaper != null) {
+            for (Direction direction : Direction.values()) {
+                if (CropControls.directionButton(panel, direction).contains(vmx, vmy)) {
+                    endDrag();
+                    wallpaper.select(direction, CropControls.aspectFor(panel, direction));
+                    return;
+                }
+            }
+        }
+        if (showsZoom() && CropControls.onZoomTrack(panel, wallpaper != null, vmx, vmy)) {
+            draggingZoom = true;
+            lastClickMs = 0;
+            updateZoom(panel, vmy);
             return;
         }
-        if (decoded == null || !transformReady) return;
+        if (wallpaper != null) {
+            heldGrip = wallpaper.handle(vmx, vmy);
+            gripStart = wallpaper.frame();
+        }
         dragging = true;
         pointerMoved = false;
         dragStartX = vmx;
         dragStartY = vmy;
-        offStartX = offX;
-        offStartY = offY;
+        offStartX = wallpaper == null ? offX : wallpaper.imageX();
+        offStartY = wallpaper == null ? offY : wallpaper.imageY();
     }
 
     /** Continues a pan; coordinates are virtual UI space. */
     public void onDrag(float vmx, float vmy, UiLayout.Rect panel) {
-        if (closing || !dragging || decoded == null || !transformReady) {
+        if (closing || decoded == null || !transformReady) return;
+        if (draggingZoom) {
+            updateZoom(panel, vmy);
             return;
         }
+        if (!dragging) return;
         pointerMoved = true;
+        if (wallpaper != null) {
+            if (heldGrip != null) wallpaper.resize(heldGrip, gripStart, vmx - dragStartX, vmy - dragStartY);
+            else wallpaper.pan(offStartX + vmx - dragStartX, offStartY + vmy - dragStartY);
+            return;
+        }
         float[] p = CropMath.clampCover(decodeW, decodeH, scale,
                 frameCx(panel), frameCy(panel), frameRx(panel), frameRy(panel),
                 offStartX + (vmx - dragStartX), offStartY + (vmy - dragStartY));
@@ -320,12 +418,18 @@ public final class ImageCropper {
     }
 
     public void endDrag() {
+        heldGrip = null;
+        draggingZoom = false;
         dragging = false;
         pointerMoved = false;
         lastClickMs = 0;
     }
 
     public void releasePointer(UiLayout.Rect panel) {
+        if (draggingZoom || heldGrip != null) {
+            endDrag();
+            return;
+        }
         if (!dragging) return;
         dragging = false;
         if (pointerMoved || closing || decoded == null || !transformReady) {
@@ -335,7 +439,8 @@ public final class ImageCropper {
         long now = System.currentTimeMillis();
         if (lastClickMs != 0 && now - lastClickMs < DOUBLE_CLICK_MS) {
             lastClickMs = 0;
-            resetToBase(panel);
+            if (wallpaper != null) wallpaper.reset(CropControls.aspectFor(panel, wallpaper.direction()));
+            else resetToBase(panel);
         } else {
             lastClickMs = now;
         }
@@ -346,7 +451,21 @@ public final class ImageCropper {
         if (closing || decoded == null || !transformReady) {
             return;
         }
-        float factor = verticalAmount > 0 ? 1.12F : 1.0F / 1.12F;
+        if (verticalAmount == 0 || (showsZoom() && (dragging || draggingZoom))) return;
+        zoom(panel, verticalAmount > 0 ? CropMath.WHEEL_STEP : 1F / CropMath.WHEEL_STEP);
+    }
+
+    private void updateZoom(UiLayout.Rect panel, float y) {
+        float base = wallpaper != null ? wallpaper.baseScale() : baseScaleAt(panel);
+        float current = wallpaper != null ? wallpaper.scale() : scale;
+        zoom(panel, CropControls.zoomAt(panel, wallpaper != null, y, base) / current);
+    }
+
+    private void zoom(UiLayout.Rect panel, float factor) {
+        if (wallpaper != null) {
+            wallpaper.zoom(factor);
+            return;
+        }
         float base = baseScaleAt(panel);
         float[] p = CropMath.zoomAtCentre(decodeW, decodeH, scale,
                 frameCx(panel), frameCy(panel), frameRx(panel), frameRy(panel),
@@ -358,6 +477,10 @@ public final class ImageCropper {
 
     private void confirm(UiLayout.Rect panel) {
         if (decoded == null || !transformReady) {
+            return;
+        }
+        if (wallpaper != null) {
+            if (wallpaperCommit.save(wallpaperBytes, wallpaperFileName, wallpaper.composition())) beginClose();
             return;
         }
         float rx = frameRx(panel);
@@ -419,6 +542,8 @@ public final class ImageCropper {
             return;
         }
 
+        Image image = decoded;
+        if (image != null) prepareTransform(panel);
         float panelW = panel.w();
         float panelH = panel.h();
         float cx = frameCx(panel);
@@ -433,21 +558,19 @@ public final class ImageCropper {
             CornerGeometry.drawRoundedRect(canvas, panel.x(), panel.y(), panelW, panelH,
                     UiTokens.modalBackdropRadius(AtomChatAppearance.theme()), Color.makeARGB((int) (200.0F * anim), 8, 9, 14));
 
-            Image image = decoded;
-            if (image != null && !transformReady) {
-                resetToBase(panel);
-                transformReady = true;
-            }
             if (image != null) {
+                float imageScale = wallpaper == null ? scale : wallpaper.scale();
+                float imageX = wallpaper == null ? offX : wallpaper.imageX();
+                float imageY = wallpaper == null ? offY : wallpaper.imageY();
                 // offX/offY is the image centre in absolute virtual coords.
-                float left = offX - decodeW * scale / 2.0F;
-                float top = offY - decodeH * scale / 2.0F;
+                float left = imageX - decodeW * imageScale / 2.0F;
+                float top = imageY - decodeH * imageScale / 2.0F;
                 canvas.save();
                 CornerGeometry.clip(canvas, panel.x(), panel.y(), panelW, panelH, UiTokens.modalBackdropRadius(AtomChatAppearance.theme()));
                 try (Paint paint = new Paint().setAntiAlias(true)) {
                     canvas.drawImageRect(image,
                             Rect.makeXYWH(0, 0, decodeW, decodeH),
-                            Rect.makeXYWH(left, top, decodeW * scale, decodeH * scale),
+                            Rect.makeXYWH(left, top, decodeW * imageScale, decodeH * imageScale),
                             SamplingMode.LINEAR, paint, false);
                 } finally {
                     canvas.restore();
@@ -459,7 +582,7 @@ public final class ImageCropper {
                 try (Paint dim = new Paint().setColor(Color.makeARGB((int) (150F * anim), 0, 0, 0))) {
                     RRect opening = circle ? RRect.makeOvalXYWH(cropBounds.getLeft(), cropBounds.getTop(),
                             cropBounds.getWidth(), cropBounds.getHeight())
-                            : RRect.makeXYWH(cropBounds.getLeft(), cropBounds.getTop(), cropBounds.getWidth(), cropBounds.getHeight(), rectangularRadius(cropBounds.getWidth()));
+                            : RRect.makeXYWH(cropBounds.getLeft(), cropBounds.getTop(), cropBounds.getWidth(), cropBounds.getHeight(), wallpaper == null ? s(12) : 0);
                     CornerGeometry.clipRRect(canvas, opening, io.github.humbleui.skija.ClipMode.DIFFERENCE, true);
                     canvas.drawRect(Rect.makeXYWH(panel.x(), panel.y(), panelW, panelH), dim);
                 } finally {
@@ -467,37 +590,45 @@ public final class ImageCropper {
                 }
             }
 
-            try (Paint ring = new Paint().setColor(Color.makeARGB(alpha, 255, 255, 255))
+            if (wallpaper == null) try (Paint ring = new Paint().setColor(Color.makeARGB(alpha, 255, 255, 255))
                     .setMode(PaintMode.STROKE).setStrokeWidth(s(2)).setAntiAlias(true)) {
                 if (circle) {
                     canvas.drawOval(Rect.makeXYWH(cx - rx, cy - ry, 2.0F * rx, 2.0F * ry), ring);
                 } else {
-                    CornerGeometry.drawRRect(canvas, RRect.makeXYWH(cx - rx, cy - ry, 2.0F * rx, 2.0F * ry, rectangularRadius(2.0F * rx)), ring);
+                    CornerGeometry.drawRRect(canvas, RRect.makeXYWH(cx - rx, cy - ry, 2.0F * rx, 2.0F * ry, s(12)), ring);
                 }
             }
 
-            // Confirm and cancel are the only hover controls here. The frame ring
-            // is not a drag handle and the pan has no discrete knob, so nothing
-            // else scales; the cropper as a whole deliberately stays put.
+            if (image != null && showsZoom()) {
+                float zoomLevel = wallpaper == null ? scale / baseScaleAt(panel) : wallpaper.scale() / wallpaper.baseScale();
+                CropControls.drawZoom(canvas, panel, wallpaper != null, zoomLevel, alpha);
+                if (wallpaper != null) {
+                    CropControls.drawWallpaperGuides(canvas, image, wallpaper, panel, alpha);
+                    for (Direction direction : Direction.values()) {
+                        String key = direction == Direction.PORTRAIT ? "atomchat.crop.portrait" : "atomchat.crop.landscape";
+                        CropControls.drawDirection(canvas, panel, direction, Component.translatable(key).getString(), wallpaper.direction() == direction, alpha);
+                    }
+                }
+            }
             float cxCancel = cancelCx(panel);
             float cxConfirm = confirmCx(panel);
             float cyButtons = btnCy(panel);
             // The scaled shapes are the s(24)-radius round keys themselves.
             cancelScale.update(inButton(vmx, vmy, cxCancel, panel), heldAction == PointerAction.CANCEL, dt, Animations.enabled(),
-                    s(24) * 2.0F);
+                    buttonRadius(panel) * 2.0F);
             confirmScale.update(inButton(vmx, vmy, cxConfirm, panel), heldAction == PointerAction.CONFIRM, dt, Animations.enabled(),
-                    s(24) * 2.0F);
+                    buttonRadius(panel) * 2.0F);
             cancelScale.begin(canvas, cxCancel, cyButtons);
             try {
                 drawRoundButton(canvas, cxCancel, cyButtons,
-                        AppIcons.ICON_CLOSE_PATH, btnHoverClose, alpha);
+                        AppIcons.ICON_CLOSE_PATH, btnHoverClose, alpha, buttonRadius(panel));
             } finally {
                 canvas.restore();
             }
             confirmScale.begin(canvas, cxConfirm, cyButtons);
             try {
                 drawRoundButton(canvas, cxConfirm, cyButtons,
-                        AppIcons.ICON_CHECK_PATH, btnHoverCheck, alpha);
+                        AppIcons.ICON_CHECK_PATH, btnHoverCheck, alpha, buttonRadius(panel));
             } finally {
                 canvas.restore();
             }
@@ -518,9 +649,8 @@ public final class ImageCropper {
                 inButton(vmx, vmy, cancelCx(panel), panel) ? 1.0F : 0.0F, dt, UiMotion.HOVER_MS);
     }
 
-    private void drawRoundButton(Canvas canvas, float cx, float cy, Path icon, float hover, int alpha) {
-        float r = s(24);
-        float radius = UiTokens.radius(24, AtomChatAppearance.theme());
+    private void drawRoundButton(Canvas canvas, float cx, float cy, Path icon, float hover, int alpha, float r) {
+        float radius = UiTokens.radius(r / UiTokens.SCALE, AtomChatAppearance.theme());
         com.atom.chat.render.SoftShadow.drawRounded(canvas, cx - r, cy - r, 2.0F * r, 2.0F * r, radius, s(6),
                 // The button fades itself (no alpha layer above it),
                 // so the shadow rides the same fade instead of

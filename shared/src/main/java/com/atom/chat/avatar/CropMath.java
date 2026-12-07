@@ -14,6 +14,17 @@ public final class CropMath {
     private CropMath() {
     }
 
+    public static final float WHEEL_STEP = 1.12F;
+    static final float MAX_ZOOM = 4F;
+
+    public static float scaleForPosition(float position, float base) {
+        return clampScale(base * (1 + (MAX_ZOOM - 1) * position), base);
+    }
+
+    public static float positionForScale(float scale, float base) {
+        return (clampScale(scale, base) / base - 1) / (MAX_ZOOM - 1);
+    }
+
     /** Smallest allowed scale: the image exactly covers the frame. */
     public static float baseScale(float imgW, float imgH, float frameW, float frameH) {
         return com.atom.lib.geometry.CropMath.baseScale(imgW, imgH, frameW, frameH);
