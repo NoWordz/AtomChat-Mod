@@ -19,6 +19,7 @@ import java.util.Locale;
 import static com.atom.lib.design.atomchat.UiTokens.s;
 
 public final class CropControls {
+    static final float AVATAR_RADIUS_FRACTION = .30F;
     private static final float DIRECTION_ROW_HEIGHT = 40;
     private static final float ACTION_AREA_HEIGHT = 90;
     private static final float CANVAS_EDGE_PAD = 12;
@@ -40,12 +41,17 @@ public final class CropControls {
     public static double aspectFor(UiLayout.Rect panel, Direction direction) {
         double ratio = panel.w() / (double) panel.h();
         double wide = Math.max(ratio, 1 / ratio);
-        if (wide == 1) wide = 16.0 / 9;
         return direction == Direction.LANDSCAPE ? wide : 1 / wide;
     }
 
     public static UiLayout.Rect workArea(UiLayout.Rect panel, boolean wallpaper) {
-        float top = wallpaper ? Math.min(s(DIRECTION_ROW_HEIGHT), panel.h() * .17F) : 0;
+        if (!wallpaper) {
+            float center = panel.x() + panel.w() / 2;
+            float clearance = zoomTrack(panel, false).x() - UiTokens.SLIDER_KNOB - center;
+            float width = Math.min(panel.w(), Math.max(1, clearance / AVATAR_RADIUS_FRACTION));
+            return new UiLayout.Rect(center - width / 2, panel.y(), width, panel.h());
+        }
+        float top = Math.min(s(DIRECTION_ROW_HEIGHT), panel.h() * .17F);
         float right = railWidth(panel);
         float bottom = Math.min(s(ACTION_AREA_HEIGHT), panel.h() * .26F);
         float pad = Math.min(s(CANVAS_EDGE_PAD), panel.w() * .05F);
@@ -131,7 +137,7 @@ public final class CropControls {
                     UiTokens.EDGE_CONTROL_INSET, color);
         }
 
-        double aspect = panel.w() / (double) panel.h();
+        double aspect = aspectFor(panel, edit.direction());
         var source = edit.sourceFrame();
         var visible = source.cover(image.getWidth(), image.getHeight(), aspect);
         float left = frame.x() + (float) ((visible.left() - source.left()) / source.width()) * frame.w();

@@ -101,7 +101,8 @@ class InputWiringSourceTest {
     private static final String FROZEN_CHAIN_FLAT =
             ".add(newClosingStateInput())"
                     + ".add(tutorial)"
-                    + ".add(newcom.atom.chat.ui.ConfirmationInput(settingsSectionPage::confirmation,this::toVirtualX,this::toVirtualY))"
+                    + ".add(newcom.atom.chat.ui.ConfirmationInput(settingsSectionPage::confirmation,this::toVirtualX,this::toVirtualY,"
+                    + "()->%1$s.getClipboard(),value->%1$s.setClipboard(value)))"
                     + ".add(newModalInput())"
                     + ".add(serverConfigInput())"
                     + ".add(panelEditorInput())"
@@ -240,7 +241,8 @@ class InputWiringSourceTest {
     void theHandlerChainIsRegisteredInTheFrozenPriorityOrder() throws IOException {
         for (String screen : SCREENS) {
             String gate = gateStatement(source(screen));
-            assertTrue(flatten(gate).contains(FROZEN_CHAIN_FLAT),
+            String keyboard = screen.contains("1.21.1-fabric") ? "client.keyboard" : "client.keyboardHandler";
+            assertTrue(flatten(gate).contains(FROZEN_CHAIN_FLAT.formatted(keyboard)),
                     screen + ": the registration order changed.\n" + gate);
         }
     }

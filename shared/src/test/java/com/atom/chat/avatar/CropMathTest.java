@@ -6,6 +6,28 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CropMathTest {
+
+    @Test
+    void previewAspectTracksTheSelectedOrientationAndKeepsSquarePanelsSquare() {
+        var portrait = com.atom.chat.wallpaper.WallpaperComposition.Direction.PORTRAIT;
+        var landscape = com.atom.chat.wallpaper.WallpaperComposition.Direction.LANDSCAPE;
+        var phone = new com.atom.chat.ui.UiLayout.Rect(0, 0, 300, 600);
+        var square = new com.atom.chat.ui.UiLayout.Rect(0, 0, 500, 500);
+        assertEquals(0.5, CropControls.aspectFor(phone, portrait), 0.0001);
+        assertEquals(2.0, CropControls.aspectFor(phone, landscape), 0.0001);
+        assertEquals(1.0, CropControls.aspectFor(square, portrait), 0.0001);
+        assertEquals(1.0, CropControls.aspectFor(square, landscape), 0.0001);
+    }
+
+    @Test
+    void addingTheRightHandZoomControlPreservesTheNormalAvatarComposition() {
+        var phone = new com.atom.chat.ui.UiLayout.Rect(30, 20, 600, 1048);
+        assertEquals(phone, CropControls.workArea(phone, false));
+        var narrow = new com.atom.chat.ui.UiLayout.Rect(30, 20, 75, 300);
+        var limited = CropControls.workArea(narrow, false);
+        assertTrue(limited.w() < narrow.w());
+        assertEquals(narrow.x() + narrow.w() / 2, limited.x() + limited.w() / 2, 0.0001);
+    }
     private static final float EPS = 1e-4F;
 
     @Test

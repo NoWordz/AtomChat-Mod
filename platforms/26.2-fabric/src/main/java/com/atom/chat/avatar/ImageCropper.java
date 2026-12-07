@@ -307,7 +307,7 @@ public final class ImageCropper {
         if (wallpaper != null && wallpaper.frame() != null) return wallpaper.frame().w() / 2;
         if (circle) {
             var area = frameArea(panel);
-            return Math.min(area.w(), area.h()) * 0.30F;
+            return Math.min(area.w(), area.h()) * CropControls.AVATAR_RADIUS_FRACTION;
         }
         float maxW = panel.w() * 0.62F;
         float maxH = panel.h() * 0.62F;
@@ -329,7 +329,7 @@ public final class ImageCropper {
     }
 
     private float btnCy(UiLayout.Rect panel) {
-        float bottom = showsZoom() ? Math.min(s(48), panel.h() * .12F) : s(56);
+        float bottom = showsZoom() ? Math.min(s(wallpaper != null ? 48 : 56), panel.h() * .12F) : s(56);
         return panel.bottom() - bottom;
     }
 
