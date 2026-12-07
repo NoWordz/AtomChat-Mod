@@ -121,3 +121,15 @@ Sodium 的 multi-draw 用于合并独立引擎内的绘制批次。ImmediatelyFa
 - [ ] 从最终生效的提示 sprite、镜像、进入位移和阴影取保守边界，向外取整为 GUI scissor。由 AtomLib 将其换成物理 framebuffer 区域，主颜色复制按现有着色器的垂直采样方向取源。保留现有全屏 quad UV 及采样端点。无确定边界、混合通知、退场、烟花、版本不支持时使用既有入口。
 - [ ] 用同一实验包开关对照，核对 GLFW 实际视口和原版 GUI scissor，在 26.2、26.3 的奇偶尺寸下逐字节读回整帧。测试含透明原色、半透明进入、镜像和贴边、同帧聊天行、旧库回退及切回全屏。记录实际主颜色复制的像素数。
 - [ ] 像素通过后以同一对包执行串行 HUD 开关对照。分别报告 GPU 工作量和实际帧时。主验收仍以发布版 AtomLib 0.8.2、已发布 r2 与成品 r3、原先的逐场景 p95 口径为准。
+
+## 13. 优先省整次提交的方案
+
+索引纹理状态读取实机确认省 33 次调用，1.21.1 同进程交错对照的文字和 HUD p95 只降 0.14% 和 0.25%。26.3 的两轮 HUD 相关栈采样中，27/52 条的栈顶在 Skija Surface 提交。限区回写减少复制与合成范围，保留这一提交。接下来优先验证每条路线实际能省掉哪次提交，减少重复启动计时。
+
+1. **Vulkan HUD 保留同一图层的上一份原生输出。** AtomChat 已有气泡和文字的局部栅格缓存。这个方案把复用放在清理和绘制独立输出纹理前。只有消息样式、动效当帧值、头像和图片版本、实际设备坐标、裁剪、镜像及图形资源代次都相同时，才使用此前已完成提交的整层 RGBA。每帧仍合成到新的宿主颜色，使用现有着色器和原有层位置。图层重建或业务输入不明时立即续绘。先记录哪些帧可以跳过一次提交，再用同进程配对测试稳态及插入新消息后的尾部。
+2. **Vulkan 面板在同一次模糊工作里读取已有的宿主颜色纹理。** 当前 `VulkanGuiBackend.capture` 从宿主复制后，额外生成一张全尺寸 Skija 图像并单独提交。让 Kawase 降采样从进入 GPU 所有权管理的现有复制纹理读 RGB，再在原始采样点保留 OPAQUE 解释、坐标与边界。原版回写仍采原始含 Alpha 的颜色。需要独立验证纹理借用持续至 GPU 释放，以及中途宿主写入、窗口重建、光影和额外卡片背景时走原路径。此路线覆盖仍在变动的热开、切页和编辑器。
+3. **OpenGL 单列原位合成方案。** 实际的 1.21.1 HUD 诊断每帧只有一个桥接 pass。即便在已采的每帧中扣掉全部提交时间，HUD p95 仍会是 0.522 ms，发布 r2 的相同诊断为 0.403 ms。首选检查当前原位图层能否走像素等价的快速绘制，从而少进入整个 Skija 状态边界。仅在绘制到同一目标、没有中间原版或第三方 GPU 工作时合并相邻桥接，先统计这样的窗口。原位 OpenGL 的多个透明图形不能直接预混成一张贴图再重放，按旧算法的画面作为逐字节基准。
+
+参考 Gnetum 的独立 HUD 缓冲，但保留按实际状态更新的时机。Gnetum 以分帧刷新、Exordium 以固定低帧率复用 HUD，动态像素存在延迟。ImmediatelyFast 将相容的绘制和上传批量处理，Sodium 将多个相容绘制组织进多绘制批次。Chromium 的按变化更新独立输出提供了图层缓存和失效的对照。SkPicture 保存绘制命令，回放仍执行绘制。 [Gnetum](https://github.com/decce6/Gnetum) · [Exordium](https://github.com/tr7zw/Exordium) · [ImmediatelyFast](https://github.com/RaphiMC/ImmediatelyFast) · [Sodium 批次实现](https://github.com/CaffeineMC/sodium/blob/dev/common/src/main/java/net/caffeinemc/mods/sodium/client/gpu/device/batch/GLDrawBatch.java) · [Chromium 合成器](https://www.chromium.org/developers/design-documents/gpu-accelerated-compositing-in-chrome/) · [SkPicture](https://api.skia.org/classSkPicture.html)
+
+先用一个受控样本确认确实省掉了提交或状态捕获。随后用同一输入逐字节比较最终 RGBA，包含一帧主动改变裁剪、资源、宿主颜色或 HUD 内容。先跑一端同进程分段配对，p95 能区分于基线波动后再跑正式跨端对照。缓存命中率与主验收分开记录。真实回放每 700 ms 有新消息，进场动画长达 220 ms，单纯预估静止命中率不能替代 p95。
