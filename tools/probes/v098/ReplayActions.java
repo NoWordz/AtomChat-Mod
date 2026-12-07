@@ -229,16 +229,24 @@ public final class ReplayActions {
     }
 
     private static void comparePixels(class_310 client, long elapsed) {
+        boolean indexedTextures = R2_ATOMLIB.equals("indexed-textures");
         if ((!scene.equals("text") && !scene.equals("media") && !scene.equals("closed_end"))
-                || pixelStage == 3 || elapsed < 5_000_000_000L) return;
+                || pixelStage == (indexedTextures ? 4 : 3) || elapsed < 5_000_000_000L) return;
         try {
             switch (pixelStage++) {
                 case 0 -> configurePair(false);
                 case 1 -> {
-                    capturePixels(client, "A");
+                    if (indexedTextures) ReplayGlPixels.capture(client, scene, "A1");
+                    else capturePixels(client, "A");
                     configurePair(true);
                 }
-                case 2 -> capturePixels(client, "B");
+                case 2 -> {
+                    if (indexedTextures) {
+                        ReplayGlPixels.capture(client, scene, "B");
+                        configurePair(false);
+                    } else capturePixels(client, "B");
+                }
+                case 3 -> ReplayGlPixels.capture(client, scene, "A2");
                 default -> throw new AssertionError(pixelStage);
             }
         } catch (ReflectiveOperationException | java.io.IOException failure) {
@@ -311,6 +319,11 @@ public final class ReplayActions {
             return;
         }
         R2_BATCHING.setBoolean(null, true);
+        if (R2_ATOMLIB.equals("indexed-textures")) {
+            callProbe(Class.forName("com.atom.lib.client.render.GlStateScope"), "setIndexedTextureCapture",
+                    boolean.class, optimized);
+            return;
+        }
         if (R2_ATOMLIB.equals("samplers") || R2_ATOMLIB.equals("samplers-aa")) {
             var lookup = Class.forName("com.atom.lib.client.render.SamplerLookupMode").getDeclaredField("enabled");
             lookup.setAccessible(true);

@@ -206,15 +206,15 @@ def main():
     cli.add_argument("--r2-visual", action="store_true", help="exercise the HUD editor and outside-release input in the client")
     cli.add_argument("--paired-rendering", action="store_true", help="alternate r2 render paths in one client for HUD and panel timing")
     cli.add_argument("--paired-atomlib", choices=["fast", "textures", "verified-textures", "samplers", "samplers-aa",
-                                                 "combined", "combined-aa"],
+                                                 "combined", "combined-aa", "indexed-textures"],
                      help="measure AtomLib bridge probes independently of the AtomChat switch")
     cli.add_argument("--interleaved-pairs", action="store_true",
                      help="alternate the render paths within each pair to limit clock drift")
     cli.add_argument("--compare-r2-pixels", action="store_true", help="capture static live frames in both render paths")
     cli.add_argument("--out", type=Path, default=ROOT / "build/v098-perf")
     args = cli.parse_args()
-    if args.compare_r2_pixels and args.paired_atomlib != "combined":
-        cli.error("--compare-r2-pixels requires --paired-atomlib combined")
+    if args.compare_r2_pixels and args.paired_atomlib not in {"combined", "indexed-textures"}:
+        cli.error("--compare-r2-pixels requires --paired-atomlib combined or indexed-textures")
     if args.paired_atomlib:
         args.paired_rendering = True
     if args.framebuffer and min(args.framebuffer) <= 0:
