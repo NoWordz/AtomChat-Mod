@@ -16,6 +16,18 @@
 - 常规计时使用默认 debug 关闭。另用 --segments 启用现有 AtomChat 面板分段 JFR 事件。分段诊断包括原有 GPU 探针，应独立测量。PRE_UI 与 BLUR／ICONS、DRAW 与 LIST 等存在包含关系。
 - 先用同一 r3 安装包 A/A 验证采样，再对发布 r2 / r3 串行 ABBA。按相同路线和诊断开关配对。已有 LegacyPanelSmoke 启动回执能确认 1.20.1 OpenGL 和打开面板，新增路线需要对应安装包下的实际回放。
 
+## 串行 A/A 与 ABBA
+
+最终交付候选固定读取父工作树 build/r3-delivery-candidates/1.20.1-fabric/AtomChat-Fabric-1.20.1-v1.0.0-Preview.r3.jar。预检没有目录或文件时会明确报告待打包，不选用临时包。启动后先冻结最终候选，按 r3／r3 运行 extended A/A。两个样本都通过实际 OpenGL 后端、生产步骤、JFR 必需阶段及输入等价检查后，才按 r2／r3／r3／r2 串行比较。同一输出内保留 A1／B1 和 A2／B2 两对，以及 A/A 波动和各阶段整帧统计。
+
+~~~powershell
+$parent = 'C:/Users/NIUQU/.codex/worktrees/atomchat-preview-r3/AtomChat-Main'
+$inventory = 'C:/Users/NIUQU/.codex/worktrees/atomchat-r3-render/AtomChat-Main/build/r3-perf/inventory.json'
+python -B tools/run_r3_gl1201_abba.py --parent $parent --inventory $inventory
+~~~
+
+设备时段确认后，在同一命令末尾加 --launch。新标签会创建独立目录。完整报告是 build/r3-gl1201/<标签>/abba.json。每个成功运行另保留 launcher.log、run.json、frames.jfr、replay-events.json 和 validated.json，可用来排查任何中途阻断。
+
 ## 运行方式
 
 从包含本探针的工作树运行 PowerShell。主回放启动器未合入同一工作树时通过 --runner 传入。
