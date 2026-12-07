@@ -3600,10 +3600,9 @@ public final class SettingsSectionPage {
     }
 
     /**
-     * Starts dragging the slider in {@code hit}. The knob jumps to the pointer
-     * immediately, so picking the handle up never feels like it slipped. Only
-     * the row index is kept: the panel can resize under the pointer (the width
-     * slider does exactly that), so the geometry must be recomputed every frame.
+     * Starts dragging with the knob at the pointer. Content width keeps the
+     * rail from pointer down because changing the value moves that rail. Other
+     * sliders continue to resolve the visible row geometry during the gesture.
      */
     public void beginSliderDrag(int rowIndex, SettingsSlider slider, UiLayout.Rect rowRect, float vmx) {
         if (!slider.available()) return;

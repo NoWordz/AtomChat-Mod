@@ -13,7 +13,7 @@
 分组是编译期事实：甲组少一个类型，那个目标当场编不过。判据用简单名的词边界匹配
 （覆盖 import 全限定名与同包简单名两种写法），偏保守 —— 注释里的提及也算，宁可多列。
 
-当前：甲组 **573** 个，乙组 **393** 个。
+当前：甲组 **573** 个，乙组 **395** 个。
 
 ## 甲：共用代码引用了的（接缝）
 
@@ -441,6 +441,7 @@
 | 26.2-fabric | `com.atom.chat.api.card.AtomChatCards` |
 | 26.2-fabric | `com.atom.chat.channel.ChannelNetwork` |
 | 26.2-fabric | `com.atom.chat.compat.FabricAtomLibVersion` |
+| 26.2-fabric | `com.atom.chat.diagnostics.GraphicsDeviceSummary` |
 | 26.2-fabric | `com.atom.chat.mixin.AccountEncryptionAccessor` |
 | 26.2-fabric | `com.atom.chat.mixin.AtomChatMixinPlugin` |
 | 26.2-fabric | `com.atom.chat.mixin.GameRendererChatPass` |
@@ -498,6 +499,7 @@
 | 26.3-fabric | `com.atom.chat.api.card.AtomChatCards` |
 | 26.3-fabric | `com.atom.chat.channel.ChannelNetwork` |
 | 26.3-fabric | `com.atom.chat.compat.FabricAtomLibVersion` |
+| 26.3-fabric | `com.atom.chat.diagnostics.GraphicsDeviceSummary` |
 | 26.3-fabric | `com.atom.chat.mixin.AccountEncryptionAccessor` |
 | 26.3-fabric | `com.atom.chat.mixin.AtomChatMixinPlugin` |
 | 26.3-fabric | `com.atom.chat.mixin.GameRendererChatPass` |
