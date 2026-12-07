@@ -113,3 +113,11 @@ Sodium 的 multi-draw 用于合并独立引擎内的绘制批次。ImmediatelyFa
 - [ ] 发布版已省去同值的 pixel store 设置。状态捕获可验证 DSA 提供的纹理绑定按单元查询，减少切换活动单元。状态恢复可验证以 multi-bind 恢复连续 sampler 单元，并保持其它目标各自的纹理绑定。低版本按能力退回。先以现有隐藏原生回归对照 RGBA、各纹理单元、读写 FBO、pixel store、PBO、stencil、blend 和交错宿主绘制。再用面板、HUD、连续编辑器的实际回放核对时间和像素。 [Khronos DSA](https://registry.khronos.org/OpenGL/extensions/ARB/ARB_direct_state_access.txt) · [Khronos Multi Bind](https://registry.khronos.org/OpenGL/extensions/ARB/ARB_multi_bind.txt)
 - [ ] 既有 slim 纹理单元档位保持实验。先打开完整快照与差异检测，确认实际回放涉及的单元范围。超范围的合成测试应能使检测报错，第三方绘制及未验证入口继续完整捕获。
 - [ ] 同时报告实验开关的独立增量和 r2／r3 的主验收。覆盖同目标的 AtomLib 0.8.0 回退、原生采样和外部宿主交错环境后再决定集成，保持现有动效与截止指标。
+
+## 12. Vulkan 快捷提示限区回写实验
+
+用户已同意在独立 AtomLib 与 AtomChat 分支验证，首轮仅处理普通快捷提示。保留现有回写片元着色器、层顺序、全尺寸输出纹理及 Skija 提交方式。
+
+- [ ] 从最终生效的提示 sprite、镜像、进入位移和阴影取保守边界，向外取整为 GUI scissor。由 AtomLib 将其换成物理 framebuffer 区域，主颜色复制按现有着色器的垂直采样方向取源。保留现有全屏 quad UV 及采样端点。无确定边界、混合通知、退场、烟花、版本不支持时使用既有入口。
+- [ ] 用同一实验包开关对照，核对 GLFW 实际视口和原版 GUI scissor，在 26.2、26.3 的奇偶尺寸下逐字节读回整帧。测试含透明原色、半透明进入、镜像和贴边、同帧聊天行、旧库回退及切回全屏。记录实际主颜色复制的像素数。
+- [ ] 像素通过后以同一对包执行串行 HUD 开关对照。分别报告 GPU 工作量和实际帧时。主验收仍以发布版 AtomLib 0.8.2、已发布 r2 与成品 r3、原先的逐场景 p95 口径为准。
