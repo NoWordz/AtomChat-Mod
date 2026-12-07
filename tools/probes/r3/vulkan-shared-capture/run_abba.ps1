@@ -48,18 +48,17 @@ foreach ($trial in $trials) {
     Write-Output ("{0:o} {1} {2}" -f [DateTimeOffset]::Now, $Target, $trial)
     python -B $launcher $trial @common @mode
     if ($LASTEXITCODE -ne 0) { throw "Replay failed for $Target $trial at $out." }
+
+    if (!$ValidateOnly -and !$Attribution -and $trial -in @('on-1', 'off-2')) {
+        $pair = $trial.Split('-')[1]
+        python -B $summarizer "$out/off-$pair" "$out/on-$pair" --compare-shared-backdrop --jfr "$javaRoot/jfr.exe" --out "$out/pair-$pair.json"
+        if ($LASTEXITCODE -ne 0) { throw "Replay pair $pair failed input comparison at $out." }
+        Write-Output "Verified $Target pair $pair at $out/pair-$pair.json"
+    }
 }
 
-if ($ValidateOnly) { return }
-
-if ($Attribution) {
+if (!$ValidateOnly -and $Attribution) {
     $paths = @($trials | ForEach-Object { Join-Path $out $_ })
     python -B $summarizer @paths --compare-vulkan-attribution --jfr "$javaRoot/jfr.exe" --out "$out/attribution.json"
     if ($LASTEXITCODE -ne 0) { throw "Vulkan attribution failed input comparison at $out." }
-    return
-}
-
-for ($pair = 1; $pair -le 2; $pair++) {
-    python -B $summarizer "$out/off-$pair" "$out/on-$pair" --compare-shared-backdrop --jfr "$javaRoot/jfr.exe" --out "$out/pair-$pair.json"
-    if ($LASTEXITCODE -ne 0) { throw "Replay pair $pair failed input comparison at $out." }
 }

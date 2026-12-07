@@ -50,7 +50,7 @@ foreach ($target in @('26.2','26.3')) {
 
 合计 298,022,784 字节零差异。共享输入已归还并提交，零 Alpha 的有色像素通过原版合成保持精确。数据索引和 JAR 摘要保存在 `build/r3-vulkan-shared-capture/verification.json` 和 `artifacts.json`，原始数据保留在 `runs/*-audit1-*`。AtomLib 产品提交 `a986b6d`、AtomChat 产品提交 `7bde5c4b`、原生探针提交 `b9dc35ef`。AtomChat 测试 JAR 的内置 Git 戳为 `unknown`，以回执中的 SHA-256 对应实测产物。
 
-共享捕获单独开启时的原生像素对照仍待执行。协调后用 `run_pair.ps1 -Target 26.2 -Viewport odd -WithoutSubmissionBatch` 和 26.3 的同一命令补验。两组都关闭提交批处理。
+提交批处理关闭的两端奇数尺寸另各完成一对，共 99,244,992 字节零差异。稳态宿主复制均为 2→1，写入同一宿主后均为 2→2。使用 `run_pair.ps1 -Target 26.2 -Viewport odd -WithoutSubmissionBatch` 和 26.3 的同一命令复现。八对原生对照累计 397,267,776 字节零差异。
 
 ## 性能回放命令
 
@@ -62,6 +62,8 @@ foreach ($target in @('26.2','26.3')) {
 ```
 
 每端按共享捕获关、开、开、关顺序串行启动。两组均固定 1280×720、GUI scale 3、260 FPS 上限、AtomChat/AtomLib JAR、世界和配置。提交批处理固定关闭。JFR 只记录 `bench.AtomChatR3Replay`，关闭栈采样、GPU 计时和提交诊断。输出在 `build/r3-vulkan-shared-capture/abba`，每端保留四个原始记录与两个独立配对汇总。
+
+两端共四对已完成。完整的 p95、整帧间隔 p95/p99、样本量和固定元数据核对存于 `build/r3-vulkan-shared-capture/abba/shared-isolated-audit2`。26.3 热开图层两对分别快 30.75% 和 43.48%，稳态分别快 24.54% 和 20.31%。26.2 稳态两对分别快 0.87% 和 16.92%。两端四对切页、编辑器总图层耗时均增加，继续默认关闭。
 
 ## 组合归因
 
@@ -80,4 +82,4 @@ foreach ($target in @('26.2','26.3')) {
 
 两组分别报告，避免合并不同进程的样本。冷开从每次进程启动只得到一个观测，按单次延迟解读。热开逐帧图层耗时与按键到稳定的墙钟耗时分开，移动与缩放也分别报告。原始 JFR、回执和 `attribution.json` 留在 `build/r3-vulkan-shared-capture/attribution`。
 
-父工作树 `build/r3-submission-abba` 的旧批处理对照使用较早的两份 JAR 和采集配置。旧稳态 p95 的两对降幅在 26.2 为 +10.94%、+27.25%，在 26.3 为 −5.36%、+9.17%。这些数据用于确定需复核的阶段。共享效果、组合效果及其交互仍需从本实验同产物回放取得。
+父工作树 `build/r3-submission-abba` 的旧批处理对照使用较早的两份 JAR 和采集配置。旧稳态 p95 的两对降幅在 26.2 为 +10.94%、+27.25%，在 26.3 为 −5.36%、+9.17%。这些数据用于确定需复核的阶段。共享开关的单独效果已完成同产物回放。组合效果及交互尚未采集。
