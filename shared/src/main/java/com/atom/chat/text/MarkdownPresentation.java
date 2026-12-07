@@ -2,6 +2,7 @@ package com.atom.chat.text;
 
 import com.atom.chat.chat.ImageCode;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -24,10 +25,22 @@ public final class MarkdownPresentation {
     private static RichText parse(RichText original) {
         String source = original.getString();
         if (ImageCode.contains(source)) return original;
-        var presentation = MarkdownText.parse(source);
+        var runs = original.runs();
+        var reserved = new BitSet();
+        int position = 0;
+        for (var run : runs) {
+            int end = position + run.text().length();
+            if (!RichText.markdownMayReplaceClick(run.style())) reserved.set(position, end);
+            position = end;
+        }
+        // Ingress and older saved rich bodies already carry ordinary OPEN_URL events.
+        // A valid Markdown destination owns the whole occurrence only when no native action conflicts.
+        var presentation = MarkdownText.parse(source, (from, to) -> {
+            int blocked = reserved.nextSetBit(from);
+            return blocked < 0 || blocked >= to;
+        });
         if (presentation == null) return original;
 
-        var runs = original.runs();
         var visible = new ArrayList<RichText.RichRun>(presentation.size());
         int index = 0, offset = 0;
         for (var piece : presentation) {
@@ -51,7 +64,7 @@ public final class MarkdownPresentation {
                 if ((piece.style() & MarkdownText.CODE) != 0) {
                     style = style.withClickEvent(null).withHoverEvent(null).withInsertion(null).withObfuscated(false);
                 }
-                if (piece.link() != null && style.getClickEvent() == null) {
+                if (piece.link() != null) {
                     style = RichText.markdownLink(style, piece.link());
                 }
                 visible.add(new RichText.RichRun(source.substring(start, end), style));

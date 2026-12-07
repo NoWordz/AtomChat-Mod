@@ -24,25 +24,36 @@ final class MarkdownText {
     private record Table(List<Line> cells, int line) {}
     private record Link(int labelEnd, int end, URI url) {}
 
+    @FunctionalInterface
+    interface LinkPolicy {
+        boolean accepts(int from, int to);
+    }
+
     private MarkdownText() {}
 
-    /** Null means the renderer can reuse the original native text verbatim. */
     static List<Piece> parse(String source) {
+        return parse(source, (from, to) -> true);
+    }
+
+    /** Null means the renderer can reuse the original native text verbatim. */
+    static List<Piece> parse(String source, LinkPolicy links) {
         if (source.chars().noneMatch(ch -> "#*_~`|>[-+\\.)".indexOf(ch) >= 0)) return null;
-        var document = new Document(source);
+        var document = new Document(source, links);
         document.parse();
         return document.changed ? List.copyOf(document.pieces) : null;
     }
 
     private static final class Document {
         final String source;
+        final LinkPolicy links;
         final List<Line> lines = new ArrayList<>();
         final List<Piece> pieces = new ArrayList<>();
         boolean changed;
         boolean firstLine = true;
 
-        Document(String source) {
+        Document(String source, LinkPolicy links) {
             this.source = source;
+            this.links = links;
             int at = 0;
             for (;;) {
                 int end = source.indexOf('\n', at);
@@ -274,7 +285,7 @@ final class MarkdownText {
                     }
                 } else if (ch == '[' && allowLinks) {
                     var link = link(i, end);
-                    if (link != null && link.url() != null) {
+                    if (link != null && link.url() != null && links.accepts(i, link.end())) {
                         emit(tokens, plain, i);
                         tokens.add(new InlineLink(i + 1, link.labelEnd(), link.url()));
                         changed = true;
@@ -314,8 +325,7 @@ final class MarkdownText {
                         inline(out, link.start(), link.end(), active, link.uri(), false);
                     } else {
                         var piece = (Piece) token;
-                        out.add(new Piece(piece.from(), piece.to(), null, active | piece.style(),
-                                (piece.style() & CODE) == 0 ? url : null));
+                        out.add(new Piece(piece.from(), piece.to(), null, active | piece.style(), url));
                     }
                 }
             }

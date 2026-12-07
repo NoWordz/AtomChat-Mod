@@ -131,6 +131,11 @@ public final class RichText {
         return MARKDOWN_MONOSPACE.equals(style.getFont());
     }
 
+    static boolean markdownMayReplaceClick(Style style) {
+        var event = style.getClickEvent();
+        return style.getInsertion() == null && (event == null || event.getAction() == ClickEvent.Action.OPEN_URL);
+    }
+
     static Style markdownLink(Style style, java.net.URI uri) {
         return style.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, uri.toString())).withUnderline(true);
     }
