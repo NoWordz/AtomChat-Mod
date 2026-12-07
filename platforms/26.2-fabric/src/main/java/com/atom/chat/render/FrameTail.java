@@ -26,7 +26,7 @@ public final class FrameTail {
 
     private FrameTail() {}
 
-    private record Layer(GuiTextureLayer texture, Runnable paint) {}
+    private record Layer(GuiTextureLayer texture, Runnable paint, boolean batchVulkan) {}
 
     public static void begin() {
         HotbarBlurClip.beginFrame();
@@ -40,6 +40,10 @@ public final class FrameTail {
     }
 
     public static void enqueue(GuiGraphicsExtractor gui, Runnable paint) {
+        enqueue(gui, paint, false);
+    }
+
+    public static void enqueue(GuiGraphicsExtractor gui, Runnable paint, boolean batchVulkan) {
         RenderSystem.assertOnRenderThread();
         if (MODE == Mode.TAIL && !MinecraftRenderBridge.usesVulkan()) {
             TAIL.add(paint);
@@ -51,7 +55,7 @@ public final class FrameTail {
         gui.nextStratum();
         var view = layer.reserveReplacement(gui.guiRenderState);
         gui.nextStratum();
-        if (view != null) LAYERS.put(view, new Layer(layer, paint));
+        if (view != null) LAYERS.put(view, new Layer(layer, paint, batchVulkan));
     }
 
     public static boolean waitsFor(GpuTextureView view) {
@@ -63,7 +67,8 @@ public final class FrameTail {
     public static boolean paintLayer(GpuTextureView view) {
         var layer = LAYERS.remove(view);
         if (layer == null) return false;
-        if (MinecraftRenderBridge.usesVulkan()) {
+        boolean vulkan = MinecraftRenderBridge.usesVulkan();
+        if (vulkan) {
             var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
             // The swapchain can resize the main target after GUI extraction.
             // The next extraction will reserve the layer at the new size.
@@ -72,7 +77,8 @@ public final class FrameTail {
         activeLayer = layer.texture();
         activeLayerPainted = false;
         try {
-            paintOnHost(layer.paint());
+            if (vulkan && layer.batchVulkan()) VulkanSubmissionBatch.paint(layer.texture(), layer.paint());
+            else paintOnHost(layer.paint());
             return activeLayerPainted;
         } finally {
             activeLayer = null;

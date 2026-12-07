@@ -101,6 +101,19 @@ def build_probe(java, output, classpath, version, library, scratch_pixels, legac
     sources = sorted(path for path in (ROOT / "tools/probes/r3" / probe_source).glob("*.java")
                      if (scratch_pixels or path.name != "VulkanScratchPixels.java")
                      and (appearance_smoke or path.name != "AppearanceSmoke.java"))
+    if legacy and version == "26.1.2":
+        source, = sources
+        named = source.read_text(encoding="utf-8")
+        for old, new in {
+            "net.minecraft.class_310": "net.minecraft.client.Minecraft",
+            "net.minecraft.class_437": "net.minecraft.client.gui.screens.Screen",
+            "method_1523": "runTick", "method_1507": "setScreen", "method_1592": "stop",
+            "field_1724": "player", "field_1687": "level", "field_1755": "screen",
+        }.items():
+            named = named.replace(old, new)
+        compatible = output / source.name
+        compatible.write_text(named, encoding="utf-8")
+        sources = [compatible]
     if not legacy:
         with zipfile.ZipFile(library) as archive:
             for member in archive.namelist():
@@ -160,13 +173,16 @@ def main():
     probe.add_argument("--probe", type=Path)
     probe.add_argument("--modern-probe", action="store_true")
     probe.add_argument("--v098-fixture", type=Path, help="rebuild the 1.21.1 driver from the existing CCB replay fixture")
+    cli.add_argument("--v098-runtime", action="store_true", help="run a supplied --probe using the 1.21.1 v098 replay settings")
     cli.add_argument("--gl-bindings-probe", action="store_true", help="test independent OpenGL read and draw bindings")
-    probe.add_argument("--legacy-smoke", action="store_true", help="open the real panel on Fabric 1.20.1 or 1.21.1")
+    probe.add_argument("--legacy-smoke", action="store_true", help="open the real panel on Fabric OpenGL")
     cli.add_argument("--gpu-timestamps", action="store_true", help="sample GPU layer time separately from the CPU baseline")
     cli.add_argument("--legacy-vulkan-blur", action="store_true", help="use fresh blur scratch surfaces for attribution")
     cli.add_argument("--scratch-pixels", action="store_true", help="compare fresh and reused Vulkan blur surfaces")
     cli.add_argument("--appearance-smoke", action="store_true", help="exercise and capture the new appearance controls")
     cli.add_argument("--editor-only", action="store_true", help="repeat the continuous editor input route")
+    cli.add_argument("--vulkan-submission-batch", action="store_true", help="enable experimental AtomLib batching when available")
+    cli.add_argument("--submission-events", action="store_true", help="record AtomLib Vulkan GUI batch diagnostics")
     cli.add_argument("--debug", action="store_true", help="record the production heavyweight diagnostics")
     cli.add_argument("--probe-loads-world", action="store_true", help="let a supplied legacy probe open the world")
     cli.add_argument("--expect-marker", help="require this completion line from a supplied replay probe")
@@ -213,20 +229,27 @@ def main():
         raise FileNotFoundError(f"Asset index {index} under {assets}")
     if args.gl_bindings_probe and args.v098_fixture is None:
         cli.error("The split framebuffer probe requires --v098-fixture")
-    if args.v098_fixture is not None:
+    v098_route = args.v098_fixture is not None or args.v098_runtime
+    if args.v098_runtime and args.probe is None:
+        cli.error("The v098 runtime route needs a supplied --probe")
+    if v098_route:
         if version != "1.21.1" or "KnotClient" not in manifest["mainClass"]:
             cli.error("The v098 route requires Fabric 1.21.1")
         args.probe_loads_world = True
         args.expect_marker = args.expect_marker or (
             "ATOMCHAT_GL_BINDINGS_RESTORED" if args.gl_bindings_probe else "STEADY_PROBE_COMPLETE")
-    if args.legacy_smoke and (version not in {"1.20.1", "1.21.1"} or "KnotClient" not in manifest["mainClass"]):
-        cli.error("The legacy probe requires a Fabric 1.20.1 or 1.21.1 client")
+    if args.legacy_smoke and (version not in {"1.20.1", "1.21.1", "26.1.2"} or "KnotClient" not in manifest["mainClass"]):
+        cli.error("The OpenGL panel probe requires a supported Fabric client")
     if args.scratch_pixels and (args.backend != "vulkan" or not args.modern_probe):
         cli.error("The scratch pixel check needs the modern Vulkan probe")
     if args.appearance_smoke and not args.modern_probe:
         cli.error("The appearance smoke check needs the modern probe")
     if args.editor_only and (not args.modern_probe or args.appearance_smoke or args.startup_only):
         cli.error("The editor-only route requires the modern probe without another short route")
+    if args.vulkan_submission_batch and args.backend != "vulkan":
+        cli.error("The submission batch is a Vulkan experiment")
+    if args.submission_events and not args.vulkan_submission_batch:
+        cli.error("Submission diagnostics require the Vulkan submission batch")
     if args.backend == "vulkan" and version not in {"26.2", "26.3"}:
         cli.error("Select an installed 26.2 or 26.3 profile for Vulkan")
 
@@ -258,9 +281,10 @@ def main():
             f"-Datomchat.r3.replay.scratchPixels={str(args.scratch_pixels).lower()}",
             f"-Datomchat.r3.replay.appearanceSmoke={str(args.appearance_smoke).lower()}",
             f"-Datomchat.r3.replay.editorOnly={str(args.editor_only).lower()}",
+            f"-Datomchat.experimental.vulkanSubmissionBatch={str(args.vulkan_submission_batch).lower()}",
             f"-Datomchat.r3.replay.gpuTimestamps={str(args.gpu_timestamps).lower()}",
             f"-Datomchat.replay.legacyVulkanBlur={str(args.legacy_vulkan_blur).lower()}"]
-    if args.v098_fixture is not None:
+    if v098_route:
         jvm += ["-Dsteady.reverse=true", "-Datomchat.replay.measurePanel=true"]
     if args.legacy_smoke:
         screen = ("com.atom.chat.screen.AtomChatScreen" if version == "1.20.1"
@@ -314,6 +338,8 @@ def main():
     (output / "run.json").write_text(json.dumps({
         "version": version, "mainClass": manifest["mainClass"], "requested_backend": args.backend,
         "editor_only": args.editor_only,
+        "vulkan_submission_batch": args.vulkan_submission_batch,
+        "submission_events": args.submission_events,
         "java": str(java), "debug": args.debug, "gpu_timestamps": args.gpu_timestamps, "legacy_vulkan_blur": args.legacy_vulkan_blur, "width": args.width, "height": args.height, "scale": args.scale, "fps_limit": args.fps_limit,
         "fixture_sha256": fixture_digest(fixture),
         "config_sha256": digest(settings_config),
@@ -325,8 +351,12 @@ def main():
         "mods": {p.name: digest(p) for p in mods},
     }, indent=2) + "\n", encoding="utf-8")
     settings = output / "frames.jfc"
-    settings.write_text(JFC.replace("</configuration>", '<event name="bench.AtomChatR3Replay">'
-        '<setting name="enabled">true</setting></event></configuration>'), encoding="utf-8")
+    event_names = ["bench.AtomChatR3Replay"]
+    if args.submission_events:
+        event_names.append("com.atomlib.VulkanGuiBatch")
+    events = "".join(f'<event name="{name}"><setting name="enabled">true</setting></event>'
+                     for name in event_names)
+    settings.write_text(JFC.replace("</configuration>", events + "</configuration>"), encoding="utf-8")
     jvm.append(f"-XX:StartFlightRecording=settings={settings},filename={output / 'frames.jfr'},dumponexit=true,maxsize=128m")
     command = output / "launch.args"
     command.write_text("\n".join(map(jvm_arg, [*jvm, manifest["mainClass"], *launch])), encoding="utf-8")

@@ -1,7 +1,7 @@
 """Export per-run p50/p95/p99 from a production r3 replay JFR."""
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 import json
 from pathlib import Path
 import subprocess
@@ -19,15 +19,29 @@ PRIMARY_PATHS = (
 )
 
 
-def compare_pair(before, after):
-    a, b = before["metadata"], after["metadata"]
-    differ = [key for key in PAIR_KEYS if a.get(key) is None or b.get(key) is None or a[key] != b[key]]
+def compare_pair(before, after, library_only=False, submission_only=False):
+    a, b = ({"vulkan_submission_batch": False, **run["metadata"]} for run in (before, after))
+    changing = "vulkan_submission_batch" if submission_only else "atomlib_sha256" if library_only else "chat_sha256"
+    fixed = tuple(key for key in (*PAIR_KEYS, "chat_sha256", "vulkan_submission_batch") if key != changing)
+    differ = [key for key in fixed if a.get(key) is None or b.get(key) is None or a[key] != b[key]]
     if a.get("editor_only", False) != b.get("editor_only", False):
         differ.append("editor_only")
+    if a.get("submission_events", False) != b.get("submission_events", False):
+        differ.append("submission_events")
+
     def matched_inputs(run):
-        return {name: value for name, value in run["mods"].items() if value != run["chat_sha256"]}
-    if "chat_sha256" in a and "chat_sha256" in b and matched_inputs(a) != matched_inputs(b):
-        differ.append("non-AtomChat mods")
+        if submission_only:
+            return run["mods"]
+        return {name: value for name, value in run["mods"].items() if value != run[changing]}
+
+    if changing not in a or changing not in b:
+        raise ValueError(f"Both runs must record {changing}")
+    if library_only and a[changing] == b[changing]:
+        raise ValueError("A library comparison requires two distinct library artifacts")
+    if submission_only and (a[changing] is not False or b[changing] is not True):
+        raise ValueError("A submission comparison requires disabled then enabled")
+    if matched_inputs(a) != matched_inputs(b):
+        differ.append("mods other than the selected comparison variable")
     if differ:
         raise ValueError(f"These runs do not have matched inputs: {', '.join(differ)}")
     comparison = {}
@@ -43,8 +57,13 @@ def compare_pair(before, after):
 
 def summarize(run, raw):
     samples = defaultdict(list)
-    replay = [event["values"] for event in json.loads(raw)["recording"]["events"]
+    events = json.loads(raw)["recording"]["events"]
+    replay = [event["values"] for event in events
               if event["type"] == "bench.AtomChatR3Replay"]
+    batch_keys = ("acquiredSurfaces", "flushedSurfaces", "skijaSubmitCalls",
+                  "successfulSkijaSubmits", "returnedSurfaces", "completed")
+    batches = Counter(tuple(event["values"][key] for key in batch_keys)
+                      for event in events if event["type"] == "com.atomlib.VulkanGuiBatch")
     opening_windows = defaultdict(list)
     for fields in replay:
         if fields["scope"] == "settled_panel_after_key":
@@ -76,6 +95,7 @@ def summarize(run, raw):
         "run": run.name,
         "metadata": json.loads((run / "run.json").read_text(encoding="utf-8")),
         "metrics": {f"{mode}/{scope}": stats(values, "ms") for (mode, scope), values in sorted(samples.items())},
+        "vulkan_gui_batches": [dict(zip(batch_keys, values), count=count) for values, count in sorted(batches.items())],
     }
 
 
@@ -84,25 +104,30 @@ def main():
     parser.add_argument("runs", type=Path, nargs="+")
     parser.add_argument("--jfr", type=Path, required=True)
     parser.add_argument("--out", type=Path)
-    parser.add_argument("--compare-pair", action="store_true", help="compare two matched runs in baseline/candidate order")
+    comparison = parser.add_mutually_exclusive_group()
+    comparison.add_argument("--compare-pair", action="store_true", help="compare AtomChat builds with other inputs fixed")
+    comparison.add_argument("--compare-library", action="store_true", help="compare AtomLib builds with AtomChat fixed")
+    comparison.add_argument("--compare-submission", action="store_true", help="compare batching off and on with both jars fixed")
     args = parser.parse_args()
     results = []
     for run in args.runs:
         raw = subprocess.check_output([
             str(args.jfr), "print", "--json", "--events",
             "bench.AtomChatR3Replay,com.atomchat.UiFrame,com.atomchat.PanelSegments,"
-            "com.atomchat.ScreenLifecycle,com.atomchat.Navigation", str(run / "frames.jfr"),
+            "com.atomchat.ScreenLifecycle,com.atomchat.Navigation,com.atomlib.VulkanGuiBatch", str(run / "frames.jfr"),
         ])
         (run / "replay-events.json").write_bytes(raw)
         results.append(summarize(run, raw))
-    if args.compare_pair:
+    if args.compare_pair or args.compare_library or args.compare_submission:
         if len(results) != 2:
-            parser.error("--compare-pair requires two runs in baseline/candidate order")
+            parser.error("Comparison requires two runs in baseline/candidate order")
         try:
-            paired = compare_pair(*results)
+            paired = compare_pair(*results, library_only=args.compare_library, submission_only=args.compare_submission)
         except ValueError as failure:
             parser.error(str(failure))
-        results = {"runs": results, "paired_p95": paired}
+        variable = "vulkan_submission_batch" if args.compare_submission else "atomlib" if args.compare_library else "atomchat"
+        results = {"runs": results, "comparison_variable": variable,
+                   "paired_p95": paired}
     summary = json.dumps(results, ensure_ascii=False, indent=2) + "\n"
     if args.out is None:
         print(summary, end="")

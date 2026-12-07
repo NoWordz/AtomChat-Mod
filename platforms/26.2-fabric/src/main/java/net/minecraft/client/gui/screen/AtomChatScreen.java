@@ -2632,7 +2632,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
                 com.atom.chat.fun.NewYearFireworks.INSTANCE.draw(canvas,
                         ScreenMetrics.vw(minecraft.getWindow()), ScreenMetrics.vh(minecraft.getWindow()),
                         com.atom.chat.fun.ChatEffectPresentation.nowMs());
-            }, blurPreUi != null, () -> blurDrawnThisFrame));
+            }, blurPreUi != null, () -> blurDrawnThisFrame), blurPreUi != null);
         }
         // Keep third-party chat additions in their original GUI coordinates.
         // The inherited input field remains only an IME carrier, never painted.
