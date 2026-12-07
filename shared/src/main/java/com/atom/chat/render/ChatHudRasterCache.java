@@ -40,7 +40,14 @@ final class ChatHudRasterCache {
     }
 
     private record Origin(float x, float y) { }
-    private record Ink(Image image, float phaseX, float phaseY, Origin origin) { }
+    private record Alignment(float insetX, float insetY, float phaseX, float phaseY, Origin origin) {}
+    record AlignedInk(Object version, Rect destination) {}
+    private record Ink(Image image, float phaseX, float phaseY, Origin origin, Object version) { }
+
+    @FunctionalInterface
+    interface DrawObserver {
+        void drawn(Object version, float left, float top, float right, float bottom);
+    }
 
     @FunctionalInterface
     interface SurfaceFactory {
@@ -74,27 +81,56 @@ final class ChatHudRasterCache {
     /** Rasterize at the destination glyph phase, then copy physical pixels without resampling. */
     boolean drawAligned(Canvas canvas, Object key, float x, float y, float width, float height,
                         PixelGrid grid, SurfaceFactory factory, boolean positionSensitive, PositionedPainter painter) {
+        return drawAligned(canvas, key, x, y, width, height, grid, factory, positionSensitive, painter, null);
+    }
+
+    boolean drawAligned(Canvas canvas, Object key, float x, float y, float width, float height,
+                        PixelGrid grid, SurfaceFactory factory, boolean positionSensitive, PositionedPainter painter,
+                        DrawObserver observer) {
+        float density = grid.density();
+        Alignment alignment = alignment(x, y, grid, positionSensitive);
+        Ink ink = matchingInk(key, alignment);
+        Image image = ink != null ? ink.image() : bake(key, width, height, density, factory,
+                alignment.insetX(), alignment.insetY(), alignment.phaseX(), alignment.phaseY(), alignment.origin(), painter);
+        if (image == null) return false;
+        Rect bounds = destination(image, x, y, density, alignment);
+        canvas.drawImageRect(image, Rect.makeWH(image.getWidth(), image.getHeight()), bounds, SamplingMode.DEFAULT, null, false);
+        if (observer != null) {
+            Ink drawn = rows.get(key);
+            if (drawn != null && drawn.image() == image) {
+                observer.drawn(drawn.version(), bounds.getLeft(), bounds.getTop(), bounds.getRight(), bounds.getBottom());
+            }
+        }
+        return true;
+    }
+
+    AlignedInk existingAlignedInk(Object key, float x, float y, PixelGrid grid) {
+        Alignment alignment = alignment(x, y, grid, false);
+        Ink ink = matchingInk(key, alignment);
+        return ink == null ? null : new AlignedInk(ink.version(), destination(ink.image(), x, y, grid.density(), alignment));
+    }
+
+    private Alignment alignment(float x, float y, PixelGrid grid, boolean positionSensitive) {
         float density = grid.density();
         float deviceX = x * density + grid.translateX(), deviceY = y * density + grid.translateY();
         float phaseX = deviceX - (float) Math.floor(deviceX);
         float phaseY = deviceY - (float) Math.floor(deviceY);
         int pad = (int) Math.ceil(padding * density);
-        float insetX = (pad + phaseX) / density, insetY = (pad + phaseY) / density;
-        // Add-ons see the same bounds on both canvases and may depend on their position.
         Origin origin = positionSensitive ? new Origin(x, y) : null;
+        return new Alignment((pad + phaseX) / density, (pad + phaseY) / density, phaseX, phaseY, origin);
+    }
+
+    private Ink matchingInk(Object key, Alignment alignment) {
         Ink ink = rows.get(key);
-        Image image;
-        if (ink == null || Math.abs(ink.phaseX() - phaseX) > .001F || Math.abs(ink.phaseY() - phaseY) > .001F
-                || !Objects.equals(ink.origin(), origin)) {
-            image = bake(key, width, height, density, factory, insetX, insetY, phaseX, phaseY, origin, painter);
-        } else {
-            image = ink.image();
-        }
-        if (image == null) return false;
-        canvas.drawImageRect(image, Rect.makeWH(image.getWidth(), image.getHeight()),
-                Rect.makeXYWH(x - insetX, y - insetY, image.getWidth() / density, image.getHeight() / density),
-                SamplingMode.DEFAULT, null, false);
-        return true;
+        if (ink == null || Math.abs(ink.phaseX() - alignment.phaseX()) > .001F
+                || Math.abs(ink.phaseY() - alignment.phaseY()) > .001F
+                || !Objects.equals(ink.origin(), alignment.origin())) return null;
+        return ink;
+    }
+
+    private static Rect destination(Image image, float x, float y, float density, Alignment alignment) {
+        return Rect.makeXYWH(x - alignment.insetX(), y - alignment.insetY(),
+                image.getWidth() / density, image.getHeight() / density);
     }
 
     private Image bake(Object key, float width, float height, float density, SurfaceFactory factory,
@@ -118,7 +154,7 @@ final class ChatHudRasterCache {
             canvas.scale(density, density);
             painter.draw(canvas, insetX, insetY);
             Image raster = surface.makeImageSnapshot();
-            rows.put(key, new Ink(raster, phaseX, phaseY, origin));
+            rows.put(key, new Ink(raster, phaseX, phaseY, origin, new Object()));
             insertionOrder.addLast(key);
             pixels += area;
             return raster;

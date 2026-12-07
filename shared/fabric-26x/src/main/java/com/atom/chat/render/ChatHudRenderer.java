@@ -46,6 +46,14 @@ import java.util.function.ToIntFunction;
 
 /** Read-only, bottom-up presentation for the unfocused vanilla chat HUD. */
 public final class ChatHudRenderer {
+    private static final boolean OBSERVE_RETAINED_TEXT = Boolean.getBoolean("atomchat.experimental.vulkanTextHudPaintStamp");
+    private ChatHudRetainedStamp lastTextPaint;
+
+    public interface RetainedInkAccess {
+        boolean reuse(Object expectedStamp);
+        void record(Object paintedStamp);
+    }
+
     private static final int MAX_LAYOUTS = 100;
     private static final float VANILLA_LEFT_MARGIN = 4F;
     private static final float MIN_FIT_SCALE = .75F;
@@ -296,6 +304,16 @@ public final class ChatHudRenderer {
     public boolean render(Viewport viewport, UUID ownUuid, String ownName, String unknownName, String imageLabel,
                           java.util.function.BooleanSupplier onMainTarget, Runnable flush, Consumer<SkiaGraphics> prepareIcons,
                           int limit, int opacity, float visibility, boolean animationEnabled, long now) {
+        return render(viewport, ownUuid, ownName, unknownName, imageLabel, onMainTarget, flush, prepareIcons,
+                limit, opacity, visibility, animationEnabled, now, null);
+    }
+
+    public boolean render(Viewport viewport, UUID ownUuid, String ownName, String unknownName, String imageLabel,
+                          java.util.function.BooleanSupplier onMainTarget, Runnable flush, Consumer<SkiaGraphics> prepareIcons,
+                          int limit, int opacity, float visibility, boolean animationEnabled, long now,
+                          RetainedInkAccess retention) {
+        var lastPaint = lastTextPaint;
+        lastTextPaint = null;
         if (visibility <= 0F || limit == 0) {
             hasFrame = false;
             return true;
@@ -314,10 +332,29 @@ public final class ChatHudRenderer {
             NativeFontRenderer.beginFrame();
             prepareRows(recent, fittedViewport, ownName, unknownName, imageLabel, config, limit, animationEnabled, now);
             if (visibleRows.isEmpty() && !departingRows) return recent.isEmpty();
+            boolean observeText = (OBSERVE_RETAINED_TEXT || retention != null)
+                    && com.atom.lib.client.render.MinecraftRenderBridge.usesVulkan()
+                    && !panelFrame && !departingRows && opacity == 255 && visibility == 1F
+                    && !config.markdownMode && !config.chatHudTimedExit
+                    && HudTransform.IDENTITY.equals(viewport.transform()) && !fittedViewport.mirrored()
+                    && !OverlayUi.extended(OverlayUi.Surface.CHAT) && onlySettledSystemInk(now);
+            boolean flushed = false;
+            if (retention != null && observeText) {
+                prepareInk(config, fittedViewport, lastInkGeneration);
+                var expected = expectedTextPaint(lastPaint, fittedViewport, now);
+                flush.run();
+                flushed = true;
+                if (retention.reuse(expected)) {
+                    lastTextPaint = expected;
+                    paintingStarted = true;
+                    NativeFontRenderer.endFrame();
+                    return true;
+                }
+            }
             boolean prepare = hasInlineItems();
             for(var row:visibleRows)requestFonts(row.content().measured());
             if(departingRows)for(var row:motion.rows())if(row.departing())requestFonts(row.content().measured());
-            flush.run();
+            if (!flushed) flush.run();
             graphics.draw(() -> {
                 NativeFontRenderer.prepare();
                 if (prepare) prepareIcons.accept(graphics);
@@ -338,11 +375,13 @@ public final class ChatHudRenderer {
                         canvas.restoreToCount(save);
                     }
                 } else {
-                    paintRows(canvas, fittedViewport, viewport.transform(), ownUuid, ownName, unknownName,
-                            opacity, visibility, now, gpuInk);
+                    lastTextPaint = paintRows(canvas, fittedViewport, viewport.transform(), ownUuid, ownName, unknownName,
+                            opacity, visibility, now, gpuInk, observeText);
+                    if (retention != null && lastTextPaint != null) retention.record(lastTextPaint);
                 }
             });
         } catch (RuntimeException | LinkageError error) {
+            lastTextPaint = null;
             failed = true;
             AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("render",
                     "Chat HUD painter failed, falling back to vanilla"), error);
@@ -686,13 +725,67 @@ public final class ChatHudRenderer {
         return false;
     }
 
-    private void paintRows(Canvas canvas, Viewport viewport, HudTransform transform, UUID ownUuid, String ownName, String unknownName,
-                           int opacity, float visibility, long now, ChatHudRasterCache.SurfaceFactory inkSurface) {
-        if (visibility <= 0F || opacity <= 0 || visibleRows.isEmpty() && !departingRows) return;
+    /** The exact last row draws recorded by this producer, before any export or reuse. */
+    ChatHudRetainedStamp lastTextPaint() { return lastTextPaint; }
+
+    private boolean onlySettledSystemInk(long now) {
+        if (visibleRows.isEmpty()) return false;
+        for (var row : visibleRows) {
+            var placed = row.content();
+            var ink = placed.measured();
+            var traits = new ChatHudRetainedStamp.RowTraits(ink.message().isSystem(),
+                    row.settled(now) && !row.departing(), row.alpha(now) == 1F, placed.showSender(),
+                    ink.image() != null || ink.imagePlaceholder() || ink.card() != null
+                            || ink.hasItems() || placed.thumbnailHeight() > 0F,
+                    ink.animatedText() || ink.animatedName(), !ink.quote().isEmpty() || ink.repeatLabel() != null);
+            if (!traits.eligible()) return false;
+        }
+        return true;
+    }
+
+    private ChatHudRetainedStamp expectedTextPaint(ChatHudRetainedStamp prior, Viewport viewport, long now) {
+        if (prior == null) return null;
+        var clip = chatClip(viewport);
+        var grid = new ChatHudRasterCache.PixelGrid(viewport.density(), 0, 0);
+        // The owned full-frame surface starts unclipped. The same logical clip
+        // and density are compared before reusing its observed device clip.
+        var builder = new ChatHudRetainedStamp.Builder(grid.density(), stampBounds(clip), prior.deviceClip(), visibleRows.size());
+        for (int i = visibleRows.size() - 1; i >= 0; i--) {
+            var row = visibleRows.get(i);
+            var placed = row.content();
+            var measured = placed.measured();
+            float x = viewport.x() + row.xOffset(now);
+            var ink = rasterInk.existingAlignedInk(measured.inkKey(placed.group()), x, row.y(now), grid);
+            if (ink == null) return null;
+            var destination = ink.destination();
+            builder.drawn(ink.version(), destination.getLeft(), destination.getTop(),
+                    destination.getRight(), destination.getBottom());
+        }
+        var expected = builder.finish();
+        return prior.equals(expected) ? expected : null;
+    }
+
+    private static Rect chatClip(Viewport viewport) {
         float top = Math.max(0F, viewport.bottom() - viewport.height());
         float pad = HudShadow.PAD;
-        Rect clip = Rect.makeLTRB(0F, Math.max(0F, top - pad),
+        return Rect.makeLTRB(0F, Math.max(0F, top - pad),
                 viewport.x() + viewport.width() + UiTokens.MESSAGE_SLIDE + pad, viewport.bottom() + pad);
+    }
+
+    private static ChatHudRetainedStamp.Bounds stampBounds(Rect clip) {
+        return new ChatHudRetainedStamp.Bounds(clip.getLeft(), clip.getTop(), clip.getRight(), clip.getBottom());
+    }
+
+    private void paintRows(Canvas canvas, Viewport viewport, HudTransform transform, UUID ownUuid, String ownName, String unknownName,
+                           int opacity, float visibility, long now, ChatHudRasterCache.SurfaceFactory inkSurface) {
+        paintRows(canvas, viewport, transform, ownUuid, ownName, unknownName, opacity, visibility, now, inkSurface, false);
+    }
+
+    private ChatHudRetainedStamp paintRows(Canvas canvas, Viewport viewport, HudTransform transform, UUID ownUuid,
+                                          String ownName, String unknownName, int opacity, float visibility, long now,
+                                          ChatHudRasterCache.SurfaceFactory inkSurface, boolean observeText) {
+        if (visibility <= 0F || opacity <= 0 || visibleRows.isEmpty() && !departingRows) return null;
+        Rect clip = chatClip(viewport);
         int save = canvas.save();
         try {
             transform.apply(canvas, 1F / viewport.guiPerUnit());
@@ -704,10 +797,19 @@ public final class ChatHudRenderer {
             if (visibility < 1F) {
                 var group = ChatShortcutHint.frame(visibility);
                 opacity = Math.round(opacity * group.alpha());
-                if (opacity <= 0) return;
+                if (opacity <= 0) return null;
                 canvas.translate(group.offsetX() / viewport.guiPerUnit(), 0F);
             }
             var grid = !viewport.mirrored() && visibility >= 1F ? ChatHudRasterCache.PixelGrid.from(canvas, viewport.density()) : null;
+            ChatHudRetainedStamp.Builder stamp = null;
+            if (observeText && opacity == 255 && grid != null && grid.translateX() == 0F && grid.translateY() == 0F) {
+                var deviceClip = canvas.getDeviceClipBounds();
+                stamp = new ChatHudRetainedStamp.Builder(grid.density(),
+                        stampBounds(clip),
+                        new ChatHudRetainedStamp.Bounds(deviceClip._left, deviceClip._top, deviceClip._right, deviceClip._bottom),
+                        visibleRows.size());
+            }
+            ChatHudRasterCache.DrawObserver observer = stamp == null ? null : stamp::drawn;
             if (opacity < 255) {
                 Rect bounds = groupInkBounds(viewport, now);
                 canvas.clipRect(bounds);
@@ -716,14 +818,15 @@ public final class ChatHudRenderer {
             if (departingRows) {
                 for (var row : motion.rows()) {
                     if (row.departing()) {
-                        drawRow(canvas, row, viewport, ownUuid, ownName, unknownName, now, null, inkSurface);
+                        drawRow(canvas, row, viewport, ownUuid, ownName, unknownName, now, null, inkSurface, null);
                     }
                 }
             }
             // Keep the new row in front if its entrance briefly intersects the moving stack.
             for (int i = visibleRows.size() - 1; i >= 0; i--) {
-                drawRow(canvas, visibleRows.get(i), viewport, ownUuid, ownName, unknownName, now, grid, inkSurface);
+                drawRow(canvas, visibleRows.get(i), viewport, ownUuid, ownName, unknownName, now, grid, inkSurface, observer);
             }
+            return stamp == null ? null : stamp.finish();
         } finally {
             canvas.restoreToCount(save);
         }
@@ -757,7 +860,7 @@ public final class ChatHudRenderer {
 
     private void drawRow(Canvas canvas, ChatHudMotion.Row<Placed> row, Viewport viewport, UUID ownUuid,
                          String ownName, String unknownName, long now, ChatHudRasterCache.PixelGrid grid,
-                         ChatHudRasterCache.SurfaceFactory inkSurface) {
+                         ChatHudRasterCache.SurfaceFactory inkSurface, ChatHudRasterCache.DrawObserver observer) {
         int alpha = (int) (255F * row.alpha(now));
         if (alpha <= 0) return;
         Placed placed = row.content();
@@ -792,7 +895,7 @@ public final class ChatHudRenderer {
             float repeatX = bubbleX + measured.width();
             float repeatY = y + placed.nameBand() + measured.quoteHeight() + measured.bubbleHeight() / 2F;
             if (image != null) {
-                if (!cacheable || !drawStaticInk(canvas, placed, bubbleX, y, grid, inkSurface, true)) {
+                if (!cacheable || !drawStaticInk(canvas, placed, bubbleX, y, grid, inkSurface, true, null)) {
                     drawCaptionAndQuote(canvas, placed, bubbleX, y, viewport.density(), mirrored);
                 }
                 float scale = Math.min(placed.thumbnailWidth() / image.getWidth(), placed.thumbnailHeight() / image.getHeight());
@@ -801,7 +904,7 @@ public final class ChatHudRenderer {
                 drawImageBubble(canvas, attachment, bubbleX, imageY, width, height, message.isOwn(), placed.group(), mirrored);
                 repeatX = bubbleX + width;
                 repeatY = imageY + height / 2F;
-            } else if (!cacheable || !drawStaticInk(canvas, placed, bubbleX, y, grid, inkSurface, false)) {
+            } else if (!cacheable || !drawStaticInk(canvas, placed, bubbleX, y, grid, inkSurface, false, observer)) {
                 drawInk(canvas, placed, bubbleX, y, viewport.density(), mirrored, bubbleX, y);
             }
             if (measured.repeatLabel() != null) {
@@ -835,7 +938,8 @@ public final class ChatHudRenderer {
     }
 
     private boolean drawStaticInk(Canvas canvas, Placed placed, float x, float y, ChatHudRasterCache.PixelGrid grid,
-                                  ChatHudRasterCache.SurfaceFactory inkSurface, boolean captionOnly) {
+                                  ChatHudRasterCache.SurfaceFactory inkSurface, boolean captionOnly,
+                                  ChatHudRasterCache.DrawObserver observer) {
         Measured measured = placed.measured();
         Object key = measured.inkKey(placed.group());
         float captionHeight = placed.nameBand() + measured.quoteHeight();
@@ -848,7 +952,8 @@ public final class ChatHudRenderer {
         boolean positionSensitive = lastAppearance.hudBubble() != null
                 && !measured.message().isSystem() && measured.card() == null;
         return rasterInk.drawAligned(canvas, key, x, y, placed.staticWidth(), captionHeight + measured.bubbleHeight(),
-                grid, inkSurface, positionSensitive, (target, inkX, inkY) -> drawInk(target, placed, inkX, inkY, 0F, false, x, y));
+                grid, inkSurface, positionSensitive,
+                (target, inkX, inkY) -> drawInk(target, placed, inkX, inkY, 0F, false, x, y), observer);
     }
 
     private void drawCaptionAndQuote(Canvas canvas, Placed placed, float x, float y, float liveDensity, boolean mirrored) {

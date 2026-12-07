@@ -123,7 +123,8 @@ sourceSets.test {
         '**/ReactionWireTest.java',
         '**/SignedShareTest.java',
         '**/SenderAvatarPresentationTest.java',
-        '**/AtomLibDependencyCheckTest.java'
+        '**/AtomLibDependencyCheckTest.java',
+        '**/ChatHudRetainedStampTest.java'
     )
     resources.include 'wire-goldens.txt'
 }

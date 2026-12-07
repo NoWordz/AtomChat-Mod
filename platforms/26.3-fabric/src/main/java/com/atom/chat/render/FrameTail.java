@@ -22,11 +22,12 @@ public final class FrameTail {
     private static final IdentityHashMap<GpuTextureView, Layer> LAYERS = new IdentityHashMap<>();
     private static GuiTextureLayer activeLayer;
     private static boolean activeLayerPainted;
+    private static boolean activeChatInk;
     private static boolean logged;
 
     private FrameTail() {}
 
-    private record Layer(GuiTextureLayer texture, Runnable paint, boolean batchVulkan, RegionReservation region) {}
+    private record Layer(GuiTextureLayer texture, Runnable paint, boolean batchVulkan, RegionReservation region, boolean chatInk) {}
     private record RegionReservation(ShortcutVulkanRegion sprite, int width, int height, int guiScale, boolean retained) {}
 
     public static void begin() {
@@ -45,6 +46,14 @@ public final class FrameTail {
     }
 
     public static void enqueue(GuiGraphicsExtractor gui, Runnable paint, boolean batchVulkan) {
+        enqueue(gui, paint, batchVulkan, null);
+    }
+
+    public static void enqueueChatHud(GuiGraphicsExtractor gui, Object owner, Runnable paint) {
+        enqueue(gui, paint, false, owner);
+    }
+
+    private static void enqueue(GuiGraphicsExtractor gui, Runnable paint, boolean batchVulkan, Object chatOwner) {
         RenderSystem.assertOnRenderThread();
         if (MODE == Mode.TAIL && !MinecraftRenderBridge.usesVulkan()) {
             TAIL.add(paint);
@@ -52,9 +61,14 @@ public final class FrameTail {
         }
         var layer = fullLayer(LAYERS.size());
         gui.nextStratum();
-        var view = layer.reserveReplacement(gui.guiRenderState);
+        boolean retained = chatOwner != null && VulkanRetainedTextHud.available() && MinecraftRenderBridge.usesVulkan();
+        var view = retained ? (GpuTextureView) VulkanRetainedTextHud.reserve(layer, gui.guiRenderState, chatOwner) : null;
+        if (view == null) {
+            retained = false;
+            view = layer.reserveReplacement(gui.guiRenderState);
+        }
         gui.nextStratum();
-        if (view != null) LAYERS.put(view, new Layer(layer, paint, batchVulkan, null));
+        if (view != null) LAYERS.put(view, new Layer(layer, paint, batchVulkan, null, retained));
     }
 
     public static boolean supportsShortcutRegion() {
@@ -86,10 +100,10 @@ public final class FrameTail {
             if (view == null) {
                 view = layer.reserveReplacement(gui.guiRenderState);
                 gui.nextStratum();
-                if (view != null) LAYERS.put(view, new Layer(layer, fallback, false, null));
+                if (view != null) LAYERS.put(view, new Layer(layer, fallback, false, null, false));
             } else {
                 gui.nextStratum();
-                LAYERS.put(view, new Layer(layer, paint, false, reservation));
+                LAYERS.put(view, new Layer(layer, paint, false, reservation, false));
                 queued = true;
             }
         } finally {
@@ -136,16 +150,34 @@ public final class FrameTail {
             }
             activeLayer = layer.texture();
             activeLayerPainted = false;
+            activeChatInk = layer.chatInk();
             try {
                 if (vulkan && layer.batchVulkan()) VulkanSubmissionBatch.paint(layer.texture(), layer.paint());
                 else paintOnHost(layer.paint());
                 return activeLayerPainted;
             } finally {
                 activeLayer = null;
+                activeChatInk = false;
             }
         } finally {
             if (region != null) region.sprite().close();
         }
+    }
+
+    private static final ChatHudRenderer.RetainedInkAccess CHAT_INK_ACCESS = new ChatHudRenderer.RetainedInkAccess() {
+        @Override public boolean reuse(Object expectedStamp) {
+            if (!VulkanRetainedTextHud.reuse(activeLayer, expectedStamp)) return false;
+            activeLayerPainted = true;
+            return true;
+        }
+
+        @Override public void record(Object paintedStamp) {
+            VulkanRetainedTextHud.record(activeLayer, paintedStamp);
+        }
+    };
+
+    public static ChatHudRenderer.RetainedInkAccess chatInkAccess() {
+        return activeChatInk ? CHAT_INK_ACCESS : null;
     }
 
     public static void drawSkija(BorrowedFramePainter painter) {
