@@ -43,6 +43,20 @@ python -B tools/run_r3_gl1201_bridge_abba.py --parent $parent --inventory $inven
 
 协调设备后按阶段加 --launch --step qualify、--launch --step first、--launch --step repeat，同一实验保持同一标签。输出在 build/r3-gl1201-bridge/<标签>/bridge-abba.json。验证、冒烟和计时的原始日志、运行回执、JFR 留在各自子目录。没有验证回执，低层入口也拒绝启动 units=12 的计时。
 
+## 同候选包 DSA 索引捕获
+
+`indexed-capture` 用 A 提供的 Fabric 1.20.1 AtomLib 候选 JAR 及构建回执中的 SHA-256。沿用相同的最终 r3、世界、配置和探针。发布版 0.8.2 的固定摘要继续用于原有对照。新实验在计时中只切换 `atomlib.glscope.indexedTextureCapture=false/true`，固定 `units=0`、`fastState=false`、`slim=true` 和 `verify=false`。
+
+~~~powershell
+$trial = @(
+    '--parent', $parent, '--inventory', $inventory, '--experiment', 'indexed-capture',
+    '--tag', 'dsa-1201', '--candidate', $candidateJar, '--candidate-sha256', $candidateSha256
+)
+python -B tools/run_r3_gl1201_bridge_abba.py @trial
+~~~
+
+设备协调后依次加 `--launch --step qualify`、`--launch --step first`、`--launch --step repeat`，沿用同一标签。验证轮单独开启 `GlBridgePass`，要求实际稳态面板至少 30 个采样窗口观测到成功的 32 单元索引捕获。回退旧路径会阻断对照。计时轮关闭桥接 JFR，保留回放计时和 JFR 数据丢失检测。首对按关、开运行，反序按开、关运行。每对校验真实安装的候选 SHA、探针摘要、实际设备、输入和 JVM 参数。输出在 `build/r3-gl1201-indexed/<标签>/bridge-abba.json`。
+
 ## 运行方式
 
 从包含本探针的工作树运行 PowerShell。主回放启动器未合入同一工作树时通过 --runner 传入。

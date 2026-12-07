@@ -37,7 +37,7 @@ def load_summary(parent):
     return summary
 
 
-def validate_run(path, jfr, summary, chat_hash):
+def validate_run(path, jfr, summary, chat_hash, *, library_sha256=LIBRARY_SHA256, extra_events=()):
     log = (path / "launcher.log").read_text(encoding="utf-8", errors="replace")
     phases = tuple(re.findall(r"ATOMCHAT_GL1201_PHASE (\w+)", log))
     if phases != PHASES or "ATOMCHAT_GL1201_PHASE_REPLAY_COMPLETE" not in log:
@@ -51,14 +51,14 @@ def validate_run(path, jfr, summary, chat_hash):
         raise ValueError(f"Expected one actual OpenGL device in {path}")
 
     raw = subprocess.check_output([str(jfr), "print", "--json", "--events",
-                                   "bench.AtomChatR3Replay", str(path / "frames.jfr")])
+                                   ",".join(("bench.AtomChatR3Replay", *extra_events)), str(path / "frames.jfr")])
     (path / "replay-events.json").write_bytes(raw)
     result = summary.summarize(path, raw)
     manifest = result["metadata"]
     if (manifest["version"] != "1.20.1" or manifest["requested_backend"] != "opengl"
             or manifest["debug"] or manifest["gpu_timestamps"]
             or manifest["width"] != 1280 or manifest["height"] != 720 or manifest["scale"] != 3
-            or manifest["atomlib_sha256"] != LIBRARY_SHA256 or manifest["chat_sha256"] != chat_hash):
+            or manifest["atomlib_sha256"] != library_sha256 or manifest["chat_sha256"] != chat_hash):
         raise ValueError(f"Unexpected run inputs in {path}")
     metrics = result["metrics"]
     missing = [key for key in REQUIRED if not metrics.get(key, {}).get("n")]

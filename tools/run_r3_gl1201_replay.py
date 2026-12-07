@@ -30,7 +30,7 @@ def read_jar_json(jar, resource):
         return json.loads(archive.read(resource))
 
 
-def validate_inputs(options):
+def validate_inputs(options, candidate_sha256=None):
     profile = options.profile
     manifest = json.loads((profile / (profile.name + ".json")).read_text(encoding="utf-8-sig"))
     if manifest.get("mainClass") != "net.fabricmc.loader.impl.launch.knot.KnotClient":
@@ -45,8 +45,9 @@ def validate_inputs(options):
     if not fixture.is_file():
         raise ValueError("The isolated world fixture must provide level.dat")
     library_hash = digest(options.library)
-    if library_hash != LIBRARY_SHA256:
-        raise ValueError(f"AtomLib SHA-256 {library_hash} differs from the pinned 1.20.1 Fabric 0.8.2 installer")
+    if library_hash != (candidate_sha256 or LIBRARY_SHA256):
+        source = "explicit candidate" if candidate_sha256 else "released 1.20.1 Fabric 0.8.2 installer"
+        raise ValueError(f"AtomLib SHA-256 {library_hash} differs from the pinned {source}")
     api_hash = digest(options.fabric_api)
     if api_hash != FABRIC_API_SHA256:
         raise ValueError("Use the archived Fabric API 0.92.6+1.20.1 installer")
@@ -147,7 +148,7 @@ def scope_events(output, java, max_units):
     return len(scopes)
 
 
-def attest_run(output, options, properties, chat_hash):
+def attest_run(output, options, properties, chat_hash, candidate_sha256=None):
     argv = (output / "launch.args").read_text(encoding="utf-8").splitlines()
     for key, value in properties.items():
         prefix = f'"-D{key}='
@@ -169,8 +170,16 @@ def attest_run(output, options, properties, chat_hash):
         raise ValueError("No texture units were eligible for omission")
     path = output / "run.json"
     manifest = json.loads(path.read_text(encoding="utf-8"))
-    if manifest["chat_sha256"] != chat_hash or manifest["atomlib_sha256"] != LIBRARY_SHA256:
-        raise ValueError(f"Launcher installed unexpected package bytes in {output}")
+    library_sha256 = candidate_sha256 or LIBRARY_SHA256
+    if (manifest["chat_sha256"] != chat_hash or manifest["atomlib_sha256"] != library_sha256
+            or manifest["mods"].get(options.chat.name) != chat_hash
+            or manifest["mods"].get(options.library.name) != library_sha256):
+        raise ValueError(f"Launcher selected unexpected package bytes in {output}")
+    if candidate_sha256:
+        installed = output / "mods"
+        if (digest(installed / options.chat.name) != chat_hash
+                or digest(installed / options.library.name) != candidate_sha256):
+            raise ValueError(f"Unexpected installed candidate bytes in {installed}")
     java_options = {key: os.environ.get(key) for key in ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")}
     manifest.update(bridge_fast_state=fast_state == "true", gl1201_route=options.route,
                     glscope_units=options.scope_units, glscope_verify=options.verify_scope,
@@ -187,7 +196,7 @@ def attest_run(output, options, properties, chat_hash):
     path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
-def parse_args():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("label")
     parser.add_argument("--runner", type=Path, default=ROOT / "tools/run_r3_perf_replay.py",
@@ -209,7 +218,7 @@ def parse_args():
     mode.add_argument("--validate-only", action="store_true", help="default: check files and launcher")
     mode.add_argument("--compile-only", action="store_true", help="compile the probe without starting a client")
     mode.add_argument("--launch", action="store_true", help="start the isolated client during the agreed window")
-    options = parser.parse_args()
+    options = parser.parse_args(argv)
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", options.label):
         parser.error("Use only ASCII letters, digits and hyphens in the run label")
     for key in ("runner", "profile", "java", "chat", "library", "fabric_api", "fixture"):
@@ -220,14 +229,15 @@ def parse_args():
     return options
 
 
-def main():
-    options = parse_args()
-    manifest, game, version, chat_hash = validate_inputs(options)
+def main(argv=None, *, candidate_sha256=None, extra_properties=None, recording_settings=None):
+    options = parse_args(argv)
+    manifest, game, version, chat_hash = validate_inputs(options, candidate_sha256)
     print(f"{version} sha256={chat_hash}", flush=True)
-    print(f"Pinned AtomLib Fabric 1.20.1 0.8.2 sha256={LIBRARY_SHA256}", flush=True)
+    source = "candidate" if candidate_sha256 else "release"
+    print(f"Pinned AtomLib Fabric 1.20.1 0.8.2 {source} sha256={candidate_sha256 or LIBRARY_SHA256}", flush=True)
     runner = read_runner(options.runner)
     runner.ROOT = ROOT
-    if (options.fast_state == "on" or options.scope_units) and version != "1.0.0-Preview.r3":
+    if (candidate_sha256 or options.fast_state == "on" or options.scope_units) and version != "1.0.0-Preview.r3":
         raise ValueError("The bridge experiments require the final Preview.r3 consumer")
     if options.verify_scope and (options.scope_units != 12 or options.route != "extended"
                                  or options.fast_state != "off" or options.segments):
@@ -238,9 +248,16 @@ def main():
     properties = {"atomlib.bridge.fastState": fast_state, "atomchat.replay.gl1201.route": options.route,
                   "atomlib.glscope.units": str(options.scope_units),
                   "atomlib.glscope.verify": str(options.verify_scope).lower(), "atomlib.glscope.slim": "true"}
+    if extra_properties:
+        if properties.keys() & extra_properties.keys():
+            raise ValueError("The candidate cannot override existing replay properties")
+        properties.update(extra_properties)
     for key in ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"):
-        if any(f"-D{name}=" in os.environ.get(key, "") for name in properties):
+        ambient = os.environ.get(key, "")
+        if any(re.search(rf"-D{re.escape(name)}(?:[=\s\"']|$)", ambient) for name in properties):
             raise ValueError(f"{key} already supplies a controlled replay property")
+        if candidate_sha256 and "-XX:StartFlightRecording" in ambient:
+            raise ValueError(f"{key} already supplies a flight recording configuration")
     append_jvm_properties(runner, properties)
     if options.launch and options.scope_units == 12 and not options.verify_scope:
         if options.scope_qualification is None or options.route != "extended" or options.segments:
@@ -268,6 +285,8 @@ def main():
         return build_probe(runner, java, output, classpath, game_version)
 
     runner.build_probe = legacy_probe
+    if recording_settings is not None:
+        runner.JFC = recording_settings
     names = PHASE_EVENTS if options.segments else (SCOPE_EVENT,) if options.verify_scope else ()
     if names:
         if "</configuration>" not in runner.JFC:
@@ -288,13 +307,16 @@ def main():
         args.append("--debug")
     if not options.launch:
         args.append("--validate-only")
-    sys.argv = args
-    runner.main()
+    original_argv = sys.argv
+    try:
+        sys.argv = args
+        runner.main()
+    finally:
+        sys.argv = original_argv
     if options.launch:
-        attest_run(options.out / options.label, options, properties, chat_hash)
+        attest_run(options.out / options.label, options, properties, chat_hash, candidate_sha256)
     else:
-        print(f"JVM bridge fastState={fast_state}, units={options.scope_units}, "
-              f"verify={options.verify_scope}, route={options.route}")
+        print(f"JVM bridge properties: {json.dumps(properties, sort_keys=True)}")
 
 
 if __name__ == "__main__":

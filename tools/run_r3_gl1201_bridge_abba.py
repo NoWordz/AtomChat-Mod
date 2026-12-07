@@ -1,24 +1,127 @@
 #!/usr/bin/env python3
 """Qualify and stage a same-package OpenGL bridge ABBA without enabling diagnostics during timing."""
 import argparse
+from bisect import bisect_right
+from collections import Counter, defaultdict
 import json
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
+from xml.etree import ElementTree
+import zipfile
 
 sys.dont_write_bytecode = True
 
 from run_r3_gl1201_abba import FINAL_NAME, REQUIRED, ROUTE, load_summary, validate_run
-from run_r3_gl1201_replay import LIBRARY_SHA256, ROOT, argument_digest, digest
+from run_r3_gl1201_replay import LIBRARY_SHA256, ROOT, argument_digest, digest, main as replay_main
+
+INDEXED_CAPTURE = "indexed-capture"
+INDEXED_PROPERTY = "atomlib.glscope.indexedTextureCapture"
+BRIDGE_EVENT = "com.atomlib.GlBridgePass"
+REPLAY_EVENT = "bench.AtomChatR3Replay"
+LOSS_EVENT = "jdk.DataLoss"
 
 
 SWITCHES = {
     "fast-state": ("bridge_fast_state", "atomlib.bridge.fastState", False, True),
     "units12": ("glscope_units", "atomlib.glscope.units", 0, 12),
+    INDEXED_CAPTURE: ("glscope_indexed_capture", INDEXED_PROPERTY, False, True),
 }
 LAUNCH_DIGEST = "gl1201_launch_arguments_sha256"
+
+
+def validate_candidate(path, expected_sha256):
+    if not re.fullmatch("[0-9a-f]{64}", expected_sha256):
+        raise ValueError("Pass the candidate artifact's SHA-256 as 64 hexadecimal characters")
+    if expected_sha256 == LIBRARY_SHA256 or digest(path) != expected_sha256:
+        raise ValueError(f"Expected distinct, explicitly pinned AtomLib candidate bytes at {path}")
+    package = "com/atom/lib/client/render/"
+    with zipfile.ZipFile(path) as archive:
+        mod = json.loads(archive.read("fabric.mod.json"))
+        if (mod.get("id"), mod.get("version"), mod.get("depends", {}).get("minecraft")) != (
+            "atomlib", "0.8.2", "=1.20.1",
+        ):
+            raise ValueError(f"Expected an AtomLib Fabric 1.20.1 0.8.2 candidate at {path}")
+        try:
+            scope = archive.read(package + "GlStateScope.class")
+            bridge = archive.read(package + "GlBridgeDiagnostics.class")
+        except KeyError as error:
+            raise ValueError(f"Candidate lacks indexed capture or its runtime witness at {path}") from error
+    if INDEXED_PROPERTY.encode() not in scope or any(
+        field not in bridge for field in (b"indexedTextureCapture", b"captureTextureUnits")
+    ):
+        raise ValueError(f"Candidate lacks indexed capture or its runtime witness at {path}")
+
+
+def indexed_jfc(qualifying):
+    events = [f'<event name="{LOSS_EVENT}"><setting name="enabled">true</setting></event>']
+    if qualifying:
+        events.append(f'<event name="{BRIDGE_EVENT}"><setting name="enabled">true</setting>'
+                      '<setting name="threshold">0 ns</setting><setting name="stackTrace">false</setting></event>')
+    return "\n".join((
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<configuration version="2.0" label="Fabric 1.20.1 indexed capture replay" provider="AtomChat">',
+        *events,
+        "</configuration>",
+    ))
+
+
+def indexed_evidence(events, qualifying):
+    if any(event["type"] == LOSS_EVENT for event in events):
+        raise ValueError("The indexed capture recording reports JFR data loss")
+    bridges = [event["values"] for event in events if event["type"] == BRIDGE_EVENT]
+    if not qualifying:
+        if bridges:
+            raise ValueError("Indexed capture timing recorded bridge instrumentation")
+        return None
+
+    windows = defaultdict(list)
+    for event in events:
+        row = event["values"]
+        if event["type"] == REPLAY_EVENT and row["mode"] == "STEADY" and row["scope"] == "atomchat_layer":
+            end = row["endedAt"]
+            windows[row["eventThread"]["javaThreadId"]].append((end - row["elapsedNanos"], end))
+    starts = {}
+    for thread, intervals in windows.items():
+        intervals.sort()
+        if (any(start >= end for start, end in intervals)
+                or any(left[1] > right[0] for left, right in zip(intervals, intervals[1:]))):
+            raise ValueError("Invalid or overlapping steady panel windows")
+        starts[thread] = [start for start, _ in intervals]
+
+    covered = set()
+    calls = Counter()
+    for row in bridges:
+        if row["fullState"] or row["recording"] or row["contextCreated"] or row["targetRebuilt"]:
+            continue
+        thread = row["eventThread"]["javaThreadId"]
+        start = row["startedAtNanos"]
+        index = bisect_right(starts.get(thread, ()), start) - 1
+        if index < 0 or start >= windows[thread][index][1]:
+            continue
+        if (row.get("indexedTextureCapture") is not True or row.get("captureTextureUnits") != 32
+                or row.get("success") is not True):
+            raise ValueError("A steady production bridge pass did not use all 32 indexed texture units")
+        covered.add((thread, index))
+        calls[row["captureNativeCalls"]] += 1
+    if len(covered) < 30:
+        raise ValueError(f"Only {len(covered)} steady panel windows with actual indexed capture")
+    return {"actual_indexed_capture": True, "capture_texture_units": 32,
+            "steady_panel_windows": len(covered), "bridge_passes": sum(calls.values()),
+            "capture_native_calls": dict(sorted(calls.items()))}
+
+
+def verify_indexed_recording(path, qualifying):
+    settings = ElementTree.parse(path / "frames.jfc").getroot()
+    enabled = [event.get("name") for event in settings.findall("event")
+               if event.findtext("setting[@name='enabled']") == "true"]
+    expected = [LOSS_EVENT, REPLAY_EVENT, *([BRIDGE_EVENT] if qualifying else [])]
+    if sorted(enabled) != sorted(expected):
+        raise ValueError(f"Unexpected enabled JFR events in {path}")
+    events = json.loads((path / "replay-events.json").read_text(encoding="utf-8"))["recording"]["events"]
+    return indexed_evidence(events, qualifying)
 
 
 def options_for(experiment, enabled, verify=False):
@@ -83,12 +186,20 @@ def parse_args():
     parser.add_argument("--parent", required=True, type=Path)
     parser.add_argument("--inventory", required=True, type=Path)
     parser.add_argument("--tag", required=True)
+    parser.add_argument("--candidate", type=Path, help="internal AtomLib JAR for indexed-capture")
+    parser.add_argument("--candidate-sha256", type=str.lower, help="SHA-256 from the candidate build receipt")
     parser.add_argument("--experiment", choices=SWITCHES, default="fast-state")
     parser.add_argument("--step", choices=("qualify", "first", "repeat"), default="qualify")
     parser.add_argument("--launch", action="store_true", help="start only this stage in the coordinated GPU slot")
     options = parser.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", options.tag):
         parser.error("The run tag can contain only ASCII letters, digits and hyphens")
+    if options.experiment == INDEXED_CAPTURE:
+        if options.candidate is None or options.candidate_sha256 is None:
+            parser.error("indexed-capture requires both --candidate and --candidate-sha256")
+        options.candidate = options.candidate.resolve(strict=True)
+    elif options.candidate is not None or options.candidate_sha256 is not None:
+        parser.error("Candidate arguments are only accepted for indexed-capture")
     return options
 
 
@@ -104,24 +215,37 @@ def main():
     smoke = inventory.parent / "smoke-gl-1201-fabric"
     final = parent / "build/r3-delivery-candidates/1.20.1-fabric" / FINAL_NAME
     chat_hash = digest(final)
-    root = ROOT / "build/r3-gl1201-bridge" / options.tag
-    common = ["--runner", str(parent / "tools/run_r3_perf_replay.py"), "--profile", pin["profile"],
-              "--java", pin["java"], "--library", pin["lib_082"],
-              "--fabric-api", str(smoke / "mods/fabric-api-0.92.6+1.20.1.jar"),
-              "--fixture", str(smoke / "saves/route-world"), "--out", str(root)]
     experiment = options.experiment
+    indexed = experiment == INDEXED_CAPTURE
+    root = ROOT / "build" / ("r3-gl1201-indexed" if indexed else "r3-gl1201-bridge") / options.tag
+    common = ["--runner", str(parent / "tools/run_r3_perf_replay.py"), "--profile", pin["profile"],
+              "--java", pin["java"], "--fabric-api", str(smoke / "mods/fabric-api-0.92.6+1.20.1.jar"),
+              "--fixture", str(smoke / "saves/route-world"), "--out", str(root)]
+    if indexed:
+        validate_candidate(options.candidate, options.candidate_sha256)
+        if options.candidate.name.casefold() == final.name.casefold():
+            raise ValueError("The candidate AtomLib and final AtomChat need distinct JAR filenames")
+    library_sha256 = options.candidate_sha256 if indexed else LIBRARY_SHA256
+    library = options.candidate if indexed else Path(pin["lib_082"])
+    frozen_library = root / "inputs" / library.name if indexed else library
 
     def invoke(label, chat, enabled, route, launch, diagnostic=False):
-        args = [sys.executable, "-B", str(ROUTE), label, *common, "--chat", str(chat), "--route", route,
-                *options_for(experiment, enabled, diagnostic), "--launch" if launch else "--validate-only"]
-        if launch and experiment == "units12" and enabled and not diagnostic:
-            args += ["--scope-qualification", str(root / "verify12/run.json")]
-        subprocess.run(args, check=True)
+        args = [label, *common, "--chat", str(chat), "--route", route,
+                "--library", str(frozen_library if launch else library),
+                *options_for(experiment, enabled, diagnostic and not indexed), "--launch" if launch else "--validate-only"]
+        if indexed:
+            replay_main(args, candidate_sha256=library_sha256,
+                        extra_properties={INDEXED_PROPERTY: str(enabled).lower()},
+                        recording_settings=indexed_jfc(diagnostic))
+        else:
+            if launch and experiment == "units12" and enabled and not diagnostic:
+                args += ["--scope-qualification", str(root / "verify12/run.json")]
+            subprocess.run([sys.executable, "-B", str(ROUTE), *args], check=True)
 
     if not options.launch:
         invoke("baseline-inputs", final, False, "extended", False)
         invoke("candidate-inputs", final, True, "extended", False)
-        if experiment == "units12":
+        if experiment == "units12" or indexed:
             invoke("verification-inputs", final, True, "extended", False, diagnostic=True)
         print(f"Final r3 sha256={chat_hash}; verified settings for {experiment}. No client started.")
         return
@@ -132,6 +256,9 @@ def main():
         snapshot.parent.mkdir(parents=True)
         shutil.copyfile(final, snapshot)
         receipt = {"experiment": experiment, "chat_sha256": chat_hash, "runs": {}, "completed": []}
+        if indexed:
+            shutil.copyfile(library, frozen_library)
+            receipt["candidate"] = {"source": str(library), "file": frozen_library.name, "sha256": library_sha256}
     else:
         receipt = json.loads(receipt_file.read_text(encoding="utf-8"))
         needed = ["qualify"] if options.step == "first" else ["qualify", "first"]
@@ -139,6 +266,11 @@ def main():
             raise ValueError(f"Run classification, candidate, or prerequisite stages do not match {root}")
     if digest(snapshot) != chat_hash:
         raise ValueError("The frozen final r3 installer differs from the candidate")
+    if indexed:
+        candidate = receipt["candidate"]
+        if (candidate["sha256"], candidate["file"]) != (library_sha256, frozen_library.name):
+            raise ValueError("The candidate is different from the qualified artifact")
+        validate_candidate(frozen_library, library_sha256)
 
     summary = load_summary(parent)
     jfr = Path(pin["java"]).with_name("jfr.exe")
@@ -148,8 +280,19 @@ def main():
         print(f"Serial {experiment} run: {label}", flush=True)
         invoke(label, snapshot, enabled, route, True, diagnostic)
         path = root / label
-        run = validate_smoke(path, chat_hash) if route == "smoke" else validate_run(path, jfr, summary, chat_hash)
-        verify_setting(run, experiment, enabled, diagnostic)
+        if route == "smoke":
+            run = validate_smoke(path, chat_hash)
+        else:
+            extras = (BRIDGE_EVENT, LOSS_EVENT) if indexed else ()
+            run = validate_run(path, jfr, summary, chat_hash, library_sha256=library_sha256, extra_events=extras)
+        verify_setting(run, experiment, enabled, diagnostic and not indexed)
+        if indexed:
+            proof = verify_indexed_recording(path, diagnostic)
+            manifest = run["metadata"]
+            manifest.update(glscope_indexed_capture=enabled, gl1201_indexed_jfr=diagnostic)
+            if proof is not None:
+                receipt["indexed_qualification"] = proof
+            (path / "run.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         runs[label] = run
         (path / "validated.json").write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
 
@@ -158,10 +301,15 @@ def main():
             capture("smoke-off", False, "smoke")
             capture("smoke-on", True, "smoke")
             receipt["smoke_attestation"] = compare(runs["smoke-off"], runs["smoke-on"], experiment, root)
+        elif indexed:
+            capture("verify-indexed", True, diagnostic=True)
         else:
             capture("verify12", True, diagnostic=True)
     else:
-        qualifier = runs["smoke-off" if experiment == "fast-state" else "verify12"]
+        qualification_label = {"fast-state": "smoke-off", "units12": "verify12", INDEXED_CAPTURE: "verify-indexed"}
+        qualifier = runs[qualification_label[experiment]]
+        if indexed and not receipt.get("indexed_qualification", {}).get("actual_indexed_capture"):
+            raise ValueError("Missing production runtime proof for the candidate indexed path")
         sequence = (("a1", False), ("b1", True)) if options.step == "first" else (("b2", True), ("a2", False))
         for label, enabled in sequence:
             capture(label, enabled)
@@ -170,6 +318,7 @@ def main():
             verify_inputs(qualifier, runs[label], (
                 "gl1201_route", "bridge_fast_state", "glscope_units", "glscope_verify",
                 "glscope_verified_scopes", "gl1201_recording_settings_sha256", LAUNCH_DIGEST,
+                "glscope_indexed_capture", "gl1201_indexed_jfr",
             ))
         key_a, key_b = ("a1", "b1") if options.step == "first" else ("a2", "b2")
         receipt[options.step] = compare(runs[key_a], runs[key_b], experiment, root)
@@ -185,5 +334,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+    except (ValueError, OSError, ElementTree.ParseError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
         raise SystemExit(str(error)) from error
