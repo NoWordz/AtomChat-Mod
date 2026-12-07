@@ -78,12 +78,17 @@ public final class PanelBlurRenderer {
     }
 
     public static boolean render(Matrix4f pose, float x, float y, float width, float height, float radius, float alpha, float strength) {
-        return render(pose, x, y, width, height, radius, alpha, strength, null, false);
+        return render(pose, x, y, width, height, radius, alpha, strength, false);
+    }
+
+    public static boolean render(Matrix4f pose, float x, float y, float width, float height,
+                                 float radius, float alpha, float strength, boolean resizing) {
+        return render(pose, x, y, width, height, radius, alpha, strength, null, false, resizing);
     }
 
     public static boolean renderClose(Matrix4f pose, float x, float y, float width, float height,
                                       float radius, float alpha, float strength) {
-        return render(pose, x, y, width, height, radius, alpha, strength, null, true);
+        return render(pose, x, y, width, height, radius, alpha, strength, null, true, false);
     }
 
     /** One world capture and blur, followed by individual animated rounded masks. */
@@ -94,7 +99,7 @@ public final class PanelBlurRenderer {
         var framebuffer = client.gameRenderer.mainRenderTarget();
         var capture = BlurMask.capture(masks, client.getWindow().getGuiScale(), framebuffer.width, framebuffer.height);
         try {
-            return render(new Matrix4f(), capture.x(), capture.y(), capture.w(), capture.h(), 0F, 1F, strength, masks, false);
+            return render(new Matrix4f(), capture.x(), capture.y(), capture.w(), capture.h(), 0F, 1F, strength, masks, false, false);
         } finally {
             // The next diagnostic panel reuse must refresh after the HUD borrows its textures.
             recreated = true;
@@ -102,7 +107,7 @@ public final class PanelBlurRenderer {
     }
 
     private static boolean render(Matrix4f pose, float x, float y, float width, float height, float radius,
-                                  float alpha, float strength, java.util.List<BlurMask> masks, boolean closing) {
+                                  float alpha, float strength, java.util.List<BlurMask> masks, boolean closing, boolean resizing) {
         if (strength <= 0F || com.atom.chat.config.AtomChatConfig.performanceModeActive()) return false;
         // prepass_probe: 分段计时（诊断，只在 debug=on 且非 measureOnly 取时钟）。两者皆否则完全静默、产品行为不变。
         com.atom.chat.config.AtomChatConfig probeCfg = com.atom.chat.config.AtomChatConfig.get();
@@ -115,7 +120,7 @@ public final class PanelBlurRenderer {
             return false;
         }
         if (MinecraftRenderBridge.usesVulkan()) {
-            return !disabled && VulkanPanelBlur.render(pose, x, y, width, height, radius, alpha, strength, masks, closing);
+            return !disabled && VulkanPanelBlur.render(pose, x, y, width, height, radius, alpha, strength, masks, closing, resizing);
         }
         if (disabled || getKawaseShader() == null || getRoundedShader() == null) {
             return false;

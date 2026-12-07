@@ -57,6 +57,8 @@ public final class PanelEditor {
     public boolean closing() { return closing; }
     public boolean closed() { return closing && progress <= .001F; }
 
+    public boolean resizing() { return model.dragging() && !model.moving(); }
+
     /** The screen reports its real painted rectangle after settings or viewport changes. */
     public void followPanel(float x, float y, float width, float height, float vw, float vh) {
         if (closing || model.dragging()) return;

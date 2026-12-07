@@ -81,6 +81,19 @@ class PanelEditorTest {
         assertTrue(editor.release(720, 560));
     }
 
+    @Test void resizeSignalTracksTheGripOnlyUntilItIsReleased() {
+        var editor = new PanelEditor(new AtomChatConfig(), key -> key, 100, 100, 300, 250, 900, 700);
+        assertFalse(editor.resizing());
+        assertEquals(PanelEditor.Result.CONSUMED, editor.click(400, 225, 0, 900, 700));
+        assertTrue(editor.resizing());
+        assertTrue(editor.drag(450, 225, 900, 700));
+        assertTrue(editor.release(900, 700));
+        assertFalse(editor.resizing());
+        float gripY = 100 - UiTokens.EDGE_CONTROL_INSET * 3 - UiTokens.COMPOSER_ICON_SIZE / 2;
+        assertEquals(PanelEditor.Result.CONSUMED, editor.click(260, gripY, 0, 900, 700));
+        assertFalse(editor.resizing());
+    }
+
 
     @Test void aRealSettingsSliderIsNotOverwrittenByTheNextEditorFrame() {
         var cfg = new AtomChatConfig();

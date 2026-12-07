@@ -105,7 +105,7 @@ final class VulkanPanelBlur {
     }
 
     static boolean render(Matrix4f pose, float x, float y, float width, float height, float radius, float alpha,
-                          float strength, List<BlurMask> masks, boolean closing) {
+                          float strength, List<BlurMask> masks, boolean closing, boolean resizing) {
         var client = Minecraft.getInstance();
         var target = client.gameRenderer.mainRenderTarget();
         int scale = client.getWindow().getGuiScale();
@@ -123,7 +123,8 @@ final class VulkanPanelBlur {
         try (var world = bridge.captureFrame();
              var atlas = closing ? HotbarBlurClip.captureVulkanAtlas() : null) {
             return FrameTail.drawVulkanBackdrop((canvas, frame) -> {
-                boolean reuse = REUSE_SCRATCH && left >= 0 && top >= 0
+                if (resizing) SCRATCH.close();
+                boolean reuse = REUSE_SCRATCH && !resizing && left >= 0 && top >= 0
                         && left + deviceWidth <= target.width && top + deviceHeight <= target.height;
                 // A source rectangle that extends beyond the world image can
                 // leave part of the first target unwritten.

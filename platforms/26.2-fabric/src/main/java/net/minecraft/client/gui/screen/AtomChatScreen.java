@@ -2562,7 +2562,8 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
             // 只在面板已稳定（settled）且不在关闭中才复用旧档：开合动画期间 panel 矩形每帧
             // 都在变，复用旧尺寸的结果纹理会把背景拉伸错位（A 档每帧重采，此处必须与之一致）。
             // 动画期照常每帧刷新，D 与 A 的差别因此只落在稳态——正是本实验要测的那一段。
-            final boolean reusePrevFrame = blurComposite && panelSettled
+            final boolean resizing = panelEditor != null && panelEditor.resizing();
+            final boolean reusePrevFrame = blurComposite && panelSettled && !resizing
                     && !truth3Mode.blurRefreshDue(nowNanos);
             preUi = () -> {
                 try {
@@ -2582,7 +2583,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
                             : PanelBlurRenderer.render(
                             com.atom.chat.render.GuiPose.asMatrix4(context.pose()),
                             capture.x(), capture.y(), capture.w(), capture.h(), capture.radius(),
-                            panelProgress, AtomChatConfig.get().effectiveBlurStrength());
+                            panelProgress, AtomChatConfig.get().effectiveBlurStrength(), resizing);
                 } catch (Throwable t) {
                     // One line, one stack trace, then the breaker: isAvailable()
                     // goes false, so the pre-pass is not even built on the next
