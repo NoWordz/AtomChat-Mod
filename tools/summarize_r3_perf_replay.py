@@ -19,6 +19,60 @@ PRIMARY_PATHS = (
 )
 
 
+ATTRIBUTION_TRIALS = (
+    ("off-1", False, False), ("shared-1", False, True), ("combined-1", True, True), ("batch-1", True, False),
+    ("batch-2", True, False), ("combined-2", True, True), ("shared-2", False, True), ("off-2", False, False),
+)
+
+
+def compare_vulkan_attribution(runs):
+    """Report the five p95 contrasts and interaction for each mirrored block."""
+    if len(runs) != len(ATTRIBUTION_TRIALS):
+        raise ValueError("Vulkan attribution requires the eight runs in launch order")
+    reference = runs[0]["metadata"]
+    if (reference.get("requested_backend") != "vulkan" or reference.get("component_timing_only") is not True
+            or any(reference.get(field) is not False for field in ("debug", "gpu_timestamps", "submission_events"))):
+        raise ValueError("Vulkan attribution requires Vulkan component-only recording")
+    for field in ("chat_sha256", "atomlib_sha256", "fixture_sha256", "mods"):
+        if not reference.get(field):
+            raise ValueError(f"Vulkan attribution requires a recorded {field}")
+    switches = ("vulkan_submission_batch", "vulkan_shared_backdrop")
+    for run, (label, batch, shared) in zip(runs, ATTRIBUTION_TRIALS):
+        metadata = run["metadata"]
+        if run["run"] != label or metadata.get(switches[0]) is not batch or metadata.get(switches[1]) is not shared:
+            raise ValueError(f"{label}: expected submission batch {batch}, shared capture {shared}")
+        changed = sorted(key for key in (reference.keys() | metadata.keys()) - set(switches)
+                         if key not in reference or key not in metadata or reference[key] != metadata[key])
+        if changed:
+            raise ValueError(f"{label}: changed experiment inputs: {', '.join(changed)}")
+
+    def reduction(old, new):
+        return {"p95_reduction_ms": round(old - new, 3),
+                "p95_reduction_pct": None if not old else round((old - new) * 100 / old, 2)}
+
+    blocks = []
+    for block in (runs[:4], runs[4:]):
+        phases = {}
+        for scope in PRIMARY_PATHS:
+            missing = [run["run"] for run in block if scope not in run["metrics"]]
+            if missing:
+                phases[scope] = {"missing": missing}
+                continue
+            arms = {run["run"].rsplit("-", 1)[0]: run["metrics"][scope] for run in block}
+            off, shared, batch, combined = (arms[mode]["p95"] for mode in ("off", "shared", "batch", "combined"))
+            phases[scope] = {
+                "arms": arms,
+                "shared_off_batch": reduction(off, shared),
+                "shared_on_batch": reduction(batch, combined),
+                "batch_off_shared": reduction(off, batch),
+                "batch_on_shared": reduction(shared, combined),
+                "combined_vs_off": reduction(off, combined),
+                "interaction_ms": round((batch - combined) - (off - shared), 3),
+            }
+        blocks.append(phases)
+    return blocks
+
+
 def compare_pair(before, after, library_only=False, submission_only=False, shared_backdrop_only=False):
     defaults = {"vulkan_submission_batch": False, "vulkan_shared_backdrop": False, "component_timing_only": False}
     a, b = ({**defaults, **run["metadata"]} for run in (before, after))
@@ -119,7 +173,11 @@ def main():
     comparison.add_argument("--compare-submission", action="store_true", help="compare batching off and on with both jars fixed")
     comparison.add_argument("--compare-shared-backdrop", action="store_true",
                             help="compare shared capture off and on with both jars and submission batching fixed")
+    comparison.add_argument("--compare-vulkan-attribution", action="store_true",
+                            help="compare the shared capture and batching switches in a mirrored 2x2 run")
     args = parser.parse_args()
+    if args.compare_vulkan_attribution and len(args.runs) != len(ATTRIBUTION_TRIALS):
+        parser.error("Vulkan attribution requires the eight runs in launch order")
     results = []
     for run in args.runs:
         raw = subprocess.check_output([
@@ -129,6 +187,12 @@ def main():
         ])
         (run / "replay-events.json").write_bytes(raw)
         results.append(summarize(run, raw))
+    if args.compare_vulkan_attribution:
+        try:
+            blocks = compare_vulkan_attribution(results)
+        except ValueError as failure:
+            parser.error(str(failure))
+        results = {"runs": results, "attribution_p95": blocks}
     if args.compare_pair or args.compare_library or args.compare_submission or args.compare_shared_backdrop:
         if len(results) != 2:
             parser.error("Comparison requires two runs in baseline/candidate order")

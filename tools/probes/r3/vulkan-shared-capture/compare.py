@@ -207,8 +207,9 @@ def compare(before, after, fallback=False):
     for key in ("backend", "device", "driver"):
         if ac[key] != bc[key]:
             raise ValueError(f"pair differs in actual {key}")
-    if not (a["vulkan_submission_batch"] and b["vulkan_submission_batch"]):
-        raise ValueError("both arms must request submission batching")
+    if a["vulkan_submission_batch"] != b["vulkan_submission_batch"]:
+        raise ValueError("submission batching must be fixed across both arms")
+    batching = a["vulkan_submission_batch"] and not fallback
     if ac["requested_shared_capture"] or not bc["requested_shared_capture"]:
         raise ValueError("expected shared capture A off and B on")
     for capture in (ac, bc):
@@ -228,8 +229,8 @@ def compare(before, after, fallback=False):
             if len(ai[plane]) != expected_length or len(bi[plane]) != expected_length:
                 raise ValueError(f"{scene}/{plane}: expected {expected_length} native bytes per arm")
             exact(ai[plane], bi[plane], width, f"{scene}/{plane}")
-        copies_a = trace(scene, ac["scenes"][scene], not fallback, shared=False)
-        copies_b = trace(scene, bc["scenes"][scene], not fallback, shared=not fallback)
+        copies_a = trace(scene, ac["scenes"][scene], batching, shared=False)
+        copies_b = trace(scene, bc["scenes"][scene], batching, shared=not fallback)
         shape_a = ac["scenes"][scene]["panel"]
         shape_b = bc["scenes"][scene]["panel"]
         if shape_a != shape_b:
@@ -299,6 +300,14 @@ def self_test():
     ]
     case = {"events": combined, "blur_surface": 31, "ink_surface": 92, "resizing": False}
     trace("steady", case, True, shared=True)
+    unbatched = [
+        "host-seeded", "capture-enter", "main-copy:input", "acquire:input", "host-submit",
+        "capture-submit:1:context", "release:input", "host-submit", "capture-return",
+        "acquire:blur", "host-submit", "blur-paint", "output-submit:1:surface",
+        "release:blur", "host-submit", "acquire:ink", "host-submit", "ink-paint",
+        "output-submit:2:surface", "release:ink", "host-submit", "native-readback",
+    ]
+    trace("steady", {**case, "events": unbatched}, False, shared=True)
     reject(lambda: trace("steady", {**case, "ink_surface": 31}, True, shared=True), "distinct native Surface")
     repeated_copy = combined.copy()
     repeated_copy.insert(repeated_copy.index("ink-paint"), "main-copy:input")

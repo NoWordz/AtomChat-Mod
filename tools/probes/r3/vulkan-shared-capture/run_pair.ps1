@@ -4,6 +4,7 @@ param(
     [ValidateSet('odd', 'even')]
     [string] $Viewport = 'odd',
     [switch] $LegacyFallback,
+    [switch] $WithoutSubmissionBatch,
     [switch] $ValidateOnly,
     [switch] $CompileOnly,
     [string] $Tag = ''
@@ -41,6 +42,7 @@ if ($Viewport -eq 'odd') {
 }
 if (-not $Tag) {
     $variant = if ($LegacyFallback) { 'fallback' } else { 'candidate' }
+    if ($WithoutSubmissionBatch) { $variant += '-unbatched' }
     $timestamp = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')
     $Tag = "vk$number-$Viewport-$variant-$timestamp"
 }
@@ -50,9 +52,9 @@ if ($Tag -notmatch '^[a-zA-Z0-9][a-zA-Z0-9-]*$') {
 $common = @(
     '--launcher', $launcher, '--profile', $profile, '--java', $java,
     '--chat', $chat, '--library', $library, '--fixture', $fixture, '--extra-mod', $fabricApi[0].FullName,
-    '--width', $width, '--height', $height, '--scale', '2', '--timeout', '150',
-    '--vulkan-submission-batch'
+    '--width', $width, '--height', $height, '--scale', '2', '--timeout', '150'
 )
+if (!$WithoutSubmissionBatch) { $common += '--vulkan-submission-batch' }
 $runner = Join-Path $PSScriptRoot 'run.py'
 $baseline = "$Tag-off"
 $candidate = "$Tag-on"

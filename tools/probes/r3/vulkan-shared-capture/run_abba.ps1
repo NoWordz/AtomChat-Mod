@@ -4,6 +4,7 @@ param(
     [string] $Target,
     [ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9-]*$')]
     [string] $Tag = ([DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')),
+    [switch] $Attribution,
     [switch] $ValidateOnly
 )
 
@@ -21,7 +22,8 @@ $number = $Target.Replace('.', '')
 $fixtureRun = Join-Path $parent "build/r3-native/submission-counts-$number"
 $api = @(Get-ChildItem -LiteralPath (Join-Path $fixtureRun 'mods') -File -Filter 'fabric-api-*.jar')
 if ($api.Count -ne 1) { throw 'Expected a single verified Fabric API JAR' }
-$out = Join-Path $checkout "build/r3-vulkan-shared-capture/abba/$Target/$Tag"
+$series = if ($Attribution) { 'attribution' } else { 'abba' }
+$out = Join-Path $checkout "build/r3-vulkan-shared-capture/$series/$Target/$Tag"
 $launcher = Join-Path $checkout 'tools/run_r3_perf_replay.py'
 $summarizer = Join-Path $checkout 'tools/summarize_r3_perf_replay.py'
 $common = @(
@@ -33,18 +35,31 @@ $common = @(
     '--fps-limit', '260', '--timeout', '180', '--out', $out, '--component-timing-only'
 )
 
-foreach ($trial in @('off-1', 'on-1', 'on-2', 'off-2')) {
+$trials = if ($Attribution) {
+    @('off-1', 'shared-1', 'combined-1', 'batch-1', 'batch-2', 'combined-2', 'shared-2', 'off-2')
+} else {
+    @('off-1', 'on-1', 'on-2', 'off-2')
+}
+foreach ($trial in $trials) {
     $mode = @()
-    if ($trial.StartsWith('on')) { $mode += '--vulkan-shared-backdrop' }
+    if ($trial -match '^(on|shared|combined)-') { $mode += '--vulkan-shared-backdrop' }
+    if ($trial -match '^(batch|combined)-') { $mode += '--vulkan-submission-batch' }
     if ($ValidateOnly) { $mode += '--validate-only' }
     Write-Output ("{0:o} {1} {2}" -f [DateTimeOffset]::Now, $Target, $trial)
     python -B $launcher $trial @common @mode
     if ($LASTEXITCODE -ne 0) { throw "Replay failed for $Target $trial at $out." }
 }
 
-if (!$ValidateOnly) {
-    for ($pair = 1; $pair -le 2; $pair++) {
-        python -B $summarizer "$out/off-$pair" "$out/on-$pair" --compare-shared-backdrop --jfr "$javaRoot/jfr.exe" --out "$out/pair-$pair.json"
-        if ($LASTEXITCODE -ne 0) { throw "Replay pair $pair failed input comparison at $out." }
-    }
+if ($ValidateOnly) { return }
+
+if ($Attribution) {
+    $paths = @($trials | ForEach-Object { Join-Path $out $_ })
+    python -B $summarizer @paths --compare-vulkan-attribution --jfr "$javaRoot/jfr.exe" --out "$out/attribution.json"
+    if ($LASTEXITCODE -ne 0) { throw "Vulkan attribution failed input comparison at $out." }
+    return
+}
+
+for ($pair = 1; $pair -le 2; $pair++) {
+    python -B $summarizer "$out/off-$pair" "$out/on-$pair" --compare-shared-backdrop --jfr "$javaRoot/jfr.exe" --out "$out/pair-$pair.json"
+    if ($LASTEXITCODE -ne 0) { throw "Replay pair $pair failed input comparison at $out." }
 }

@@ -35,6 +35,23 @@ foreach ($target in @('26.2','26.3')) {
 
 `build/r3-vulkan-shared-capture/runs` 留存每个 `run.json`、`launcher.log`、`vulkan-shared-rgba/capture.json`、所有原始 `.rgba` 和每对 `*-comparison.json`。任意字节不同即失败。合成覆盖见证计算着色器量化误差，逐字节比较的容差始终为零。
 
+## 2026-12-07 实测矩阵
+
+在 NVIDIA GeForce RTX 5060 Laptop GPU、NVIDIA 617.42 的原生 Vulkan 上完成。每对运行六个场景，逐字节比较宿主输入、模糊、墨迹和最终合成。候选包两组均启用提交批处理。0.8.0 两组收到相同的批处理请求，并回退到库已有的绘制路径。
+
+| Minecraft | AtomLib | 尺寸 | 稳态宿主复制次数 A→B | `vanillaPass` 改写后 A→B | 零差异 RGBA 字节数 |
+|---|---|---:|---:|---:|---:|
+| 26.2 | 0.8.2 | 959×539 | 2→1 | 2→2 | 49,622,496 |
+| 26.2 | 0.8.2 | 960×540 | 2→1 | 2→2 | 49,766,400 |
+| 26.2 | 0.8.0 | 959×539 | 2→2 | 2→2 | 49,622,496 |
+| 26.3 | 0.8.2 | 959×539 | 2→1 | 2→2 | 49,622,496 |
+| 26.3 | 0.8.2 | 960×540 | 2→1 | 2→2 | 49,766,400 |
+| 26.3 | 0.8.0 | 959×539 | 2→2 | 2→2 | 49,622,496 |
+
+合计 298,022,784 字节零差异。共享输入已归还并提交，零 Alpha 的有色像素通过原版合成保持精确。数据索引和 JAR 摘要保存在 `build/r3-vulkan-shared-capture/verification.json` 和 `artifacts.json`，原始数据保留在 `runs/*-audit1-*`。AtomLib 产品提交 `a986b6d`、AtomChat 产品提交 `7bde5c4b`、原生探针提交 `b9dc35ef`。AtomChat 测试 JAR 的内置 Git 戳为 `unknown`，以回执中的 SHA-256 对应实测产物。
+
+共享捕获单独开启时的原生像素对照仍待执行。协调后用 `run_pair.ps1 -Target 26.2 -Viewport odd -WithoutSubmissionBatch` 和 26.3 的同一命令补验。两组都关闭提交批处理。
+
 ## 性能回放命令
 
 在正确性矩阵完成并获渲染设备时段后执行。`-ValidateOnly` 只解析输入，供提前检查命令。
@@ -45,3 +62,22 @@ foreach ($target in @('26.2','26.3')) {
 ```
 
 每端按共享捕获关、开、开、关顺序串行启动。两组均固定 1280×720、GUI scale 3、260 FPS 上限、AtomChat/AtomLib JAR、世界和配置。提交批处理固定关闭。JFR 只记录 `bench.AtomChatR3Replay`，关闭栈采样、GPU 计时和提交诊断。输出在 `build/r3-vulkan-shared-capture/abba`，每端保留四个原始记录与两个独立配对汇总。
+
+## 组合归因
+
+默认 ABBA 先隔离共享捕获的影响。设备时段允许后，可在同一个目标上用 `-Attribution` 采集四种开关组合，每种两次。
+
+```powershell
+& ./tools/probes/r3/vulkan-shared-capture/run_abba.ps1 -Target 26.2 -Attribution
+& ./tools/probes/r3/vulkan-shared-capture/run_abba.ps1 -Target 26.3 -Attribution
+```
+
+顺序为全关、仅共享、均开、仅批处理，第二组反向执行。每个目标的八次运行使用相同的两份 JAR、回放探针、驱动入口、世界、配置和视口。JFR 事件与单独 ABBA 相同。汇总核对八个回执，逐组输出各状态的 p95 与样本量，并计算以下差值。
+
+- 共享捕获的边际影响分别取批处理关和开。
+- 提交批处理的边际影响分别取共享捕获关和开。
+- 组合影响取全关与均开。交互以毫秒表示，由批处理开启时的共享收益减去批处理关闭时的共享收益。正值表示本组的总降幅超过两个单独降幅之和。
+
+两组分别报告，避免合并不同进程的样本。冷开从每次进程启动只得到一个观测，按单次延迟解读。热开逐帧图层耗时与按键到稳定的墙钟耗时分开，移动与缩放也分别报告。原始 JFR、回执和 `attribution.json` 留在 `build/r3-vulkan-shared-capture/attribution`。
+
+父工作树 `build/r3-submission-abba` 的旧批处理对照使用较早的两份 JAR 和采集配置。旧稳态 p95 的两对降幅在 26.2 为 +10.94%、+27.25%，在 26.3 为 −5.36%、+9.17%。这些数据用于确定需复核的阶段。共享效果、组合效果及其交互仍需从本实验同产物回放取得。
