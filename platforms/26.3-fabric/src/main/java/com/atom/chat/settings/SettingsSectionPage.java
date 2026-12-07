@@ -635,6 +635,7 @@ public final class SettingsSectionPage {
     private float pointerY;
     private String draggingSliderId;
     private int activeSliderIndex = -1;
+    private float sliderPointerX;
     private float dragValue;
     /** Inline numeric editor state. */
     private ContractRegistry settingsContract = SettingsContractResources.approved();
@@ -3585,6 +3586,7 @@ public final class SettingsSectionPage {
         draggingSliderId = slider.id();
         settleId = null;
         UiLayout.Rect track = sliderTrackRect(rowRect);
+        sliderPointerX = vmx;
         float t = track.w() <= 0.0F ? 0.0F : (vmx - track.x()) / track.w();
         dragValue = slider.denormalizeContinuous(t);
         slider.apply(dragValue);
@@ -3608,9 +3610,15 @@ public final class SettingsSectionPage {
             return;
         }
         UiLayout.Rect track = sliderTrackRect(rowRect(section, rows, activeSliderIndex, scrollY, layout));
+        SettingsSlider slider = row.slider();
         float t = track.w() <= 0.0F ? 0.0F : (vmx - track.x()) / track.w();
-        dragValue = row.slider().denormalizeContinuous(t);
-        row.slider().apply(dragValue);
+        if ("contentwidth".equals(draggingSliderId) && track.w() > 0.0F) {
+            // Changing this value moves the track itself. Count pointer travel, not that layout shift.
+            t = slider.normalize(dragValue) + (vmx - sliderPointerX) / track.w();
+        }
+        sliderPointerX = vmx;
+        dragValue = slider.denormalizeContinuous(t);
+        slider.apply(dragValue);
     }
 
     /**

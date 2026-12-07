@@ -50,6 +50,31 @@ class SettingsCategoryBehaviorTest {
                 .anyMatch(row -> row.item() != null && "server_packs".equals(row.item().id())));
     }
 
+    @Test void contentWidthKeepsItsValueIfTheRailMovesUnderAStationaryPointer() {
+        var page = new SettingsSectionPage();
+        var section = SettingsSection.APPEARANCE;
+        var rows = select(page, section, "adjust");
+        int index = java.util.stream.IntStream.range(0, rows.size())
+                .filter(i -> rows.get(i).slider() != null && rows.get(i).slider().id().equals("contentwidth"))
+                .findFirst().orElseThrow();
+        var panel = UiLayout.ofDetail(20, 20, 1300, 1200, false, 1300);
+        var row = page.rowRect(section, rows, index, 0, panel);
+        float pointer = row.x() + row.w() * .25F;
+        var config = AtomChatConfig.get();
+        float original = config.contentWidthFraction;
+        try {
+            page.beginSliderDrag(index, rows.get(index).slider(), row, pointer);
+            float value = config.contentWidthFraction;
+            var narrowed = UiLayout.ofDetail(20, 20, 1300, 1200, false, 720);
+            page.dragSlider(narrowed, section, 0, pointer);
+            assertEquals(value, config.contentWidthFraction);
+            page.dragSlider(narrowed, section, 0, pointer + 60F);
+            assertTrue(config.contentWidthFraction > value);
+        } finally {
+            config.contentWidthFraction = original;
+        }
+    }
+
     @Test void restoringMaterialRestoresBothOpacitiesAndKeepsAnimationAndColors() {
         var config = new AtomChatConfig();
         config.panelOpacity = .12F;

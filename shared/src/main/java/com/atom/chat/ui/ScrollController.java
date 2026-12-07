@@ -21,6 +21,7 @@ import com.atom.chat.render.Easing;
 public final class ScrollController {
     private static final float BOTTOM_TOLERANCE = 3.0F;
     private static final float WHEEL_STEP = 45.0F;
+    private static final long SYSTEM_TIME = Long.MIN_VALUE;
 
     /**
      * Anchor policy for {@link #reset()}: chat logs re-arm the first-frame
@@ -329,7 +330,7 @@ public final class ScrollController {
      *                   is off), false for wheel glide (always animated).
      */
     private void startScrollAnim(float to, long durationMs, boolean decorative) {
-        startScrollAnim(to, durationMs, decorative, System.currentTimeMillis());
+        startScrollAnim(to, durationMs, decorative, SYSTEM_TIME);
     }
 
     private void startScrollAnim(float to, long durationMs, boolean decorative, long nowMs) {
@@ -346,7 +347,7 @@ public final class ScrollController {
         }
         scrollAnimFrom = scrollY;
         scrollAnimTo = to;
-        scrollAnimStart = nowMs;
+        scrollAnimStart = nowMs == SYSTEM_TIME ? System.currentTimeMillis() : nowMs;
         scrollAnimMs = ms;
         scrollAnimActive = true;
     }
