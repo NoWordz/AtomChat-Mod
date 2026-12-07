@@ -120,7 +120,7 @@ public final class CropControls {
         var font = FontManager.font(UiTokens.SETTINGS_TILE_SUB);
         SkiaFontRenderer.drawTextCentered(canvas, font,
                 SkiaFontRenderer.truncate(font, label, Math.max(0, rect.w() - s(DIRECTION_TEXT_PAD))), rect.x() + rect.w() / 2,
-                rect.y() + rect.h() / 2, UiTokens.withAlpha(selected ? UiTokens.onAccent(accent) : 0xFFFFFFFF, alpha));
+                rect.y() + rect.h() / 2, UiTokens.withAlpha(UiTokens.onAccent(fill), alpha));
     }
 
     public static void drawWallpaperGuides(Canvas canvas, Image image, WallpaperCropEdit edit,

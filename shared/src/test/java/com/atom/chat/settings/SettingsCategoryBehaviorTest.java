@@ -70,6 +70,12 @@ class SettingsCategoryBehaviorTest {
             assertEquals(value, config.contentWidthFraction);
             page.dragSlider(narrowed, section, 0, pointer + 60F);
             assertTrue(config.contentWidthFraction > value);
+            float oneEvent = config.contentWidthFraction;
+            page.beginSliderDrag(index, rows.get(index).slider(), row, pointer);
+            page.dragSlider(narrowed, section, 0, pointer + 30F);
+            var intermediate = UiLayout.ofDetail(20, 20, 1300, 1200, false, 760);
+            page.dragSlider(intermediate, section, 0, pointer + 60F);
+            assertEquals(oneEvent, config.contentWidthFraction);
         } finally {
             config.contentWidthFraction = original;
         }

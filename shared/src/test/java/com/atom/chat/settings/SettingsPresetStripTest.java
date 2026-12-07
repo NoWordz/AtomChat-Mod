@@ -442,7 +442,7 @@ class SettingsPresetStripTest {
     }
 
     @Test
-    void presetNameInputKeepsEditsAfterFailureAndEscNeverSaves() {
+    void presetNameInputKeepsEditsAfterFailureAndEscNeverSaves() throws ReflectiveOperationException {
         com.atom.chat.testing.MinecraftTestBootstrap.ensureInitialized();
         var config = AtomChatConfig.get();
         config.animationEnabled = false;

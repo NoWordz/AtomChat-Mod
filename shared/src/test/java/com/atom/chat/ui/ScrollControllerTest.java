@@ -64,9 +64,25 @@ class ScrollControllerTest {
         scroll.wheelBy(-12, 1_090);
         assertEquals(28, scroll.getScrollY(), EPS);
         scroll.updateAnimation(1_180);
-        assertEquals(21, scroll.getScrollY(), EPS);
+        assertEquals(17.5F, scroll.getScrollY(), EPS);
         scroll.updateAnimation(1_270);
-        assertEquals(20, scroll.getScrollY(), EPS);
+        assertEquals(16, scroll.getScrollY(), EPS);
+    }
+
+    @Test
+    void reversingAQueuedWheelSequenceMovesBackOnTheNextFrame() {
+        ScrollController scroll = new ScrollController(false);
+        scroll.setContent(500, 100);
+        scroll.wheelBy(45, 1_000);
+        scroll.wheelBy(45, 1_002);
+        scroll.wheelBy(45, 1_004);
+        scroll.updateAnimation(1_014);
+        float shown = scroll.getScrollY();
+        assertTrue(shown > 0 && shown < 45);
+        scroll.wheelBy(-45, 1_014);
+        assertEquals(0, scroll.getTarget(), EPS);
+        scroll.updateAnimation(1_034);
+        assertTrue(scroll.getScrollY() < shown);
     }
 
     @Test

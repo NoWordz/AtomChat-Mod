@@ -204,7 +204,14 @@ public final class ScrollController {
 
     private float wheelTarget(float distance) {
         scrollToBottom = false;
-        return clampOffset(scrollTarget + distance);
+        return clampOffset(wheelDestination(scrollY, scrollTarget, distance));
+    }
+
+    /** Same-direction wheel input accumulates. Reversal starts from the screen's displayed offset. */
+    public static float wheelDestination(float displayed, float target, float distance) {
+        float pending = target - displayed;
+        boolean reversing = (distance < 0F && pending > 0F) || (distance > 0F && pending < 0F);
+        return (reversing ? displayed : target) + distance;
     }
 
     private float clampOffset(float offset) {

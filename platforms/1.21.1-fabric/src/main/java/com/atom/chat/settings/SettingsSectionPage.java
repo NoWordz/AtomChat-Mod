@@ -641,7 +641,7 @@ public final class SettingsSectionPage {
     private float pointerY;
     private String draggingSliderId;
     private int activeSliderIndex = -1;
-    private float sliderPointerX;
+    private UiLayout.Rect sliderCaptureTrack;
     private float dragValue;
     /** Inline numeric editor state. */
     private ContractRegistry settingsContract = SettingsContractResources.approved();
@@ -2439,8 +2439,9 @@ public final class SettingsSectionPage {
         if (pointerStrip.pressed || rect == null) {
             return;
         }
-        pointerStrip.target = clampScroll(pointerStrip.target - amount * UiTokens.s(60),
-                stripMaxScroll(pointerStrip, rect));
+        float destination = com.atom.chat.ui.ScrollController.wheelDestination(
+                pointerStrip.scroll, pointerStrip.target, -amount * UiTokens.s(60));
+        pointerStrip.target = clampScroll(destination, stripMaxScroll(pointerStrip, rect));
         pointerStrip.animFrom = pointerStrip.scroll;
         pointerStrip.animStart = System.currentTimeMillis();
         pointerStrip.animActive = Math.abs(pointerStrip.target - pointerStrip.scroll) > 0.5F;
@@ -3599,7 +3600,7 @@ public final class SettingsSectionPage {
         draggingSliderId = slider.id();
         settleId = null;
         UiLayout.Rect track = sliderTrackRect(rowRect);
-        sliderPointerX = vmx;
+        sliderCaptureTrack = "contentwidth".equals(slider.id()) ? track : null;
         float t = track.w() <= 0.0F ? 0.0F : (vmx - track.x()) / track.w();
         dragValue = slider.denormalizeContinuous(t);
         slider.apply(dragValue);
@@ -3622,14 +3623,12 @@ public final class SettingsSectionPage {
         if (row.kind() != RowKind.SLIDER) {
             return;
         }
-        UiLayout.Rect track = sliderTrackRect(rowRect(section, rows, activeSliderIndex, scrollY, layout));
+        // The content slider moves its own rail as the layout changes. A single
+        // gesture keeps the track coordinates that were visible at pointer down.
+        UiLayout.Rect track = sliderCaptureTrack != null ? sliderCaptureTrack
+                : sliderTrackRect(rowRect(section, rows, activeSliderIndex, scrollY, layout));
         SettingsSlider slider = row.slider();
         float t = track.w() <= 0.0F ? 0.0F : (vmx - track.x()) / track.w();
-        if ("contentwidth".equals(draggingSliderId) && track.w() > 0.0F) {
-            // Changing this value moves the track itself. Count pointer travel, not that layout shift.
-            t = slider.normalize(dragValue) + (vmx - sliderPointerX) / track.w();
-        }
-        sliderPointerX = vmx;
         dragValue = slider.denormalizeContinuous(t);
         slider.apply(dragValue);
     }
@@ -3657,6 +3656,7 @@ public final class SettingsSectionPage {
             settleStart = System.currentTimeMillis();
         }
         activeSliderIndex = -1;
+        sliderCaptureTrack = null;
         draggingSliderId = null;
     }
 
