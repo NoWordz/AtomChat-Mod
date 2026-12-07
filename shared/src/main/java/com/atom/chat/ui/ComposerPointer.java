@@ -149,6 +149,22 @@ public final class ComposerPointer {
 
     // ------------------------------------------------------------- the anchor
 
+    public void positionBorrowedCaret(UiLayout.Rect caret) {
+        double ratio = host.density() / host.guiScale();
+        String text = composer.text();
+        String prefix = text.substring(0, Math.min(field.cursorPosition(), text.length()));
+        int advance = host.vanillaPrefixWidth(prefix);
+        field.setFieldX((int) Math.round(caret.x() * ratio) - advance);
+        field.setFieldY((int) Math.round(caret.y() * ratio));
+        field.setFieldWidth(advance + Math.max(1, (int) Math.round(caret.w() * ratio)));
+        field.setFieldHeight(Math.max(1, (int) Math.round(caret.h() * ratio)));
+    }
+
+    public void useNativeIme() {
+        imeEnglishState = false;
+        field.setCommandMode(false);
+    }
+
     public void positionField(UiLayout layout) {
         double density = host.density();
         double scaleFactor = host.guiScale();

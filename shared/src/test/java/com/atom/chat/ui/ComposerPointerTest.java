@@ -243,6 +243,23 @@ class ComposerPointerTest {
     // ------------------------------------------------------- 1. the IME anchor
 
     @Test
+    void borrowedPresetCaretMovesNativeAnchorWithoutChangingTheComposerText() {
+        setUp();
+        field.text = "/remember this draft";
+        field.caret = 4;
+        host.density = 3;
+        host.guiScale = 2;
+        pointer.useNativeIme();
+        pointer.positionBorrowedCaret(new UiLayout.Rect(180, 120, 1, 20));
+        assertEquals(270, field.fieldX + host.vanillaWidth);
+        assertEquals(180, field.fieldY);
+        assertEquals(30, field.fieldHeight);
+        assertEquals("/remember this draft", field.text);
+        assertEquals(4, field.caret);
+        assertTrue(field.calls.contains("ime:false"));
+    }
+
+    @Test
     void theFieldIsShiftedSoItsOwnCaretLandsOnTheSkiaCaret() {
         setUp();
         field.text = "hello world";

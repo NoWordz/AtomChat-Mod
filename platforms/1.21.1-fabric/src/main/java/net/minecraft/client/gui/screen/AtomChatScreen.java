@@ -2607,6 +2607,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         // one exception is the signature editor, which borrows the field on the
         // profile page and needs the anchor to follow it (the suggestor stays
         // composer-only).
+        updatePresetNameIme(closing ? null : settingsSectionPage.confirmation().focusedTextBounds());
         if (!closing && !settingsSectionPage.confirmation().isActive() && chatField != null
                 && (isWorldChatPage() || profilePage.isSignatureEditing())) {
             composerPointer.positionField(layout());
@@ -2987,6 +2988,26 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         dragDropPaste.onFilesDropped(count, names);
     }
 
+    private boolean presetNameImeFocused;
+
+    private void updatePresetNameIme(UiLayout.Rect caret) {
+        if (caret != null && chatField != null) {
+            if (!presetNameImeFocused) {
+                presetNameImeFocused = true;
+                composerPointer.useNativeIme();
+                setFocused(chatField);
+                chatField.setFocused(true);
+            }
+            composerPointer.positionBorrowedCaret(caret);
+        } else if (presetNameImeFocused) {
+            presetNameImeFocused = false;
+            if (chatField != null && getFocused() == chatField) {
+                chatField.setFocused(false);
+                setFocused(null);
+            }
+        }
+    }
+
     @Override
     public void removed() {
         conversationListPage.channelFeed().close();
@@ -3001,6 +3022,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         clickRipples.clear();
         settingsSectionPage.closeHistoryContract();
         if (serverConfigPage != null) serverConfigPage.closeHostingContract();
+        updatePresetNameIme(null);
         settingsSectionPage.confirmation().reset();
         com.atom.chat.wallpaper.WallpaperThumbnails.release();
         chatEffects.close();
