@@ -84,9 +84,13 @@ final class VulkanPanelBlur {
                 return half4(blurred.eval(position).rgb * alpha, alpha);
             }
             """;
+    private static final VulkanBlurScratch SCRATCH = new VulkanBlurScratch();
+    private static final boolean REUSE_SCRATCH = !Boolean.getBoolean("atomchat.replay.legacyVulkanBlur");
     private static RuntimeEffect mask;
 
     private VulkanPanelBlur() {}
+
+    static void releaseScratch() { SCRATCH.close(); }
 
     static boolean render(Matrix4f pose, float x, float y, float width, float height, float radius, float alpha,
                           float strength, List<BlurMask> masks, boolean closing) {
@@ -107,23 +111,29 @@ final class VulkanPanelBlur {
         try (var world = bridge.captureFrame();
              var atlas = closing ? HotbarBlurClip.captureVulkanAtlas() : null) {
             return FrameTail.drawVulkanBackdrop((canvas, frame) -> {
-                var size = new ImageInfo(sampleWidth, sampleHeight, ColorType.RGBA_8888, ColorAlphaType.OPAQUE);
-                try (var input = Surface.makeRenderTarget(frame.context(), false, size, 1, SurfaceOrigin.TOP_LEFT, null);
-                     var temporary = Surface.makeRenderTarget(frame.context(), false, size, 1, SurfaceOrigin.TOP_LEFT, null);
-                     var paint = new Paint().setBlendMode(BlendMode.SRC);
-                     var hotbar = atlas == null ? null : createHotbarMask(frame.context(), target.width, target.height, atlas, scale);
-                     var protection = hotbar == null ? Shader.makeColor(0) : hotbar.makeShader()) {
-                    var sampleBounds = Rect.makeWH(sampleWidth, sampleHeight);
-                    input.getCanvas().drawImageRect(world, bounds, sampleBounds, SamplingMode.LINEAR, paint, true);
-                    try (var blurred = KawaseBlur.blur(input, temporary, bounds, strength)) {
-                        if (masks == null) {
-                            draw(canvas, blurred, protection, null, (float) deviceHeight / fullHeight,
-                                    pose, x, y, width, height, radius, alpha, scale);
-                        } else {
-                            for (var region : masks) {
-                                var rect = region.rect();
-                                draw(canvas, blurred, protection, bounds, 1F, pose, rect.x(), rect.y(), rect.w(), rect.h(),
-                                        region.radius(), region.alpha(), scale);
+                boolean reuse = REUSE_SCRATCH && left >= 0 && top >= 0
+                        && left + deviceWidth <= target.width && top + deviceHeight <= target.height;
+                // A source rectangle that extends beyond the world image can
+                // leave part of the first target unwritten.
+                try (var fresh = reuse ? null : new VulkanBlurScratch()) {
+                    var scratch = reuse ? SCRATCH : fresh;
+                    scratch.prepare(frame.context(), sampleWidth, sampleHeight);
+                    try (var paint = new Paint().setBlendMode(BlendMode.SRC);
+                         var hotbar = atlas == null ? null : createHotbarMask(frame.context(), target.width, target.height, atlas, scale);
+                         var protection = hotbar == null ? Shader.makeColor(0) : hotbar.makeShader()) {
+                        var input = scratch.input();
+                        var sampleBounds = Rect.makeWH(sampleWidth, sampleHeight);
+                        input.getCanvas().drawImageRect(world, bounds, sampleBounds, SamplingMode.LINEAR, paint, true);
+                        try (var blurred = KawaseBlur.blur(input, scratch.temporary(), bounds, strength)) {
+                            if (masks == null) {
+                                draw(canvas, blurred, protection, null, (float) deviceHeight / fullHeight,
+                                        pose, x, y, width, height, radius, alpha, scale);
+                            } else {
+                                for (var region : masks) {
+                                    var rect = region.rect();
+                                    draw(canvas, blurred, protection, bounds, 1F, pose, rect.x(), rect.y(), rect.w(), rect.h(),
+                                            region.radius(), region.alpha(), scale);
+                                }
                             }
                         }
                     }

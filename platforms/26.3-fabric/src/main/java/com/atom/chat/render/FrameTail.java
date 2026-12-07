@@ -133,6 +133,7 @@ public final class FrameTail {
     }
 
     public static void close() {
+        VulkanPanelBlur.releaseScratch();
         for (var texture : TEXTURES) texture.close();
         TEXTURES.clear();
         LAYERS.clear();
