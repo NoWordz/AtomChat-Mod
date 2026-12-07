@@ -27,7 +27,7 @@ public final class FrameTail {
     private FrameTail() {}
 
     private record Layer(GuiTextureLayer texture, Runnable paint, boolean batchVulkan, RegionReservation region) {}
-    private record RegionReservation(ShortcutVulkanRegion sprite, int width, int height, int guiScale) {}
+    private record RegionReservation(ShortcutVulkanRegion sprite, int width, int height, int guiScale, boolean retained) {}
 
     public static void begin() {
         HotbarBlurClip.beginFrame();
@@ -61,6 +61,10 @@ public final class FrameTail {
         return VulkanRegionReplacement.available() && MinecraftRenderBridge.usesVulkan();
     }
 
+    public static boolean supportsRetainedShortcutInk() {
+        return VulkanRetainedShortcutInk.available() && MinecraftRenderBridge.usesVulkan();
+    }
+
     public static void enqueueShortcutRegion(GuiGraphicsExtractor gui, ShortcutVulkanRegion sprite,
                                               Runnable paint, Runnable fallback) {
         RenderSystem.assertOnRenderThread();
@@ -71,8 +75,14 @@ public final class FrameTail {
             var layer = fullLayer(index);
             var minecraft = Minecraft.getInstance();
             var main = minecraft.gameRenderer.mainRenderTarget();
-            var reservation = new RegionReservation(sprite, main.width, main.height, minecraft.getWindow().getGuiScale());
-            var view = (GpuTextureView) VulkanRegionReplacement.reserve(layer, gui.guiRenderState, sprite.bounds());
+            var key = sprite.inkKey();
+            boolean retained = key != null && VulkanRetainedShortcutInk.available();
+            var bounds = VulkanRegionReplacement.available() ? sprite.bounds() : null;
+            var reservation = new RegionReservation(sprite, main.width, main.height,
+                    minecraft.getWindow().getGuiScale(), retained);
+            var view = (GpuTextureView) (retained
+                    ? VulkanRetainedShortcutInk.reserve(layer, gui.guiRenderState, key, bounds)
+                    : bounds == null ? null : VulkanRegionReplacement.reserve(layer, gui.guiRenderState, bounds));
             if (view == null) {
                 view = layer.reserveReplacement(gui.guiRenderState);
                 gui.nextStratum();
@@ -114,6 +124,15 @@ public final class FrameTail {
                     if (region.width() != target.width || region.height() != target.height
                             || region.guiScale() != client.getWindow().getGuiScale()) return false;
                 } else if (view.getWidth(0) != target.width || view.getHeight(0) != target.height) return false;
+            }
+            if (region != null && region.retained()) {
+                try {
+                    if (VulkanRetainedShortcutInk.reuse(layer.texture())) return true;
+                } catch (RuntimeException | LinkageError failure) {
+                    VulkanRetainedShortcutInk.setRequested(false);
+                    com.atom.chat.AtomChat.LOGGER.warn("Vulkan retained shortcut playback failed", failure);
+                    return false;
+                }
             }
             activeLayer = layer.texture();
             activeLayerPainted = false;

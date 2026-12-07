@@ -94,7 +94,9 @@ public final class NotificationHudOverlay {
         var hudTransform = hintVisibility > 0F ? HudTransform.from(com.atom.chat.render.GuiPose.asMatrix4(gui.pose())) : null;
         Runnable full = () -> renderOverlay(gui, client, now, fireworksTime, fireworks, hintVisibility,
                 hudTransform, exit, paintExit, banner, null);
-        if (hudTransform != null && !banner && !paintExit && !fireworks && FrameTail.supportsShortcutRegion()) {
+        boolean pureHint = hudTransform != null && !banner && !paintExit && !fireworks;
+        boolean retain = pureHint && hintVisibility == 1F && FrameTail.supportsRetainedShortcutInk();
+        if (pureHint && (retain || FrameTail.supportsShortcutRegion())) {
             var target = client.gameRenderer.mainRenderTarget();
             int guiScale = client.getWindow().getGuiScale();
             if (guiScale > 0 && target.width > 0 && target.height > 0) {
@@ -103,7 +105,7 @@ public final class NotificationHudOverlay {
                         com.atom.chat.config.AtomChatConfig.get());
                 var region = ShortcutVulkanRegion.prepare(Math.ceilDiv(target.width, guiScale),
                         Math.ceilDiv(target.height, guiScale), guiScale, density, gui.guiHeight(), key,
-                        hintVisibility, hudTransform, placement);
+                        hintVisibility, hudTransform, placement, retain);
                 if (region != null) {
                     FrameTail.enqueueShortcutRegion(gui, region, () -> renderOverlay(gui, client, now, fireworksTime,
                             false, hintVisibility, hudTransform, exit, false, false, region), full);
