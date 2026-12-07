@@ -4,6 +4,7 @@ import com.atom.chat.util.GlTestEnvironment;
 import io.github.humbleui.skija.BackendRenderTarget;
 import io.github.humbleui.skija.BackendTexture;
 import io.github.humbleui.skija.Bitmap;
+import io.github.humbleui.skija.BlendMode;
 import io.github.humbleui.skija.Canvas;
 import io.github.humbleui.skija.ColorAlphaType;
 import io.github.humbleui.skija.ColorSpace;
@@ -25,7 +26,7 @@ import org.lwjgl.opengl.GL;
 import org.lwjgl.system.MemoryStack;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.lwjgl.opengl.GL30C.*;
+import static org.lwjgl.opengl.GL40C.*;
 
 /** Exact producer and borrowing discriminator. The readbacks belong only to this test. */
 class NativeChatHudOwnedInkTest {
@@ -93,7 +94,15 @@ class NativeChatHudOwnedInkTest {
         }
     }
 
-    @Test void ownedTileMustMatchCompatibleInkAndBorrowBackInOriginalOrder() {
+    @Test void directlyBakedTilesMatchAndPresentInOriginalOrder() {
+        run(true);
+    }
+
+    @Test void gpuMaterializedExistingInkMatchesAndPresentsInOriginalOrder() {
+        run(false);
+    }
+
+    private static void run(boolean bakeDirectly) {
         GlTestEnvironment.requireWindowContext();
         assertTrue(GLFW.glfwInit());
         GLFW.glfwDefaultWindowHints();
@@ -107,7 +116,7 @@ class NativeChatHudOwnedInkTest {
             GLFW.glfwMakeContextCurrent(window);
             GL.createCapabilities();
             glGetError();
-            compare();
+            compare(bakeDirectly);
         } finally {
             GLFW.glfwMakeContextCurrent(0);
             GL.setCapabilities(null);
@@ -116,7 +125,7 @@ class NativeChatHudOwnedInkTest {
         }
     }
 
-    private static void compare() {
+    private static void compare(boolean bakeDirectly) {
         var first = new Row(8.15F, 9.37F, 0xCBEA6232);
         var second = new Row(15.25F, 13.71F, 0x9636A4F2);
         var legacy = new ChatHudRasterCache(2, 3F);
@@ -146,24 +155,45 @@ class NativeChatHudOwnedInkTest {
                 assertNull(secondImage.peekPixels(), "Expected the normal GPU-compatible row producer");
                 byte[] firstRgba = rgba(firstImage, context);
                 byte[] secondRgba = rgba(secondImage, context);
+                var firstInfo = ownedFormat(firstImage.getImageInfo(), bakeDirectly);
+                var secondInfo = ownedFormat(secondImage.getImageInfo(), bakeDirectly);
                 try (var firstTile = GlTarget.create(firstImage.getWidth(), firstImage.getHeight());
-                     var secondTile = GlTarget.create(secondImage.getWidth(), secondImage.getHeight())) {
-                    context.resetGLAll();
-                    bakeOwned(firstTile, first, firstInset, firstImage.getImageInfo(), context);
-                    bakeOwned(secondTile, second, secondInset, secondImage.getImageInfo(), context);
-                    assertArrayEquals(firstRgba, firstTile.read(true), "first producer tile");
-                    assertArrayEquals(secondRgba, secondTile.read(true), "second producer tile");
+                     var secondTile = GlTarget.create(secondImage.getWidth(), secondImage.getHeight());
+                     var firstBackend = firstTile.wrap();
+                     var secondBackend = secondTile.wrap()) {
                     seed(host, context);
-                    try (var a = borrow(firstTile, firstImage.getImageInfo(), context);
-                         var b = borrow(secondTile, secondImage.getImageInfo(), context)) {
+                    try (var firstSurface = wrapOwned(context, firstBackend, firstInfo);
+                         var secondSurface = wrapOwned(context, secondBackend, secondInfo)) {
+                        produce(firstSurface, first, firstInset, firstImage, bakeDirectly);
+                        produce(secondSurface, second, secondInset, secondImage, bakeDirectly);
+                        context.flush(firstSurface);
+                        context.flush(secondSurface);
+                        assertTrue(context.submit(false), "The producer must submit without a CPU wait");
+                    }
+
+                    var firstReference = legacy.existingAligned(first.key(), first.x(), first.y(), GRID, false);
+                    var secondReference = legacy.existingAligned(second.key(), second.x(), second.y(), GRID, false);
+                    presentOwned(host, firstTile, firstReference, secondTile, secondReference);
+                    byte[] nativeFinal = host.read(false);
+                    byte[] gpuFirst = firstTile.read(true), gpuSecond = secondTile.read(true);
+
+                    seed(host, context);
+                    byte[] borrowedFinal;
+                    try (var a = borrow(firstTile, firstInfo, context);
+                         var b = borrow(secondTile, secondInfo, context)) {
                         int reuse = canvas.save();
                         canvas.scale(DENSITY, DENSITY);
-                        drawBorrowed(canvas, a, legacy.existingAligned(first.key(), first.x(), first.y(), GRID, false));
-                        drawBorrowed(canvas, b, legacy.existingAligned(second.key(), second.x(), second.y(), GRID, false));
+                        drawBorrowed(canvas, a, firstReference);
+                        drawBorrowed(canvas, b, secondReference);
                         canvas.restoreToCount(reuse);
                         context.flushAndSubmit(surface, true);
-                        assertArrayEquals(expected, host.read(false), "same ordered blend over the asymmetric RGBA host");
+                        borrowedFinal = host.read(false);
                     }
+                    assertAll(
+                            () -> assertArrayEquals(firstRgba, gpuFirst, "first producer tile"),
+                            () -> assertArrayEquals(secondRgba, gpuSecond, "second producer tile"),
+                            () -> assertArrayEquals(expected, nativeFinal, "native ordered blend after GPU-only handoff"),
+                            () -> assertArrayEquals(expected, borrowedFinal, "borrowed texture ordered blend"));
                 }
                 assertEquals(GL_NO_ERROR, glGetError());
             } finally {
@@ -185,19 +215,122 @@ class NativeChatHudOwnedInkTest {
         return offset[0];
     }
 
-    private static void bakeOwned(GlTarget target, Row row, Inset inset, ImageInfo info, DirectContext context) {
-        try (var backend = target.wrap();
-             var surface = Surface.wrapBackendRenderTarget(context, backend, SurfaceOrigin.BOTTOM_LEFT,
-                     info.getColorType(), info.getColorSpace())) {
-            assertNotNull(surface, "The backend must accept the original compatible-surface format");
-            assertEquals(info.getColorType(), surface.getImageInfo().getColorType());
-            assertEquals(ColorAlphaType.PREMUL, surface.getImageInfo().getColorAlphaType());
-            Canvas canvas = surface.getCanvas();
-            canvas.clear(0);
+    private static ImageInfo ownedFormat(ImageInfo reference, boolean bakeDirectly) {
+        if (bakeDirectly) return reference;
+        return new ImageInfo(reference.getWidth(), reference.getHeight(),
+                ColorType.RGBA_8888, ColorAlphaType.PREMUL, reference.getColorSpace());
+    }
+
+    private static Surface wrapOwned(DirectContext context, BackendRenderTarget backend, ImageInfo info) {
+        var surface = Surface.wrapBackendRenderTarget(context, backend, SurfaceOrigin.BOTTOM_LEFT,
+                info.getColorType(), info.getColorSpace());
+        assertNotNull(surface, "The backend must accept the requested tile format");
+        assertEquals(info.getColorType(), surface.getImageInfo().getColorType());
+        assertEquals(ColorAlphaType.PREMUL, surface.getImageInfo().getColorAlphaType());
+        return surface;
+    }
+
+    private static void produce(Surface surface, Row row, Inset inset, Image source, boolean bakeDirectly) {
+        Canvas canvas = surface.getCanvas();
+        canvas.clear(0);
+        if (bakeDirectly) {
             canvas.scale(DENSITY, DENSITY);
             row.paint(canvas, inset.x(), inset.y());
-            context.flushAndSubmit(surface, true);
+        } else {
+            Rect rect = Rect.makeWH(source.getWidth(), source.getHeight());
+            try (var replace = new Paint().setBlendMode(BlendMode.SRC)) {
+                canvas.drawImageRect(source, rect, rect, SamplingMode.DEFAULT, replace, true);
+            }
         }
+    }
+
+    private static void presentOwned(GlTarget host, GlTarget first, ChatHudRasterCache.AlignedImage firstReference,
+                                     GlTarget second, ChatHudRasterCache.AlignedImage secondReference) {
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, host.framebuffer());
+        glDrawBuffer(GL_COLOR_ATTACHMENT0);
+        glViewport(0, 0, host.width(), host.height());
+        glDisable(GL_SCISSOR_TEST);
+        glDisable(GL_STENCIL_TEST);
+        glDisable(GL_FRAMEBUFFER_SRGB);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_CULL_FACE);
+        glDisable(GL_DITHER);
+        glColorMask(true, true, true, true);
+        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+        assertTrue(NativeChatHud.supports(new NativeChatHud.Target(host.framebuffer(), host.texture(), WIDTH, HEIGHT)));
+        int vertex = compile(GL_VERTEX_SHADER, """
+                #version 150
+                uniform ivec2 viewportSize;
+                uniform ivec4 bounds;
+                void main() {
+                    vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+                    vec2 p = vec2(bounds.xy) + corner * vec2(bounds.zw);
+                    gl_Position = vec4(p.x * 2.0 / float(viewportSize.x) - 1.0,
+                                       1.0 - p.y * 2.0 / float(viewportSize.y), 0.0, 1.0);
+                }
+                """);
+        int fragment = 0, program = 0, vao = 0;
+        try {
+            fragment = compile(GL_FRAGMENT_SHADER, """
+                    #version 150
+                    uniform ivec2 viewportSize;
+                    uniform ivec4 bounds;
+                    uniform sampler2D ink;
+                    out vec4 color;
+                    void main() {
+                        ivec2 pixel = ivec2(gl_FragCoord.xy);
+                        pixel.y = viewportSize.y - 1 - pixel.y;
+                        ivec2 local = pixel - bounds.xy;
+                        // Skija wrote logical top to the highest row of the owned GL tile.
+                        color = texelFetch(ink, ivec2(local.x, bounds.w - 1 - local.y), 0);
+                    }
+                    """);
+            program = glCreateProgram();
+            glAttachShader(program, vertex);
+            glAttachShader(program, fragment);
+            glLinkProgram(program);
+            assertEquals(GL_TRUE, glGetProgrami(program, GL_LINK_STATUS), glGetProgramInfoLog(program));
+            vao = glGenVertexArrays();
+            glBindVertexArray(vao);
+            glUseProgram(program);
+            glUniform2i(glGetUniformLocation(program, "viewportSize"), host.width(), host.height());
+            int bounds = glGetUniformLocation(program, "bounds");
+            glActiveTexture(GL_TEXTURE0);
+            glBindSampler(0, 0);
+            glEnablei(GL_BLEND, 0);
+            glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
+            glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+            drawNative(first, firstReference, bounds);
+            drawNative(second, secondReference, bounds);
+        } finally {
+            glUseProgram(0);
+            glBindVertexArray(0);
+            glDeleteVertexArrays(vao);
+            glDeleteProgram(program);
+            glDeleteShader(fragment);
+            glDeleteShader(vertex);
+        }
+    }
+
+    private static void drawNative(GlTarget tile, ChatHudRasterCache.AlignedImage reference, int uniform) {
+        assertNotNull(reference);
+        var rect = NativeChatHud.PixelRect.aligned(reference.bounds(), DENSITY, tile.width(), tile.height());
+        assertNotNull(rect);
+        glBindTexture(GL_TEXTURE_2D, tile.texture());
+        glUniform4i(uniform, rect.left(), rect.top(), rect.width(), rect.height());
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    }
+
+    private static int compile(int type, String code) {
+        int shader = glCreateShader(type);
+        glShaderSource(shader, code);
+        glCompileShader(shader);
+        if (glGetShaderi(shader, GL_COMPILE_STATUS) != GL_TRUE) {
+            String reason = glGetShaderInfoLog(shader);
+            glDeleteShader(shader);
+            fail(reason);
+        }
+        return shader;
     }
 
     private static Image borrow(GlTarget target, ImageInfo info, DirectContext context) {
