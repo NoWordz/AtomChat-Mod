@@ -16,7 +16,7 @@ sys.dont_write_bytecode = True
 from run import BUILD, HERE, ROOT, build_probe, digest
 
 PROPERTY = "atomchat.experimental.nativeChatHud"
-PROVED_CHAT = "0773a6226b70fa5f6ddc76679122d275dadf88e19152f5b62d6f8e1baeb9717b"
+PROVED_CHAT = "6d99a2c68f3cbc5e0a41351729c41a5d334a29cf194d988e4bc388a0efb21d8f"
 MARKER = "ATOMCHAT_NATIVE_HUD_TIMING_COMPLETE"
 ARRIVALS = set(range(1, 8))
 WINDOW = 250_000_000

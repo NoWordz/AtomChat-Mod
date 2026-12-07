@@ -8,6 +8,7 @@ import io.github.humbleui.skija.Image;
 import io.github.humbleui.skija.ImageInfo;
 import io.github.humbleui.types.IRect;
 import io.github.humbleui.types.Rect;
+import org.lwjgl.glfw.GLFW;
 import org.lwjgl.opengl.ARBDrawBuffersBlend;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GLCapabilities;
@@ -22,6 +23,7 @@ import static org.lwjgl.opengl.GL40C.*;
 public final class NativeChatHud {
     public static final String PROPERTY = "atomchat.experimental.nativeChatHud";
     private static final int MAX_PIXELS = 3_145_728;
+    private static final ThreadLocal<ContextLimits> LIMITS = new ThreadLocal<>();
     private static final float ALIGNMENT_TOLERANCE = .01F;
     private static final String VERTEX = """
             #version 150
@@ -78,8 +80,20 @@ public final class NativeChatHud {
         }
     }
 
+    private record ContextLimits(long nativeContext, GLCapabilities capabilities, int drawBuffers, int clipDistances) {
+        static ContextLimits current(long nativeContext, GLCapabilities capabilities) {
+            var cached = LIMITS.get();
+            if (cached == null || cached.nativeContext() != nativeContext || cached.capabilities() != capabilities) {
+                cached = new ContextLimits(nativeContext, capabilities,
+                        glGetInteger(GL_MAX_DRAW_BUFFERS), glGetInteger(GL_MAX_CLIP_DISTANCES));
+                LIMITS.set(cached);
+            }
+            return cached;
+        }
+    }
+
     private Packet packet;
-    private GLCapabilities context;
+    private long ownerContext;
     private int program, vao, texture, framebufferUniform, boundsUniform, atlasUniform;
     private boolean textureReady, unavailable;
 
@@ -90,8 +104,9 @@ public final class NativeChatHud {
     static boolean supports(Target target) {
         if (target == null || target.framebuffer() <= 0 || target.colorTexture() <= 0
                 || target.width() <= 0 || target.height() <= 0) return false;
-        var gl = GL.getCapabilities();
-        if ((!gl.OpenGL40 && !gl.GL_ARB_draw_buffers_blend)
+        long nativeContext = GLFW.glfwGetCurrentContext();
+        var gl = nativeContext == 0 ? null : currentCapabilities();
+        if (gl == null || !gl.OpenGL32 || (!gl.OpenGL40 && !gl.GL_ARB_draw_buffers_blend)
                 || (!gl.OpenGL33 && !gl.GL_ARB_sampler_objects)
                 || glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING) != target.framebuffer()
                 || glGetInteger(GL_DRAW_BUFFER0) != GL_COLOR_ATTACHMENT0
@@ -99,6 +114,14 @@ public final class NativeChatHud {
                 || glIsEnabled(GL_SCISSOR_TEST) || glIsEnabled(GL_STENCIL_TEST)
                 || glIsEnabled(GL_FRAMEBUFFER_SRGB) || glIsEnabled(GL_COLOR_LOGIC_OP)
                 || glIsEnabled(GL_RASTERIZER_DISCARD)) return false;
+        // The shader writes only color output zero and does not supply clip distances.
+        var limits = ContextLimits.current(nativeContext, gl);
+        for (int output = 1; output < limits.drawBuffers(); output++) {
+            if (glGetInteger(GL_DRAW_BUFFER0 + output) != GL_NONE) return false;
+        }
+        for (int index = 0; index < limits.clipDistances(); index++) {
+            if (glIsEnabled(GL_CLIP_DISTANCE0 + index)) return false;
+        }
         if (glGetFramebufferAttachmentParameteri(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                 GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME) != target.colorTexture()
                 || glGetFramebufferAttachmentParameteri(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
@@ -113,7 +136,8 @@ public final class NativeChatHud {
             glGetIntegerv(GL_VIEWPORT, viewport);
             if (viewport.get(0) != 0 || viewport.get(1) != 0
                     || viewport.get(2) != target.width() || viewport.get(3) != target.height()) return false;
-            var mode = stack.mallocInt(2);
+            // Core GL has a single mode. Some drivers leave the second query slot untouched.
+            var mode = stack.ints(-1, GL_FILL);
             glGetIntegerv(GL_POLYGON_MODE, mode);
             if (mode.get(0) != GL_FILL || mode.get(1) != GL_FILL) return false;
             var mask = stack.malloc(4);
@@ -123,15 +147,11 @@ public final class NativeChatHud {
     }
 
     void prepare(Target target, List<Quad> quads, Rect logicalClip, IRect clip, DirectContext directContext) {
-        var active = GL.getCapabilities();
-        if (context != active) {
-            // Names from another context are never deleted or submitted in this one.
-            context = active;
-            program = vao = texture = 0;
-            unavailable = false;
-            invalidate();
-        }
-        if (unavailable || (packet != null && packet.matches(target, quads, logicalClip) && packet.clip().equals(clip))) return;
+        long nativeContext = GLFW.glfwGetCurrentContext();
+        if (nativeContext == 0 || ownerContext != 0 && ownerContext != nativeContext
+                || currentCapabilities() == null || unavailable) return;
+        if (packet != null && packet.matches(target, quads, logicalClip) && packet.clip().equals(clip)) return;
+        ownerContext = nativeContext;
         invalidate();
         if (directContext == null || clip == null || clip._left < 0 || clip._top < 0
                 || clip._right > target.width() || clip._bottom > target.height()
@@ -172,7 +192,10 @@ public final class NativeChatHud {
 
     boolean present(Target target, List<Quad> quads, Rect logicalClip, Runnable beginPaint) {
         var frame = packet;
-        if (unavailable || frame == null || context != GL.getCapabilities() || !frame.matches(target, quads, logicalClip)) return false;
+        if (unavailable || frame == null || ownerContext == 0 || ownerContext != GLFW.glfwGetCurrentContext()
+                || !frame.matches(target, quads, logicalClip)) return false;
+        var capabilities = currentCapabilities();
+        if (capabilities == null) return false;
         int oldProgram = glGetInteger(GL_CURRENT_PROGRAM), oldVao = glGetInteger(GL_VERTEX_ARRAY_BINDING);
         int oldActive = glGetInteger(GL_ACTIVE_TEXTURE), oldSampler = glGetIntegeri(GL_SAMPLER_BINDING, 0);
         boolean depth = glIsEnabled(GL_DEPTH_TEST), cull = glIsEnabled(GL_CULL_FACE);
@@ -180,10 +203,13 @@ public final class NativeChatHud {
         int src = glGetIntegeri(GL_BLEND_SRC_RGB, 0), dst = glGetIntegeri(GL_BLEND_DST_RGB, 0);
         int srcAlpha = glGetIntegeri(GL_BLEND_SRC_ALPHA, 0), dstAlpha = glGetIntegeri(GL_BLEND_DST_ALPHA, 0);
         int eq = glGetIntegeri(GL_BLEND_EQUATION_RGB, 0), eqAlpha = glGetIntegeri(GL_BLEND_EQUATION_ALPHA, 0);
-        glActiveTexture(GL_TEXTURE0);
-        int oldTexture = glGetInteger(GL_TEXTURE_BINDING_2D);
+        int oldTexture = 0;
+        boolean textureBindingSaved = false;
         boolean writing = false;
         try (var stack = MemoryStack.stackPush()) {
+            glActiveTexture(GL_TEXTURE0);
+            oldTexture = glGetInteger(GL_TEXTURE_BINDING_2D);
+            textureBindingSaved = true;
             var oldScissor = stack.mallocInt(4);
             glGetIntegerv(GL_SCISSOR_BOX, oldScissor);
             try {
@@ -197,7 +223,8 @@ public final class NativeChatHud {
                 glDisable(GL_CULL_FACE);
                 glDisable(GL_DITHER);
                 glEnablei(GL_BLEND, 0);
-                blendState(GL_FUNC_ADD, GL_FUNC_ADD, GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+                blendState(capabilities, GL_FUNC_ADD, GL_FUNC_ADD, GL_ONE, GL_ONE_MINUS_SRC_ALPHA,
+                        GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
                 var clip = frame.clip();
                 glScissor(clip._left, target.height() - clip._bottom, clip._right - clip._left, clip._bottom - clip._top);
                 glEnable(GL_SCISSOR_TEST);
@@ -217,20 +244,24 @@ public final class NativeChatHud {
             }
         } catch (RuntimeException | LinkageError failure) {
             if (writing) throw failure;
-            release();
+            invalidate();
+            deleteOwnedNames();
             unavailable = true;
             return false;
         } finally {
-            blendState(eq, eqAlpha, src, dst, srcAlpha, dstAlpha);
-            if (!blend) glDisablei(GL_BLEND, 0);
-            if (depth) glEnable(GL_DEPTH_TEST);
-            if (cull) glEnable(GL_CULL_FACE);
-            if (dither) glEnable(GL_DITHER);
-            glBindVertexArray(oldVao);
-            glUseProgram(oldProgram);
-            glBindSampler(0, oldSampler);
-            glBindTexture(GL_TEXTURE_2D, oldTexture);
-            glActiveTexture(oldActive);
+            try {
+                blendState(capabilities, eq, eqAlpha, src, dst, srcAlpha, dstAlpha);
+                if (!blend) glDisablei(GL_BLEND, 0);
+                if (depth) glEnable(GL_DEPTH_TEST);
+                if (cull) glEnable(GL_CULL_FACE);
+                if (dither) glEnable(GL_DITHER);
+                glBindVertexArray(oldVao);
+                glUseProgram(oldProgram);
+                glBindSampler(0, oldSampler);
+                if (textureBindingSaved) glBindTexture(GL_TEXTURE_2D, oldTexture);
+            } finally {
+                glActiveTexture(oldActive);
+            }
         }
     }
 
@@ -241,16 +272,34 @@ public final class NativeChatHud {
 
     void release() {
         invalidate();
-        if (context == null || org.lwjgl.glfw.GLFW.glfwGetCurrentContext() == 0
-                || context != GL.getCapabilities()) return;
+        if (deleteOwnedNames()) {
+            ownerContext = 0;
+            unavailable = false;
+        }
+    }
+
+    private boolean deleteOwnedNames() {
+        // LWJGL wrappers can change without changing the native context that owns these names.
+        if (ownerContext == 0 || ownerContext != GLFW.glfwGetCurrentContext()
+                || currentCapabilities() == null) return false;
         glDeleteTextures(texture);
         glDeleteVertexArrays(vao);
         glDeleteProgram(program);
         program = vao = texture = 0;
+        return true;
     }
 
-    private void blendState(int eq, int eqAlpha, int src, int dst, int srcAlpha, int dstAlpha) {
-        if (context.OpenGL40) {
+    private static GLCapabilities currentCapabilities() {
+        try {
+            return GL.getCapabilities();
+        } catch (IllegalStateException noCapabilities) {
+            return null;
+        }
+    }
+
+    private static void blendState(GLCapabilities capabilities, int eq, int eqAlpha, int src, int dst,
+                                   int srcAlpha, int dstAlpha) {
+        if (capabilities.OpenGL40) {
             glBlendEquationSeparatei(0, eq, eqAlpha);
             glBlendFuncSeparatei(0, src, dst, srcAlpha, dstAlpha);
         } else {
