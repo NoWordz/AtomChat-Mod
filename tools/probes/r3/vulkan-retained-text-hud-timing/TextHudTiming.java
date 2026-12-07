@@ -36,12 +36,13 @@ public final class TextHudTiming {
     private static long extractAt, guiAt, rowsAt, extractNs, guiNs, rowsNs, rowNow;
     private static boolean done, measuring, inRows, painted, animated, eligiblePose;
     private static int arrival, displayed, animationBegins, attempts, hits, copies, ordinarySubmits, checkedSubmits;
+    private static int deferredReservations;
     private static Rows rows;
 
     private record Frame(long at, long interval, long game, long extract, long draw, long rows,
                          int arrival, int firstVisible, long arrivalToVisible,
                          boolean painted, boolean animated, int animationBegins, boolean eligible,
-                         int attempts, int hits, int copies, int ordinary, int checked) {}
+                         int deferred, int attempts, int hits, int copies, int ordinary, int checked) {}
 
     private TextHudTiming() {}
 
@@ -88,7 +89,7 @@ public final class TextHudTiming {
         painted = animated = eligiblePose = false;
         rows = null;
         extractNs = guiNs = rowsNs = -1;
-        animationBegins = attempts = hits = copies = ordinarySubmits = checkedSubmits = 0;
+        animationBegins = attempts = hits = copies = ordinarySubmits = checkedSubmits = deferredReservations = 0;
         measuring = true;
         frameAt = System.nanoTime();
     }
@@ -160,6 +161,10 @@ public final class TextHudTiming {
         if (inRows && animate && arriving) animationBegins++;
     }
 
+    public static void reservedDeferred() {
+        if (measuring && extractAt != 0) deferredReservations++;
+    }
+
     public static void retain(boolean hit) {
         if (!inRows) return;
         attempts++;
@@ -190,7 +195,7 @@ public final class TextHudTiming {
         long interval = previousFrame == 0 ? -1 : frameAt - previousFrame;
         FRAMES.add(new Frame(frameAt - stageAt, interval, end - frameAt, extractNs, guiNs, rowsNs,
                 arrival, firstVisible, latency, painted, animated, animationBegins, eligible,
-                attempts, hits, copies, ordinarySubmits, checkedSubmits));
+                deferredReservations, attempts, hits, copies, ordinarySubmits, checkedSubmits));
         previousFrame = frameAt;
         measuring = false;
     }
@@ -198,14 +203,15 @@ public final class TextHudTiming {
     private static void finish(Minecraft client) {
         if (arrivalsMissing()) throw new IllegalStateException("Not all genuine new messages reached visible HUD");
         var csv = new StringBuilder("at_ns,interval_ns,game_ns,extract_ns,draw_ns,rows_ns,arrival,first_visible,"
-                + "arrival_to_visible_ns,painted,animated,animation_begins,eligible,attempts,hits,copies,ordinary,checked\n");
+                + "arrival_to_visible_ns,painted,animated,animation_begins,eligible,deferred,attempts,hits,copies,ordinary,checked\n");
         for (Frame f : FRAMES) {
             csv.append(f.at()).append(',').append(f.interval()).append(',').append(f.game()).append(',')
                     .append(f.extract()).append(',').append(f.draw()).append(',').append(f.rows()).append(',')
                     .append(f.arrival()).append(',').append(f.firstVisible()).append(',').append(f.arrivalToVisible()).append(',')
                     .append(f.painted() ? 1 : 0).append(',').append(f.animated() ? 1 : 0).append(',')
                     .append(f.animationBegins()).append(',').append(f.eligible() ? 1 : 0).append(',')
-                    .append(f.attempts()).append(',').append(f.hits()).append(',').append(f.copies()).append(',')
+                    .append(f.deferred()).append(',').append(f.attempts()).append(',').append(f.hits()).append(',')
+                    .append(f.copies()).append(',')
                     .append(f.ordinary()).append(',').append(f.checked()).append('\n');
         }
         try {

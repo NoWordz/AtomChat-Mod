@@ -6,6 +6,7 @@ import com.atom.chat.notification.NotificationHudOverlay;
 import com.atom.chat.render.ShortcutVulkanRegion;
 import com.atom.chat.ui.HudTransform;
 import com.atom.chat.ui.PanelCloseOverlay;
+import com.atom.lib.client.render.GuiTextureLayer;
 import com.mojang.blaze3d.textures.GpuTexture;
 import com.mojang.blaze3d.vulkan.VulkanCommandEncoder;
 import io.github.humbleui.skija.DirectContext;
@@ -55,6 +56,14 @@ public final class RetainedTextHudHooks {
                                       boolean fireworks, float hint, HudTransform transform, PanelCloseOverlay exit,
                                       boolean paintExit, boolean banner, ShortcutVulkanRegion region, CallbackInfo ci) {
             RetainedTextHudPixels.beforeShortcut(fireworks, hint, paintExit, banner);
+        }
+    }
+
+    @Mixin(value = GuiTextureLayer.class, remap = false)
+    public static class Reservation {
+        @Inject(method = "reserveVulkanDeferredRetainedReplacement", at = @At("RETURN"), require = 0)
+        private void reserved(CallbackInfoReturnable<?> ci) {
+            if (ci.getReturnValue() != null) RetainedTextHudPixels.reservedDeferred();
         }
     }
 

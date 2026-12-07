@@ -13,3 +13,8 @@ AtomChat 在实际 `drawImageRect` 成功后记下各行快照版本、目的矩
 - A1 对 B、A2 的宿主、聊天合成后和最终三平面累计比较 88,281,696 字节，零差异。验证包含有色零 Alpha，以及普通快捷提示真实发生于聊天层之后。
 
 26.2 与 26.3 均有独立包和离线验证。原生结论暂限 26.3 这一次 A/B/A，不作为性能结论。原始输出和比较位于 `build/r3-vulkan-retained-text-hud/runs`。
+
+
+## 提取端提前拒绝像素验收
+
+新候选运行时给这个 launcher 增加 `--reservation-gate`。结果单独写入 `build/r3-vulkan-retained-text-hud-reservation-gate/pixels`，保留上面的原始证明。每段七帧，维持相同宿主图案和三平面逐字节比较。主动新增一条系统消息，随后把 HUD 行数从 5 改为 3，要求两次变化当帧都只用原预约及普通提交。开启段的稳定帧必须见证检查式发表和两次零提交复用。最低 AtomLib 的回退使用同一场景，比较时加 `--fallback`。

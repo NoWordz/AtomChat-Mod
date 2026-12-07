@@ -169,7 +169,9 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
                 metrics.offhandOnLeft());
         var positionedViewport = viewport == null ? null : viewport.withPlacement(ChatHudPlacement.configured(metrics, config));
         int opacity = (int) (255D * (client.options.chatOpacity().get() * 0.9D + 0.1D));
-        com.atom.chat.render.FrameTail.enqueueChatHud(context, atomchat$hudRenderer, () -> atomchat$hudRenderer.render(positionedViewport, client.player.getUUID(), OwnIdentity.bareName(),
+        var retainedOwner = atomchat$hudRenderer.mayReserveRetainedText(positionedViewport, config, limit, opacity, visibility, animate)
+                ? atomchat$hudRenderer : null;
+        com.atom.chat.render.FrameTail.enqueueChatHud(context, retainedOwner, () -> atomchat$hudRenderer.render(positionedViewport, client.player.getUUID(), OwnIdentity.bareName(),
                 net.minecraft.client.resources.language.I18n.get("atomchat.sender.player"), net.minecraft.client.resources.language.I18n.get("atomchat.hud.image"),
                 () -> com.atom.lib.client.render.MinecraftRenderBridge.usesVulkan()
                         || org.lwjgl.opengl.GL11C.glGetInteger(org.lwjgl.opengl.GL30C.GL_DRAW_FRAMEBUFFER_BINDING)

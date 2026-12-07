@@ -37,6 +37,20 @@ class TimedHudTest(unittest.TestCase):
         self.assertEqual(result["counts"]["retain_attempts"],0)
         self.assertEqual(result["counts"]["ordinary_submits"],160)
 
+    def test_early_reject_requires_original_reservation_during_arrival_and_recovery(self):
+        frames = sample(True)
+        for i, frame in enumerate(frames):
+            frame["deferred"] = int(frame["eligible"] and (i == 0 or frames[i - 1]["eligible"]))
+            if not frame["deferred"]:
+                frame.update(attempts=0, hits=0, ordinary=1, checked=0)
+        result = profile_frames(frames, True, early_reject=True)
+        self.assertEqual(result["counts"]["deferred_reservations"], 148)
+        for index in (20, 21, 22):
+            changed = [row.copy() for row in frames]
+            changed[index]["deferred"] = 1
+            with self.assertRaisesRegex(ValueError, "early rejection"):
+                profile_frames(changed, True, early_reject=True)
+
     def test_rejects_missing_first_drawn_row(self):
         frames = sample(True)
         frames[21]["first_visible"]=0

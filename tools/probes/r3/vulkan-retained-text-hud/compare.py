@@ -27,10 +27,14 @@ def seed(w, h, slot):
     ))
 
 
-def trace(frame, fallback):
+def trace(frame, fallback, gate=False):
     arm, slot = frame["arm"], frame["slot"]
-    if arm == "b" and not fallback:
-        expected = (1, 0, 0, 0, 0) if slot in (1, 3) else (1, 0, 1, 1, 1)
+    retained = arm == "b" and not fallback and (not gate or slot in (1, 2, 4, 5))
+    if gate and frame["deferred"] != int(retained):
+        raise ValueError(f"{arm}-{slot}: unexpected deferred reservation")
+    if retained:
+        hit_slots = (2, 5) if gate else (1, 3)
+        expected = (1, 0, 0, 0, 0) if slot in hit_slots else (1, 0, 1, 1, 1)
     else:
         expected = (1, 1, 0, 1, 1)
     observed = tuple(frame[key] for key in ("copies", "surfaceSubmits", "checkedSubmits", "acquired", "returned"))
@@ -49,17 +53,19 @@ def compare(run, fallback):
     if (w, h, scale) != (meta["width"], meta["height"], meta["scale"]):
         raise ValueError("actual viewport differs from the fixture")
     arms = ("a1", "b", "a2")
-    expected = [(arm, slot) for arm in arms for slot in range(4)]
+    gate = capture.get("reservationGate", False)
+    slots = range(7 if gate else 4)
+    expected = [(arm, slot) for arm in arms for slot in slots]
     if [(frame["arm"], frame["slot"]) for frame in capture["frames"]] != expected:
         raise ValueError("missing, repeated or out-of-order production chat HUD frames")
     for frame in capture["frames"]:
-        trace(frame, fallback)
+        trace(frame, fallback, gate)
         if frame["copyArea"] != w*h:
             raise ValueError("chat HUD did not take its full fresh host copy")
 
     controls = []
     baselines = []
-    for slot in range(4):
+    for slot in slots:
         original = seed(w, h, slot)
         final = None
         ordered = None
@@ -91,8 +97,12 @@ def compare(run, fallback):
             raise ValueError(f"slot {slot}: missing colored zero-alpha or hint coverage: {changed}")
         controls.append({"slot": slot, "unchanged_colored_zero_alpha": untouched_zero,
                          "painted_alpha_levels": sorted(changed), "zero_diff_rgba_bytes": len(final)})
-    if baselines[0] == baselines[2] or baselines[1] == baselines[3]:
+    new_message = (baselines[0], baselines[4]) if gate else (baselines[0], baselines[2])
+    new_message_odd = (baselines[1], baselines[3])
+    if new_message[0] == new_message[1] or new_message_odd[0] == new_message_odd[1]:
         raise ValueError("the new message changed no native chat ink on the matched host")
+    if gate and baselines[4] == baselines[6]:
+        raise ValueError("the changed layout had no native effect on the matched host")
     return {"backend": capture["backend"], "device": capture["device"], "driver": capture["driver"],
             "frames": capture["frames"], "alpha_and_pixels": controls, "fallback": fallback}
 
@@ -103,8 +113,13 @@ def self_test():
     miss = {**hit, "slot":2, "checkedSubmits":1, "acquired":1, "returned":1}
     trace(miss, False)
     trace({**hit, "surfaceSubmits":1, "acquired":1, "returned":1}, True)
+    early = {**hit, "slot":3, "deferred":0, "surfaceSubmits":1, "acquired":1, "returned":1}
+    trace(early, False, True)
+    trace({**early, "slot":6}, False, True)
+    trace({**hit, "slot":5, "deferred":1}, False, True)
     for action, error in (
             (lambda: trace({**hit, "checkedSubmits":1}, False), "counts"),
+            (lambda: trace({**early, "deferred":1}, False, True), "deferred reservation"),
             (lambda: trace({**miss, "checkedSubmits":0}, False), "counts"),
             (lambda: exact("RGB under zero alpha", b"\x10\x21\x33\x00", b"\x11\x21\x33\x00", 1), "(0,0) R")):
         try:

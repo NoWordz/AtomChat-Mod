@@ -179,7 +179,7 @@ def execute(meta, probe, output, enabled, launch):
     return name
 
 
-def inspect(path, enabled, meta, probe):
+def inspect(path, enabled, meta, probe, early_reject):
     log=(path/"launcher.log").read_text(encoding="utf-8",errors="replace")
     device,=re.findall(r"ATOMCHAT_VK_TEXT_HUD_DEVICE ([^\r\n]+)",log)
     done,=re.findall(rf"{MARKER} enabled=(\w+) arrivals=(\d+) frames=(\d+)",log)
@@ -211,18 +211,25 @@ def inspect(path, enabled, meta, probe):
     if len(rows)!=int(done[2]):
         raise ValueError("native and CSV frame receipts differ")
     return {"device":device,"runtime":runtime,"normalized_arguments_sha256":hashlib.sha256(common.encode()).hexdigest(),
-            **profile_frames(rows,enabled)}
+            **profile_frames(rows,enabled,early_reject=early_reject)}
 
 
 def main():
+    global BASE, BUILD
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target",choices=PROFILE,required=True)
     parser.add_argument("--tag",default="preflight")
     parser.add_argument("--reverse",action="store_true")
+    parser.add_argument("--reservation-gate-handoff",type=Path,
+                        help="verify early rejection with separately pinned candidate artifacts")
     mode=parser.add_mutually_exclusive_group()
     mode.add_argument("--prepare",action="store_true",help="stage inputs and compile without starting a game")
     mode.add_argument("--launch",action="store_true",help="run only in a coordinated GPU slot")
     args=parser.parse_args()
+    early_reject=args.reservation_gate_handoff is not None
+    if early_reject:
+        BASE=args.reservation_gate_handoff.resolve(strict=True)
+        BUILD=ROOT/"build/r3-vulkan-retained-text-hud-reservation-gate"
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]*",args.tag):
         parser.error("use an ASCII tag")
     for key in ("JAVA_TOOL_OPTIONS","JDK_JAVA_OPTIONS","_JAVA_OPTIONS"):
@@ -243,7 +250,7 @@ def main():
     for enabled in order:
         name=execute(meta,fixed["probe"],output,enabled,args.launch)
         if args.launch:
-            results[name]=inspect(output/name,enabled,meta,fixed["probe"])
+            results[name]=inspect(output/name,enabled,meta,fixed["probe"],early_reject)
     if not args.launch:
         print(f"{args.target} off and on preflight passed; shared probe {fixed['probe']['sha256']}")
         print(receipt)

@@ -9,7 +9,7 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 CHECKOUT = HERE.parents[3]
 RUNS = CHECKOUT / "build/r3-vulkan-retained-text-hud/runs"
-MIXINS = ("Driver", "Rows", "Shortcut", "Skija", "Backend", "Encoder", "Gui")
+MIXINS = ("Driver", "Rows", "Shortcut", "Reservation", "Skija", "Backend", "Encoder", "Gui")
 PORT_NAMES = {
     "com.mojang.blaze3d.GpuFormat": "com.mojang.renderpearl.api.GpuFormat",
     "com.mojang.blaze3d.buffers.GpuBuffer": "com.mojang.renderpearl.api.buffers.GpuBuffer",
@@ -83,6 +83,8 @@ def start():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--launcher", type=Path, required=True, help="parent tools/run_r3_perf_replay.py")
     parser.add_argument("--compile-only", action="store_true", help="build the probe without launching Minecraft")
+    parser.add_argument("--reservation-gate", action="store_true",
+                        help="prove the early fallback for a new message and a known layout change")
     options, args = parser.parse_known_args()
     dimensions = argparse.ArgumentParser(add_help=False)
     for name in ("width", "height", "scale"):
@@ -106,6 +108,7 @@ def start():
                 "-Datomchat.experimental.vulkanShortcutRegion=false",
                 "-Datomchat.experimental.vulkanRetainedShortcutInk=false",
                 "-Datomchat.experimental.vulkanRetainedTextHud=false",
+                f"-Datomchat.r3.retainedText.reservationGate={str(options.reservation_gate).lower()}",
                 f"-Datomchat.r3.retainedText.width={size.width}",
                 f"-Datomchat.r3.retainedText.height={size.height}",
                 f"-Datomchat.r3.retainedText.scale={size.scale}",
@@ -126,8 +129,9 @@ def start():
              "--legacy-vulkan-blur", "--gpu-timestamps", "--submission-events", "--vulkan-submission-batch"}
     if any(arg.split("=", 1)[0] in fixed for arg in args):
         parser.error("Use only this correctness probe. The backend, config and output are fixed.")
+    output = RUNS if not options.reservation_gate else CHECKOUT / "build/r3-vulkan-retained-text-hud-reservation-gate/pixels"
     sys.argv = [str(source), *args, "--modern-probe", "--backend", "vulkan",
-                "--out", str(RUNS), "--config", str(HERE / "fixture-config.json")]
+                "--out", str(output), "--config", str(HERE / "fixture-config.json")]
     launcher.main()
 
 

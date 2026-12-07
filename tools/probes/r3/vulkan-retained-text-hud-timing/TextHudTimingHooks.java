@@ -96,6 +96,11 @@ public final class TextHudTimingHooks {
 
     @Mixin(value = GuiTextureLayer.class, remap = false)
     public static class Retain {
+        @Inject(method = "reserveVulkanDeferredRetainedReplacement", at = @At("RETURN"))
+        private void reservation(CallbackInfoReturnable<?> ci) {
+            if (ci.getReturnValue() != null) TextHudTiming.reservedDeferred();
+        }
+
         @Inject(method = "reuseVulkanDeferredRetainedInk", at = @At("RETURN"))
         private void reuse(CallbackInfoReturnable<Boolean> ci) {
             TextHudTiming.retain(ci.getReturnValue());

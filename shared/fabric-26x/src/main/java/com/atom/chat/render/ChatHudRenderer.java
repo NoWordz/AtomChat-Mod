@@ -7,6 +7,7 @@ import com.atom.chat.api.card.CardRenderRegistry;
 import com.atom.chat.api.card.CardStateStore;
 import com.atom.chat.api.ui.AppearanceUi;
 import com.atom.chat.chat.ChatMessage;
+import com.atom.chat.chat.ChatStore;
 import com.atom.chat.chat.MessageMerge;
 import com.atom.chat.chat.ImageCode;
 import com.atom.chat.chat.MessageGrouping;
@@ -48,6 +49,8 @@ import java.util.function.ToIntFunction;
 public final class ChatHudRenderer {
     private static final boolean OBSERVE_RETAINED_TEXT = Boolean.getBoolean("atomchat.experimental.vulkanTextHudPaintStamp");
     private ChatHudRetainedStamp lastTextPaint;
+    private long selectedStoreGeneration = -1L;
+    private long lastEligibleStoreGeneration = -1L;
 
     public interface RetainedInkAccess {
         boolean reuse(Object expectedStamp);
@@ -243,6 +246,7 @@ public final class ChatHudRenderer {
 
     /** The next visible frame settles existing messages after a hidden or vanilla-only pass. */
     public void suspend() {
+        lastEligibleStoreGeneration = -1L;
         if (!hasSelection && !hasFrame) return;
         recent.clear();
         arranged.clear();
@@ -273,6 +277,7 @@ public final class ChatHudRenderer {
             suspend();
             return;
         }
+        selectedStoreGeneration = !panel && VulkanRetainedTextHud.available() ? ChatStore.generation() : -1L;
         // Keep the pre-panel selection while it leaves. The first gameplay pass after close
         // takes a fresh selection, including messages received while the panel owned input.
         if (!panel || !hasSelection) {
@@ -289,6 +294,26 @@ public final class ChatHudRenderer {
 
     private static boolean visibleCardOnHud(ChatMessage message) {
         return !AtomChatConfig.get().shareCardsEnabled || !CardRenderRegistry.panelOnly(message.getCard());
+    }
+
+    /** Reject known changes during extraction. The painter still proves the exact same-frame stamp. */
+    public boolean mayReserveRetainedText(Viewport viewport, AtomChatConfig config, int limit, int opacity,
+                                          float visibility, boolean animationEnabled) {
+        return lastEligibleStoreGeneration != -1L && lastEligibleStoreGeneration == selectedStoreGeneration
+                && selectedStoreGeneration == ChatStore.generation() && acceptsTextPose(viewport, config, opacity, visibility)
+                && hasFrame && viewport.equals(unfittedViewport) && limit == lastLimit
+                && animationEnabled == lastAnimationEnabled && config.graphicsQuality == lastQuality
+                && config.shareCardsEnabled == lastShareCardsEnabled && config.imageMessagesEnabled == lastImagesEnabled
+                && config.compactMessagesEnabled == lastCompact && config.timestampIntervalMinutes == lastTimestampInterval
+                && UiTokens.LIST_GAP == fittedListGap && UiTokens.INLINE_ITEM_GAP == inlineItemGap
+                && fontEpoch == NativeFontRenderer.epoch() && fittedAvatarInset == MessageGeometry.avatarInset()
+                && sameSelection(recent, limit);
+    }
+
+    private boolean acceptsTextPose(Viewport viewport, AtomChatConfig config, int opacity, float visibility) {
+        return !panelFrame && opacity == 255 && visibility == 1F && viewport != null && !viewport.mirrored()
+                && HudTransform.IDENTITY.equals(viewport.transform()) && !config.markdownMode && !config.chatHudTimedExit
+                && !OverlayUi.extended(OverlayUi.Surface.CHAT);
     }
 
     /** The bridge targets Minecraft's main framebuffer. Leave cached or clipped passes to vanilla. */
@@ -314,6 +339,7 @@ public final class ChatHudRenderer {
                           RetainedInkAccess retention) {
         var lastPaint = lastTextPaint;
         lastTextPaint = null;
+        lastEligibleStoreGeneration = -1L;
         if (visibility <= 0F || limit == 0) {
             hasFrame = false;
             return true;
@@ -332,12 +358,10 @@ public final class ChatHudRenderer {
             NativeFontRenderer.beginFrame();
             prepareRows(recent, fittedViewport, ownName, unknownName, imageLabel, config, limit, animationEnabled, now);
             if (visibleRows.isEmpty() && !departingRows) return recent.isEmpty();
-            boolean observeText = (OBSERVE_RETAINED_TEXT || retention != null)
+            boolean eligibleText = (selectedStoreGeneration != -1L || OBSERVE_RETAINED_TEXT || retention != null)
                     && com.atom.lib.client.render.MinecraftRenderBridge.usesVulkan()
-                    && !panelFrame && !departingRows && opacity == 255 && visibility == 1F
-                    && !config.markdownMode && !config.chatHudTimedExit
-                    && HudTransform.IDENTITY.equals(viewport.transform()) && !fittedViewport.mirrored()
-                    && !OverlayUi.extended(OverlayUi.Surface.CHAT) && onlySettledSystemInk(now);
+                    && !departingRows && acceptsTextPose(viewport, config, opacity, visibility) && onlySettledSystemInk(now);
+            boolean observeText = eligibleText && (OBSERVE_RETAINED_TEXT || retention != null);
             boolean flushed = false;
             if (retention != null && observeText) {
                 prepareInk(config, fittedViewport, lastInkGeneration);
@@ -348,6 +372,7 @@ public final class ChatHudRenderer {
                     lastTextPaint = expected;
                     paintingStarted = true;
                     NativeFontRenderer.endFrame();
+                    lastEligibleStoreGeneration = selectedStoreGeneration;
                     return true;
                 }
             }
@@ -380,6 +405,9 @@ public final class ChatHudRenderer {
                     if (retention != null && lastTextPaint != null) retention.record(lastTextPaint);
                 }
             });
+            if (eligibleText && paintingStarted && (!observeText || lastTextPaint != null)) {
+                lastEligibleStoreGeneration = selectedStoreGeneration;
+            }
         } catch (RuntimeException | LinkageError error) {
             lastTextPaint = null;
             failed = true;

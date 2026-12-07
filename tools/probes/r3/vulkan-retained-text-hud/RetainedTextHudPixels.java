@@ -33,6 +33,8 @@ public final class RetainedTextHudPixels {
     private static final String[] ARMS = {"a1", "b", "a2"};
     private static final int[] ALPHAS = {0, 1, 63, 127, 254, 255};
     private static final Path OUT = Path.of("retained-text-hud-rgba");
+    private static final boolean RESERVATION_GATE = Boolean.getBoolean("atomchat.r3.retainedText.reservationGate");
+    private static final int SLOTS = RESERVATION_GATE ? 7 : 4;
     private static final AtomicInteger READS = new AtomicInteger();
     private static final List<Map<String, Object>> RESULTS = new ArrayList<>();
     private static final Field ACTIVE = field(FrameTail.class, "activeLayer");
@@ -46,7 +48,7 @@ public final class RetainedTextHudPixels {
     private static GpuTexture ink;
     private static boolean afterChatCaptured;
     private static int copies, surfaceSubmits, checkedSubmits, acquired, returned;
-    private static int copyArea;
+    private static int copyArea, deferred;
 
     private RetainedTextHudPixels() {}
 
@@ -68,8 +70,8 @@ public final class RetainedTextHudPixels {
         }
         if (readyAt == 0L) readyAt = System.nanoTime();
         if (System.nanoTime() - readyAt < 2_500_000_000L || client.gui.screen() != null) return;
-        if (frame == 12) {
-            if (!finished && READS.get() == 36) finish(client);
+        if (frame == ARMS.length * SLOTS) {
+            if (!finished && READS.get() == ARMS.length * SLOTS * 3) finish(client);
             return;
         }
         if (armed || painting || pending) fail("the previous GUI frame did not consume its sole shortcut");
@@ -80,18 +82,26 @@ public final class RetainedTextHudPixels {
         client.options.chatOpacity().set(1D);
         var chat = client.gui.hud.getChat();
         if (slot() == 0) {
+            if (RESERVATION_GATE) config.chatHudMaxMessages = 5;
             chat.clearMessages(false);
             ChatStore.reset();
             for (int i = 0; i < 5; i++) chat.addClientSystemMessage(Component.literal("Stationary text HUD row " + i));
-        } else if (slot() == 2) {
+        } else if (slot() == (RESERVATION_GATE ? 3 : 2)) {
             chat.addClientSystemMessage(Component.literal("New row invalidates the previous HUD ink"));
+        } else if (RESERVATION_GATE && slot() == 6) {
+            config.chatHudMaxMessages = 3;
         }
         try {
             SWITCH.invoke(null, arm().equals("b"));
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("Cannot switch the retained shortcut probe", failure);
         }
+        deferred = 0;
         armed = true;
+    }
+
+    public static void reservedDeferred() {
+        if (armed && !painting) deferred++;
     }
 
     public static void beforeChat() {
@@ -157,6 +167,7 @@ public final class RetainedTextHudPixels {
         record.put("slot", slot());
         record.put("copies", copies);
         record.put("copyArea", copyArea);
+        if (RESERVATION_GATE) record.put("deferred", deferred);
         record.put("surfaceSubmits", surfaceSubmits);
         record.put("checkedSubmits", checkedSubmits);
         record.put("acquired", acquired);
@@ -182,8 +193,8 @@ public final class RetainedTextHudPixels {
         frame++;
     }
 
-    private static int slot() { return frame % 4; }
-    private static String arm() { return ARMS[frame / 4]; }
+    private static int slot() { return frame % SLOTS; }
+    private static String arm() { return ARMS[frame / SLOTS]; }
 
     private static void read(GpuTexture texture, String plane) {
         String name = arm() + "-" + slot();
@@ -224,6 +235,7 @@ public final class RetainedTextHudPixels {
         receipts.put("scale", SCALE);
         receipts.put("retainedApi", List.of(GuiTextureLayer.class.getMethods()).stream()
                 .anyMatch(method -> method.getName().equals("reuseVulkanDeferredRetainedInk")));
+        receipts.put("reservationGate", RESERVATION_GATE);
         receipts.put("frames", RESULTS);
         try {
             Files.writeString(OUT.resolve("capture.json"), new Gson().toJson(receipts) + "\n");

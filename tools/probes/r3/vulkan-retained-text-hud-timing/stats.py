@@ -19,10 +19,15 @@ def p95(frames):
     return result
 
 
-def profile_frames(frames, enabled):
+def profile_frames(frames, enabled, *, early_reject=False):
     if len(frames) < 100:
         raise ValueError("too few complete measured HUD frames")
-    for row in frames:
+    for index, row in enumerate(frames):
+        if early_reject and (row["deferred"] and
+                (row["animation_begins"] or index > 0 and not frames[index - 1]["eligible"])):
+            raise ValueError("Deferred reservation bypassed early rejection for a new or unsettled row")
+        if "deferred" in row and not (row["attempts"] <= row["deferred"] <= int(enabled)):
+            raise ValueError("Unexpected deferred reservation or unreserved retention attempt")
         if row["painted"] != 1 or row["animated"] != 1 or any(row[k] <= 0 for k in ("extract_ns", "draw_ns", "rows_ns", "game_ns")):
             raise ValueError("Incomplete HUD frame or production entrance animation disabled")
         row["hud_total_ns"] = row["extract_ns"] + row["draw_ns"]
@@ -58,11 +63,13 @@ def profile_frames(frames, enabled):
     return {
         "counts": {"all_hud_frames": len(frames), "settled_eligible_frames": len(settled),
                    "ineligible_frames": len(moving), "retain_attempts": sum(r["attempts"] for r in frames),
+                   "deferred_reservations": sum(r["deferred"] for r in frames) if "deferred" in frames[0] else None,
                    "retained_no_submit_frames": hits, "ordinary_submits": sum(r["ordinary"] for r in frames),
                    "checked_submits": sum(r["checked"] for r in frames), "host_copies": sum(r["copies"] for r in frames),
                    "animated_arrivals": list(ARRIVALS), "first_visible_frames": len(first)},
         "p95": {"all_hud_frames": p95(frames), "first_visible_after_insertion": p95(first),
                 "settled_eligible": p95(settled), "ineligible": p95(moving)},
         "first_visible": [{field: row[field] for field in ("arrival", "arrival_to_visible_ns", "hud_total_ns",
-                         "extract_ns", "draw_ns", "rows_ns", "ordinary", "checked")} for row in first],
+                         "extract_ns", "draw_ns", "rows_ns", "ordinary", "checked", "deferred")
+                           if field in row} for row in first],
     }
