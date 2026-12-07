@@ -12,11 +12,16 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 
 final class EditorRoute {
+    private static final int DRAG_STEPS = 18;
+    private static final int EVENTS_PER_GESTURE = DRAG_STEPS + 2;
+    static final int EVENT_COUNT = EVENTS_PER_GESTURE * 10;
     private static final MouseButtonInfo LEFT = new MouseButtonInfo(0, 0);
     private static double x;
     private static double y;
     private static double targetX;
     private static double targetY;
+    private static double previousX;
+    private static double previousY;
 
     private EditorRoute() {}
 
@@ -25,9 +30,9 @@ final class EditorRoute {
         read(panel, "panelEditor", PanelEditor.class);
     }
 
-    static void moveOrResize(Minecraft client, AtomChatScreen panel, int count) {
-        int gesture = count / 3;
-        int stage = count % 3;
+    static String moveOrResize(Minecraft client, AtomChatScreen panel, int count) {
+        int gesture = count / EVENTS_PER_GESTURE;
+        int stage = count % EVENTS_PER_GESTURE;
         if (stage == 0) {
             var editor = read(panel, "panelEditor", PanelEditor.class);
             var model = read(editor, "model", PanelEditorModel.class);
@@ -37,22 +42,38 @@ final class EditorRoute {
                 var move = PanelEditorGeometry.moveHandle(bounds, ScreenMetrics.vw(window));
                 setPositions(client, move.x() + move.w() / 2, move.y() + move.h() / 2, 15, 11);
             } else {
-                var grip = PanelEditorGeometry.grips(bounds).get(gesture - 1);
+                boolean narrow = gesture == 9;
+                var grip = PanelEditorGeometry.grips(bounds).get(narrow ? 4 : gesture - 1);
                 float dx = Math.signum(grip.x() - (bounds.x() + bounds.w() / 2));
                 float dy = Math.signum(grip.y() - (bounds.y() + bounds.h() / 2));
                 float change = grip.handle() == PanelEditorModel.Handle.EAST ? ScreenMetrics.vw(window) / 3 : 9F;
-                setPositions(client, grip.x(), grip.y(), dx * change, dy * 9F);
+                setPositions(client, grip.x(), grip.y(), dx * (narrow ? -change : change), dy * 9F);
             }
             if (!panel.mouseClicked(new MouseButtonEvent(x, y, LEFT), false) || !model.dragging()) {
                 throw new IllegalStateException("Panel editor did not capture gesture " + gesture);
             }
-        } else if (stage == 1) {
-            if (!panel.mouseDragged(new MouseButtonEvent(targetX, targetY, LEFT), targetX - x, targetY - y)) {
+        } else if (stage <= DRAG_STEPS) {
+            double position = stage / (double) DRAG_STEPS;
+            double nextX = x + (targetX - x) * position;
+            double nextY = y + (targetY - y) * position;
+            if (!panel.mouseDragged(new MouseButtonEvent(nextX, nextY, LEFT), nextX - previousX, nextY - previousY)) {
                 throw new IllegalStateException("Panel editor did not drag gesture " + gesture);
             }
+            previousX = nextX;
+            previousY = nextY;
+            return gesture == 0 ? "editor_move_layer" : "editor_resize_layer";
         } else {
             panel.mouseReleased(new MouseButtonEvent(targetX, targetY, LEFT));
+            if (gesture == 5 || gesture == 9) {
+                var editor = read(panel, "panelEditor", PanelEditor.class);
+                var model = read(editor, "model", PanelEditorModel.class);
+                boolean landscape = model.width() > model.height();
+                if (landscape != (gesture == 5)) {
+                    throw new IllegalStateException("Panel editor did not reach the expected orientation at gesture " + gesture);
+                }
+            }
         }
+        return null;
     }
 
     private static void setPositions(Minecraft client, float fromX, float fromY, float dx, float dy) {
@@ -61,6 +82,8 @@ final class EditorRoute {
         float sy = ScreenMetrics.toVirtualY(window, 1D);
         x = fromX / sx;
         y = fromY / sy;
+        previousX = x;
+        previousY = y;
         targetX = (fromX + dx) / sx;
         targetY = (fromY + dy) / sy;
     }

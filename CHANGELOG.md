@@ -1,5 +1,49 @@
 # Changelog
 
+## v1.0.0-Preview.r3
+
+**新增**
+
+- 新建外观预设时可以命名，主题卡片会显示该预设保存的壁纸。
+- 自定义壁纸支持横屏和竖屏独立构图，并可用八向触点调整选区后预览铺满效果。
+- 「外观 → 布局」新增内容宽度选项，默认跟随面板，也可将内容列限制为手机面板的默认宽度。
+
+**更改**
+
+- 头像、公屏头像和壁纸裁切界面在右侧增加连续缩放拖动块，保留原滚轮档位。
+- 表情、常用语及其他 AtomChat 滚动区域使用和聊天页相同的滚动动画，各区域保留原来的滚动距离。
+
+**性能**
+
+- Vulkan 面板模糊在尺寸稳定时复用临时渲染目标，拖动缩放时使用当帧缓冲。
+- OpenGL 面板模糊减少重复的帧缓冲与视口恢复，并保留原版独立的读写绑定。
+
+**说明**
+
+- 客户端需要同 Minecraft 版本、同加载器的 AtomLib 0.8.0 或更新版本。
+
+----
+
+**Added**
+
+- New appearance presets can be named, and their theme cards display the wallpaper saved with each preset.
+- Custom wallpapers support independent portrait and landscape crops, with eight resize handles and a preview of how the crop fills the panel.
+- Appearance → Layout has a content width setting that follows the panel by default and can narrow the content to the default phone width.
+
+**Changed**
+
+- Profile avatar, public chat avatar, and wallpaper croppers have a continuous zoom control on the right and retain their original wheel steps.
+- Emoji, quick phrases, and other AtomChat scroll areas use the chat page's scroll animation and keep their original scroll distances.
+
+**Performance**
+
+- Vulkan panel blur reuses temporary render targets at a stable size and uses fresh targets while resizing.
+- OpenGL panel blur removes redundant framebuffer and viewport restoration while preserving the host's separate read and draw bindings.
+
+**Notes**
+
+- Clients require AtomLib 0.8.0 or later for the matching Minecraft version and loader.
+
 ## v1.0.0-Preview.r2
 
 **新增**

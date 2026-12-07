@@ -10,17 +10,20 @@ from summarize_v098_perf_replay import stats
 
 
 PAIR_KEYS = ("version", "profile_sha256", "client_sha256", "fixture_sha256", "config_sha256",
-             "atomlib_sha256", "java", "width", "height", "scale", "requested_backend", "debug", "gpu_timestamps")
+             "atomlib_sha256", "java", "width", "height", "scale", "fps_limit", "requested_backend", "debug", "gpu_timestamps")
 PRIMARY_PATHS = (
-    "COLD_OPEN/settled_panel_after_key", "HOT_OPEN/settled_panel_after_key",
+    "COLD_OPEN/settled_panel_after_key", "HOT_OPEN/opening_layers_per_frame", "HOT_OPEN/settled_panel_after_key",
     "NAVIGATION/atomchat_layers_per_frame", "STEADY/atomchat_layers_per_frame",
     "MEDIA/atomchat_layers_per_frame", "HUD/atomchat_layers_per_frame", "EDITOR/atomchat_layers_per_frame",
+    "EDITOR/editor_drag_layers_per_frame", "EDITOR/editor_move_layers_per_frame", "EDITOR/editor_resize_layers_per_frame",
 )
 
 
 def compare_pair(before, after):
     a, b = before["metadata"], after["metadata"]
     differ = [key for key in PAIR_KEYS if a.get(key) is None or b.get(key) is None or a[key] != b[key]]
+    if a.get("editor_only", False) != b.get("editor_only", False):
+        differ.append("editor_only")
     def matched_inputs(run):
         return {name: value for name, value in run["mods"].items() if value != run["chat_sha256"]}
     if "chat_sha256" in a and "chat_sha256" in b and matched_inputs(a) != matched_inputs(b):
@@ -40,18 +43,35 @@ def compare_pair(before, after):
 
 def summarize(run, raw):
     samples = defaultdict(list)
+    replay = [event["values"] for event in json.loads(raw)["recording"]["events"]
+              if event["type"] == "bench.AtomChatR3Replay"]
+    opening_windows = defaultdict(list)
+    for fields in replay:
+        if fields["scope"] == "settled_panel_after_key":
+            end = fields["endedAt"]
+            opening_windows[fields["mode"]].append((end - fields["elapsedNanos"], end))
     pending_layer_nanos = 0
-    for event in json.loads(raw)["recording"]["events"]:
-        fields = event["values"]
-        if event["type"] == "bench.AtomChatR3Replay":
-            mode, scope = fields["mode"], fields["scope"]
-            elapsed = fields["elapsedNanos"]
-            samples[(mode, scope)].append(elapsed / 1e6)
-            if scope == "atomchat_layer":
-                pending_layer_nanos += elapsed
-            elif scope == "game_tick_and_render" and pending_layer_nanos:
+    active_drag_scope = None
+    active_drag_nanos = 0
+    for fields in replay:
+        mode, scope = fields["mode"], fields["scope"]
+        elapsed = fields["elapsedNanos"]
+        samples[(mode, scope)].append(elapsed / 1e6)
+        if scope == "atomchat_layer":
+            pending_layer_nanos += elapsed
+        elif scope in ("editor_move_layer", "editor_resize_layer"):
+            active_drag_scope = scope + "s_per_frame"
+            active_drag_nanos += elapsed
+        elif scope == "game_tick_and_render":
+            if pending_layer_nanos:
                 samples[(mode, "atomchat_layers_per_frame")].append(pending_layer_nanos / 1e6)
-                pending_layer_nanos = 0
+                if any(start < fields["endedAt"] <= end for start, end in opening_windows[mode]):
+                    samples[(mode, "opening_layers_per_frame")].append(pending_layer_nanos / 1e6)
+            if active_drag_scope is not None:
+                samples[(mode, "editor_drag_layers_per_frame")].append(active_drag_nanos / 1e6)
+                samples[(mode, active_drag_scope)].append(active_drag_nanos / 1e6)
+                active_drag_scope, active_drag_nanos = None, 0
+            pending_layer_nanos = 0
     return {
         "run": run.name,
         "metadata": json.loads((run / "run.json").read_text(encoding="utf-8")),

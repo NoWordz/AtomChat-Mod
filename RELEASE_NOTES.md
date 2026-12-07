@@ -1,5 +1,23 @@
 # Release Notes
 
+## v1.0.0-Preview.r3
+
+- 保存外观预设时可以命名，预设缩略图会显示对应的壁纸。
+- 壁纸可从同一张图分别保存横屏和竖屏构图，拖动边角可调整选区，头像与壁纸都可用右侧拖动块微调缩放。
+- 表情、常用语等区域采用聊天页的平滑滚动，保留各自的滚动距离。
+- 在「外观 → 布局」可将宽面板中的内容列收窄，默认跟随面板。
+- 优化 Vulkan 和 OpenGL 的面板模糊处理。
+- 客户端需安装同 Minecraft 版本、同加载器的 AtomLib 0.8.0 或更新版本。
+
+----
+
+- Name new appearance presets and see their saved wallpapers in the thumbnails.
+- Save portrait and landscape wallpaper crops from one image, resize the selection with its handles, and fine-tune avatar or wallpaper zoom from the right side.
+- Emoji, quick phrases, and other AtomChat scroll areas use the chat page's smooth animation at their original scroll distances.
+- Narrow the content on a wide panel from Appearance → Layout, or use the default full width.
+- Streamlined panel blur rendering on Vulkan and OpenGL.
+- Clients require AtomLib 0.8.0 or later for the matching Minecraft version and loader.
+
 ## v1.0.0-Preview.r2
 
 - 聊天框和通知横幅共用 HUD 布局编辑器。两个组件可独立拖动，聊天框移到右半屏时会自动镜像。

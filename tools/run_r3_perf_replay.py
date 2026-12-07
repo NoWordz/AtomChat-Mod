@@ -94,12 +94,13 @@ def native_classpath(paths, natives):
                     dest.write_bytes(data)
 
 
-def build_probe(java, output, classpath, version, library, scratch_pixels, legacy):
+def build_probe(java, output, classpath, version, library, scratch_pixels, legacy, appearance_smoke):
     classes = output / "probe-classes"
     classes.mkdir()
     probe_source = "legacy" if legacy else "modern"
     sources = sorted(path for path in (ROOT / "tools/probes/r3" / probe_source).glob("*.java")
-                     if scratch_pixels or path.name != "VulkanScratchPixels.java")
+                     if (scratch_pixels or path.name != "VulkanScratchPixels.java")
+                     and (appearance_smoke or path.name != "AppearanceSmoke.java"))
     if not legacy:
         with zipfile.ZipFile(library) as archive:
             for member in archive.namelist():
@@ -164,6 +165,8 @@ def main():
     cli.add_argument("--gpu-timestamps", action="store_true", help="sample GPU layer time separately from the CPU baseline")
     cli.add_argument("--legacy-vulkan-blur", action="store_true", help="use fresh blur scratch surfaces for attribution")
     cli.add_argument("--scratch-pixels", action="store_true", help="compare fresh and reused Vulkan blur surfaces")
+    cli.add_argument("--appearance-smoke", action="store_true", help="exercise and capture the new appearance controls")
+    cli.add_argument("--editor-only", action="store_true", help="repeat the continuous editor input route")
     cli.add_argument("--debug", action="store_true", help="record the production heavyweight diagnostics")
     cli.add_argument("--probe-loads-world", action="store_true", help="let a supplied legacy probe open the world")
     cli.add_argument("--expect-marker", help="require this completion line from a supplied replay probe")
@@ -176,6 +179,7 @@ def main():
     cli.add_argument("--width", type=int, default=1280)
     cli.add_argument("--height", type=int, default=720)
     cli.add_argument("--scale", type=int, default=3)
+    cli.add_argument("--fps-limit", type=int, choices=range(10, 261, 10), default=260)
     cli.add_argument("--validate-only", action="store_true")
     args = cli.parse_args()
 
@@ -219,6 +223,10 @@ def main():
         cli.error("The legacy probe requires a Fabric 1.20.1 or 1.21.1 client")
     if args.scratch_pixels and (args.backend != "vulkan" or not args.modern_probe):
         cli.error("The scratch pixel check needs the modern Vulkan probe")
+    if args.appearance_smoke and not args.modern_probe:
+        cli.error("The appearance smoke check needs the modern probe")
+    if args.editor_only and (not args.modern_probe or args.appearance_smoke or args.startup_only):
+        cli.error("The editor-only route requires the modern probe without another short route")
     if args.backend == "vulkan" and version not in {"26.2", "26.3"}:
         cli.error("Select an installed 26.2 or 26.3 profile for Vulkan")
 
@@ -248,6 +256,8 @@ def main():
             f"-Datomchat.r3.replay.backend={args.backend}",
             f"-Datomchat.r3.replay.startupOnly={str(args.startup_only).lower()}",
             f"-Datomchat.r3.replay.scratchPixels={str(args.scratch_pixels).lower()}",
+            f"-Datomchat.r3.replay.appearanceSmoke={str(args.appearance_smoke).lower()}",
+            f"-Datomchat.r3.replay.editorOnly={str(args.editor_only).lower()}",
             f"-Datomchat.r3.replay.gpuTimestamps={str(args.gpu_timestamps).lower()}",
             f"-Datomchat.replay.legacyVulkanBlur={str(args.legacy_vulkan_blur).lower()}"]
     if args.v098_fixture is not None:
@@ -271,7 +281,7 @@ def main():
                                     gl_bindings_probe=args.gl_bindings_probe))
     if args.modern_probe or args.legacy_smoke:
         mods.append(build_probe(java, output, [*classpath, *mods], version, args.library, args.scratch_pixels,
-                               args.legacy_smoke))
+                               args.legacy_smoke, args.appearance_smoke))
     native_classpath(classpath, natives)
     for mod in mods:
         shutil.copyfile(mod, output / "mods" / mod.name)
@@ -284,6 +294,11 @@ def main():
     configuration = json.loads(args.config.read_text(encoding="utf-8-sig")) if args.config else {}
     configuration.update(debug=args.debug, chatHudEnabled=True, chatHudTimedExit=False, chatHistoryEnabled=False,
                          diagnosticMeasureOnly=False, graphicsQuality="BALANCED")
+    if args.appearance_smoke:
+        configuration.update(animationEnabled=False, halfScreenMode=False, panelWidthAutomatic=False,
+                             panelHeightAutomatic=False, panelWidth=660, panelHeight=390,
+                             panelPositionCustom=True, panelPositionX=.5, panelPositionY=.5,
+                             uiScale=1, contentScale=1, contentWidthFraction=.2)
     settings_config = output / "config/atomchat/atomchat-client.json"
     settings_config.write_text(json.dumps(configuration, sort_keys=True), encoding="utf-8")
     (output / "atomchat/client/onboarding.json").write_text(
@@ -291,14 +306,15 @@ def main():
     )
     (output / "options.txt").write_text(
         f'preferredGraphicsBackend:"{args.backend}"\n'
-        f"enableVsync:false\nmaxFps:260\nguiScale:{args.scale}\nrenderDistance:5\nsimulationDistance:5\n"
+        f"enableVsync:false\nmaxFps:{args.fps_limit}\nguiScale:{args.scale}\nrenderDistance:5\nsimulationDistance:5\n"
         'pauseOnLostFocus:false\nautoJump:false\nbobView:false\nrenderClouds:"false"\n'
         "soundCategory_music:0.0\nsoundCategory_master:0.0\nskipMultiplayerWarning:true\n",
         encoding="utf-8",
     )
     (output / "run.json").write_text(json.dumps({
         "version": version, "mainClass": manifest["mainClass"], "requested_backend": args.backend,
-        "java": str(java), "debug": args.debug, "gpu_timestamps": args.gpu_timestamps, "legacy_vulkan_blur": args.legacy_vulkan_blur, "width": args.width, "height": args.height, "scale": args.scale,
+        "editor_only": args.editor_only,
+        "java": str(java), "debug": args.debug, "gpu_timestamps": args.gpu_timestamps, "legacy_vulkan_blur": args.legacy_vulkan_blur, "width": args.width, "height": args.height, "scale": args.scale, "fps_limit": args.fps_limit,
         "fixture_sha256": fixture_digest(fixture),
         "config_sha256": digest(settings_config),
         "chat_sha256": digest(args.chat),

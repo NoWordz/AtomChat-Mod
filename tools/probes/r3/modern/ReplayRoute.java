@@ -23,13 +23,17 @@ import net.minecraft.network.chat.Component;
 
 public final class ReplayRoute {
     private static final boolean STARTUP_ONLY = Boolean.getBoolean("atomchat.r3.replay.startupOnly");
+    private static final boolean APPEARANCE_SMOKE = Boolean.getBoolean("atomchat.r3.replay.appearanceSmoke");
+    private static final boolean EDITOR_ONLY = Boolean.getBoolean("atomchat.r3.replay.editorOnly");
     private static final String IMAGE_URL = "https://fixture.invalid/atomchat-r3.png";
     private static final KeyEvent OPEN_KEY = new KeyEvent(InputConstants.KEY_Y, 0, 0);
     private static final KeyEvent ACCEPT_KEY = new KeyEvent(InputConstants.KEY_RETURN, 0, 0);
-    private static final Mode[] ROUTE = {
+    private static final Mode[] ROUTE = EDITOR_ONLY
+            ? new Mode[]{Mode.COLD_OPEN, Mode.EDITOR, Mode.HOT_OPEN, Mode.EDITOR}
+            : new Mode[]{
         Mode.COLD_OPEN, Mode.STEADY, Mode.NAVIGATION, Mode.EDITOR, Mode.HUD, Mode.HOT_OPEN, Mode.MEDIA,
         Mode.NAVIGATION, Mode.EDITOR, Mode.HUD, Mode.HOT_OPEN, Mode.HUD, Mode.HOT_OPEN
-    };
+            };
 
     private static Mode mode = Mode.WARMUP;
     private static long frameStart;
@@ -42,6 +46,7 @@ public final class ReplayRoute {
     private static long worldReadyAt;
     private static int route;
     private static int action;
+    private static String editorDragScope;
     private static AtomChatScreen panel;
 
     enum Mode {
@@ -72,11 +77,26 @@ public final class ReplayRoute {
             worldReadyAt = now;
             entered = now;
         }
+        if (APPEARANCE_SMOKE) {
+            advanceAppearance(client, now);
+            return;
+        }
         if (lastFrame != 0L) sample("frame_interval", lastFrame, now);
         lastFrame = now;
         advance(client, now);
         layerDrawnThisFrame = false;
         frameStart = System.nanoTime();
+    }
+
+    private static void advanceAppearance(Minecraft client, long now) {
+        try {
+            Class.forName("atomchatreplay.AppearanceSmoke").getDeclaredMethod("advance", Minecraft.class, long.class)
+                    .invoke(null, client, now);
+        } catch (java.lang.reflect.InvocationTargetException failure) {
+            throw new IllegalStateException("Appearance smoke failed", failure.getCause());
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Appearance smoke probe is missing", failure);
+        }
     }
 
     public static void end() {
@@ -115,6 +135,7 @@ public final class ReplayRoute {
     }
 
     private static void advance(Minecraft client, long now) {
+        editorDragScope = null;
         if (mode == Mode.HUD && now >= actionAt) {
             if (action < 6) {
                 client.gui.hud.getChat().addClientSystemMessage(Component.literal("HUD replay message " + action + " — 测试"));
@@ -126,9 +147,9 @@ public final class ReplayRoute {
                 EditorRoute.open(panel);
                 actionAt = now + 550_000_000L;
                 action++;
-            } else if (action <= 27) {
-                EditorRoute.moveOrResize(client, panel, action - 1);
-                actionAt = now + 120_000_000L;
+            } else if (action <= EditorRoute.EVENT_COUNT) {
+                editorDragScope = EditorRoute.moveOrResize(client, panel, action - 1);
+                actionAt = now + 16_000_000L;
                 action++;
             }
         } else if (mode == Mode.NAVIGATION && now >= actionAt) {
@@ -141,7 +162,7 @@ public final class ReplayRoute {
             panel = opened;
             sample("screen_present_at_frame_start", entered, now);
         }
-        if (now - entered < mode.duration) return;
+        if (now - entered < mode.duration || mode == Mode.EDITOR && action <= EditorRoute.EVENT_COUNT) return;
         if ((mode == Mode.COLD_OPEN || mode == Mode.HOT_OPEN) && (panel == null || !openDrawn)) {
             throw new IllegalStateException("The production open-key path did not paint a settled AtomChat panel");
         }
@@ -207,6 +228,7 @@ public final class ReplayRoute {
 
     public static void layerDrawn(long started, long ended) {
         sample("atomchat_layer", started, ended);
+        if (editorDragScope != null) sample(editorDragScope, started, ended);
         layerDrawnThisFrame = true;
     }
 
