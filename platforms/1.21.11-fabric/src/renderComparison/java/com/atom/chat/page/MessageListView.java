@@ -88,6 +88,11 @@ public final class MessageListView {
     }
 
     public record MessageTextLine(ChatMessage message, int line, String text, float x, float y, float height, RichLine richLine) {
+        public boolean contains(double mouseX, double mouseY) {
+            if (mouseX < x || mouseY < y || mouseY > y + height) return false;
+            var font = FontManager.font(message.isSystem() ? UiTokens.FONT_QUOTE : UiTokens.FONT_BODY);
+            return mouseX <= x + RichTextRenderer.width(font, richLine);
+        }
     }
 
     public record MessageHit(ChatMessage message, int index, float x, float y, float maxWidth, float bottom,
@@ -818,10 +823,7 @@ public final class MessageListView {
                 continue;
             }
             for (MessageTextLine line : textLinesForHit(hit)) {
-                float lineRight = line.x() + RichTextRenderer.width(
-                        FontManager.font(line.message().isSystem() ? UiTokens.FONT_QUOTE : UiTokens.FONT_BODY),
-                        line.richLine());
-                if (mx >= line.x() && mx <= lineRight && my >= line.y() && my <= line.y() + line.height()) {
+                if (line.contains(mx, my)) {
                     int ch = charAtLine(line, mx);
                     boolean changed = !line.message().sameAs(selectionFocusMessage)
                             || ch != selectionFocusChar || line.line() != selectionFocusLine;

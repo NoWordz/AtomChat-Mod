@@ -5178,10 +5178,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
                 if (button == 0) {
                     List<MessageListView.MessageTextLine> textLines = messageListView.textLinesForHit(hit);
                     for (MessageListView.MessageTextLine line : textLines) {
-                        float lineRight = line.x() + SkiaFontRenderer.getStringWidth(
-                                FontManager.font(line.message().isSystem() ? UiTokens.FONT_QUOTE : UiTokens.FONT_BODY),
-                                line.text());
-                        if (mx >= line.x() && mx <= lineRight && my >= line.y() && my <= line.y() + line.height()) {
+                        if (line.contains(mx, my)) {
                             // Remember any clickable run under the mouse before the
                             // selection anchor is armed. Dragging from this point will
                             // select text instead of firing the click; a clean click

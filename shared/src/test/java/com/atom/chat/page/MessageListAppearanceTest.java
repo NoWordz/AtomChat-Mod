@@ -12,6 +12,7 @@ import com.atom.chat.pack.ServerPackStore;
 import com.atom.chat.platform.Platform;
 import com.atom.chat.render.PublicChatAvatarPaint;
 import com.atom.chat.render.RichTextRenderer;
+import com.atom.chat.render.SkiaFontRenderer;
 import com.atom.chat.text.RichText;
 import com.atom.chat.ui.ScrollController;
 import com.atom.chat.ui.UiLayout;
@@ -186,6 +187,33 @@ class MessageListAppearanceTest {
             assertTrue(selectionInk);
             assertTrue(badgeInk);
         } finally {
+            view.dispose();
+        }
+    }
+
+    @Test void markdownSelectionUsesThePaintedRichTextWidth() {
+        boolean wasEnabled = config.markdownMode;
+        config.markdownMode = true;
+        String heading = "Bold heading";
+        var view = new MessageListView(HOST, (url, visible) -> null);
+        try (var target = Surface.makeRasterN32Premul(430, 430)) {
+            draw(view, target, List.of(message("# " + heading, false, "Player")), new ScrollController());
+            var hit = view.hits().get(0);
+            var line = view.textLinesForHit(hit).get(0);
+            assertEquals(heading, line.text());
+            var font = FontManager.font(UiTokens.FONT_BODY);
+            float literalRight = line.x() + SkiaFontRenderer.getStringWidth(font, line.text());
+            float richRight = line.x() + RichTextRenderer.width(font, line.richLine());
+            assertTrue(richRight > literalRight, "the bold heading extends past the old plain text hit area");
+            float middleY = line.y() + line.height() / 2;
+            float tail = Math.nextDown(richRight);
+            assertTrue(line.contains(tail, middleY));
+            assertFalse(line.contains(Math.nextUp(richRight), middleY));
+            view.beginSelection(hit, line, tail);
+            view.dragSelection(line.x(), middleY);
+            assertEquals(heading, view.copySelection());
+        } finally {
+            config.markdownMode = wasEnabled;
             view.dispose();
         }
     }
