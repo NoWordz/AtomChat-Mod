@@ -193,6 +193,8 @@ public final class ChatHudRenderer {
     private long fontEpoch = -1L;
     private long cardStateRevision = -1L, compactRendererRevision = -1L;
     private float layoutWidth;
+    private float markdownViewportHeight;
+    private boolean lastMarkdownMode;
     private float layoutAvatarInset;
     private float inlineItemGap;
     private String layoutOwnName, layoutUnknownName, layoutImageLabel;
@@ -409,7 +411,10 @@ public final class ChatHudRenderer {
         long currentFontEpoch = NativeFontRenderer.epoch();
         long currentCardState = CardStateStore.revision();
         long currentCompactRenderer = CardRenderRegistry.hudRevision();
-        boolean invalidateLayout = currentCardState != cardStateRevision || currentCompactRenderer != compactRendererRevision
+        float availableHeight = Math.min(viewport.height(), viewport.bottom());
+        boolean markdown = config.markdownMode;
+        boolean invalidateLayout = markdown != lastMarkdownMode || (markdown && markdownViewportHeight != availableHeight)
+                || currentCardState != cardStateRevision || currentCompactRenderer != compactRendererRevision
                 || lastShareCardsEnabled != config.shareCardsEnabled || lastImagesEnabled != config.imageMessagesEnabled
                 || fontEpoch != currentFontEpoch || layoutWidth != viewport.width() || layoutBodyFont != bodyFont
                 || layoutNameFont != nameFont || layoutCapsuleFont != capsuleFont || inlineItemGap != UiTokens.INLINE_ITEM_GAP
@@ -425,6 +430,8 @@ public final class ChatHudRenderer {
             layoutNameFont = nameFont;
             layoutCapsuleFont = capsuleFont;
             layoutWidth = viewport.width();
+            markdownViewportHeight = availableHeight;
+            lastMarkdownMode = markdown;
             layoutAvatarInset = avatarInset;
             inlineItemGap = UiTokens.INLINE_ITEM_GAP;
             layoutOwnName = ownName;
@@ -458,7 +465,7 @@ public final class ChatHudRenderer {
             if (maxBubbleWidth <= 0F) break;
             Measured candidate = layout(message, system ? capsuleFont : bodyFont, nameFont,
                     ownName, unknownName, imageLabel, system ? UiTokens.SYSTEM_BUBBLE_PAD_Y : UiTokens.BUBBLE_PAD_Y, maxBubbleWidth,
-                    config.shareCardsEnabled, config.imageMessagesEnabled);
+                    config.shareCardsEnabled, config.imageMessagesEnabled, markdown, availableHeight);
             float next = minimumPile + minimumHeight(candidate, false, minPlayerHeight);
             boolean grouped = false;
             if (!measuredRows.isEmpty()) {
@@ -549,10 +556,13 @@ public final class ChatHudRenderer {
     }
 
     private Measured layout(ChatMessage message, Font font, Font nameFont, String ownName, String unknownName,
-                            String imageLabel, float padY, float maxBubbleWidth, boolean shareCardsEnabled, boolean imagesEnabled) {
+                            String imageLabel, float padY, float maxBubbleWidth, boolean shareCardsEnabled, boolean imagesEnabled,
+                            boolean markdown, float availableHeight) {
         Measured cached = layouts.get(message);
         if (cached != null) return cached;
-        RichText body = MessagePaint.body(message);
+        RichText projected = MessagePaint.markdownBody(message, markdown);
+        boolean formatted = projected != message.getContentRich();
+        RichText body = MessagePaint.body(message, projected);
         String content = message.getContentRich().getString();
         ImageCode.Meta image = null;
         boolean imagePlaceholder = !message.isSystem() && ImageCode.contains(content);
@@ -583,13 +593,21 @@ public final class ChatHudRenderer {
         maxBubbleWidth = Math.max(1F, maxBubbleWidth - repeatLane);
         float textInset = CompactCardPaint.textInset(card, maxBubbleWidth);
         float textWidth = Math.max(1F, maxBubbleWidth - textInset - UiTokens.BUBBLE_PAD);
-        List<RichLine> lines = MessagePaint.hudLine(body, font, textWidth);
+        float lineHeight = SkiaFontRenderer.getHeight(font);
+        List<RichLine> lines = formatted
+                ? MessagePaint.hudMarkdownLines(body, font, textWidth,
+                        availableHeight - (message.isSystem() ? 0F : UiTokens.NAME_BAND) - quoteHeight(message) - padY, lineHeight)
+                : MessagePaint.hudLine(body, font, textWidth);
         List<RichLine> caption = MessagePaint.hudLine(name, nameFont, textWidth);
-        float bodyWidth = lines.isEmpty() ? 0F : RichTextRenderer.width(font, lines.get(0));
+        float bodyWidth = 0F;
+        boolean hasBodyItems = false;
+        for (var line : lines) {
+            bodyWidth = Math.max(bodyWidth, RichTextRenderer.width(font, line));
+            hasBodyItems |= line.parts().stream().anyMatch(part -> part.isItem());
+        }
         float nameWidth = caption.isEmpty() ? 0F : RichTextRenderer.width(nameFont, caption.get(0));
         float bubbleWidth = Math.min(maxBubbleWidth, Math.max(UiTokens.BUBBLE_MIN_W, bodyWidth + textInset + UiTokens.BUBBLE_PAD));
-        float lineHeight = SkiaFontRenderer.getHeight(font);
-        float bubbleHeight = lineHeight + padY;
+        float bubbleHeight = lineHeight * Math.max(1, lines.size()) + padY;
         if (card != null) {
             if (CompactCardPaint.showsNativeItem(card, maxBubbleWidth)) {
                 bubbleWidth = Math.min(maxBubbleWidth, Math.max(bubbleWidth, textInset + UiTokens.BUBBLE_PAD * 2));
@@ -602,7 +620,7 @@ public final class ChatHudRenderer {
         }
         float quoteHeight = quoteHeight(message);
         boolean hasItems = CompactCardPaint.showsNativeItem(card, bubbleWidth)
-                || !lines.isEmpty() && lines.get(0).parts().stream().anyMatch(part -> part.isItem());
+                || hasBodyItems;
         hasItems |= !caption.isEmpty() && caption.get(0).parts().stream().anyMatch(part -> part.isItem());
         List<RichLine> quote = List.of();
         float quoteWidth = 0F;

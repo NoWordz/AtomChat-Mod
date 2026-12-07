@@ -197,7 +197,10 @@ public final class SettingsCatalog {
                             v -> AtomChatConfig.get().funEffectsEnabled = v),
                     new SettingsItem("experimental_effects", "atomchat.settings.experimental.enabled", "atomchat.settings.experimental.enabled.desc",
                             () -> AtomChatConfig.get().experimentalEffectsEnabled,
-                            v -> AtomChatConfig.get().experimentalEffectsEnabled = v));
+                            v -> AtomChatConfig.get().experimentalEffectsEnabled = v),
+                    new SettingsItem("markdown_mode", "atomchat.settings.experimental.markdown",
+                            "atomchat.settings.experimental.markdown.desc", () -> AtomChatConfig.get().markdownMode,
+                            v -> AtomChatConfig.get().markdownMode = v));
             case PRIVACY -> List.of(
                     new SettingsItem("hideBlocked",
                             "atomchat.settings.privacy.hide",

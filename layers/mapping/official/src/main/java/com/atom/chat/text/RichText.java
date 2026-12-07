@@ -108,6 +108,18 @@ public final class RichText {
         return of(Component.literal(text));
     }
 
+    RichText withPresentationRuns(List<RichRun> visible) {
+        return new RichText(visible, rootStyle);
+    }
+
+    static Style markdownMonospace(Style style) {
+        return style.withFont(net.minecraft.resources.ResourceLocation.tryParse("minecraft:uniform"));
+    }
+
+    static Style markdownLink(Style style, java.net.URI uri) {
+        return style.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, uri.toString())).withUnderlined(true);
+    }
+
     public static RichText empty() {
         return new RichText(List.of(), Style.EMPTY);
     }

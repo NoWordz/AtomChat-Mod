@@ -1154,7 +1154,7 @@ public final class SettingsSectionPage {
                 addGroup(rows, "atomchat.settings.group.chat.fun",
                         () -> addSwitches(rows, SettingsSection.CHAT, "fun_effects"));
                 addGroup(rows, "atomchat.settings.group.chat.experimental",
-                        () -> addSwitches(rows, SettingsSection.CHAT, "experimental_effects"));
+                        () -> addSwitches(rows, SettingsSection.CHAT, "experimental_effects", "markdown_mode"));
             }
             default -> {
                 addSwitches(rows, SettingsSection.CHAT, "enabled");

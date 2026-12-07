@@ -4,7 +4,9 @@ import com.atom.chat.api.ui.AppearanceUi;
 import com.atom.chat.chat.ChatMessage;
 import com.atom.chat.chat.MentionHighlighter;
 import com.atom.chat.chat.OwnIdentity;
+import com.atom.chat.config.AtomChatConfig;
 import com.atom.chat.image.PlayerAvatar;
+import com.atom.chat.text.MarkdownPresentation;
 import com.atom.chat.text.RichText;
 import com.atom.chat.text.RichTextLayout.RichLine;
 import com.atom.chat.ui.AtomChatAppearance;
@@ -63,7 +65,16 @@ public final class MessagePaint {
     }
 
     public static RichText body(ChatMessage message) {
-        RichText content = message.getContentRich();
+        return body(message, markdownBody(message, AtomChatConfig.markdownModeActive()));
+    }
+
+    static RichText markdownBody(ChatMessage message, boolean enabled) {
+        RichText original = message.getContentRich();
+        return enabled && !message.hasCard() && !message.isDeleted()
+                ? MarkdownPresentation.project(original) : original;
+    }
+
+    static RichText body(ChatMessage message, RichText content) {
         if (message.isSystem()) return content;
         String own = OwnIdentity.bareName();
         return own == null || own.isBlank() ? content
@@ -92,6 +103,17 @@ public final class MessagePaint {
         var lines = oneLine(text, font, width);
         // The HUD must fit even when its remaining text lane cannot hold an ellipsis.
         return !lines.isEmpty() && RichTextRenderer.width(font, lines.get(0)) > width ? List.of() : lines;
+    }
+
+    static List<RichLine> hudMarkdownLines(RichText text, Font font, float width, float height, float advance) {
+        var lines = RichTextRenderer.wrapFor(text, font, width);
+        int limit = Math.max(1, (int) (height / advance));
+        if (lines.size() <= limit) return lines;
+        var visible = new java.util.ArrayList<>(lines.subList(0, limit - 1));
+        var last = lines.get(limit - 1);
+        var ellipsized = RichText.concat(text.slice(last.textStart(), last.textEnd()), RichText.literal("…"));
+        visible.addAll(hudLine(ellipsized, font, width));
+        return List.copyOf(visible);
     }
 
     public static float quoteTextInset() {

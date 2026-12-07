@@ -7,6 +7,19 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SettingsTabDefaultsTest {
+    @Test void markdownIsOffByDefaultAndResetsOnlyWithTheAdvancedTab() {
+        var config = new AtomChatConfig();
+        assertFalse(config.markdownMode);
+        assertTrue(SettingsTabDefaults.fieldNames(SettingsSection.CHAT, "effects").contains("markdownMode"));
+        config.markdownMode = true;
+        config.experimentalEffectsEnabled = false;
+        assertTrue(SettingsTabDefaults.reset(config, SettingsSection.CHAT, "notify", () -> true));
+        assertTrue(config.markdownMode);
+        assertFalse(SettingsTabDefaults.reset(config, SettingsSection.CHAT, "effects", () -> false));
+        assertTrue(config.markdownMode);
+        assertTrue(SettingsTabDefaults.reset(config, SettingsSection.CHAT, "effects", () -> true));
+        assertFalse(config.markdownMode);
+    }
     @Test void materialRestoresItsWholeTabAndLeavesOtherTabsAndPersonalDataAlone() {
         var config = new AtomChatConfig();
         config.blurStrength = .5F; config.blurEnabled = false;

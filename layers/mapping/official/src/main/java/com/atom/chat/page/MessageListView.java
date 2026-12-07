@@ -629,12 +629,15 @@ public final class MessageListView {
     /** Cached wrap; see {@link #layoutCache}. */
     private long messageRevision = -1;
     private long fontEpoch = -1;
+    private boolean markdownMode;
     public void redactNativeMessages(){refreshFontEpoch();}
     private void refreshFontEpoch() {
         long current = com.atom.chat.render.NativeFontRenderer.epoch();
         long revision=com.atom.chat.chat.NativeMessageSync.revision();
-        if (fontEpoch == current && messageRevision==revision) return;
-        if(messageRevision!=revision){
+        boolean markdown = AtomChatConfig.markdownModeActive();
+        if (fontEpoch == current && messageRevision == revision && markdownMode == markdown) return;
+        if (messageRevision != revision || markdownMode != markdown) {
+            markdownMode = markdown;
             preparedMessages=null;preparedScroll=null;
             messageRevision=revision;clearMessageHits();clickableSpans.clear();currentMessages=List.of();
             clearSelection();highlightMessage=null;kindCache.clear();heightList=null;reactionChips.begin(0,0,0,0);

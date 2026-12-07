@@ -519,6 +519,9 @@ public class AtomChatConfig {
     public boolean feedbackPanelEnabled = true;
     public boolean funEffectsEnabled = true;
     public boolean experimentalEffectsEnabled = false;
+
+    /** Local opt-in interpretation of message bodies at presentation time. */
+    public boolean markdownMode = false;
     /**
      * User-defined quick phrases, shown in the chat composer's phrase panel.
      * Clicking one inserts it into the input box (never sends it straight
@@ -622,6 +625,11 @@ public class AtomChatConfig {
     public static GraphicsQuality activeGraphicsQuality() {
         AtomChatConfig current = instance;
         return current == null ? GraphicsQuality.ULTRA : current.graphicsQuality;
+    }
+
+    public static boolean markdownModeActive() {
+        AtomChatConfig current = instance;
+        return current != null && current.markdownMode;
     }
 
     public static boolean diagnosticsEnabled() {
