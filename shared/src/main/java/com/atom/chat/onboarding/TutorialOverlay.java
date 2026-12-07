@@ -21,7 +21,8 @@ public final class TutorialOverlay {
     private UiLayout.Rect customTarget,viewport;
     private TutorialAnchor customShape;
     private String cachedBody;
-    private float cachedWidth,bodyScroll,maxBodyScroll,progress;
+    private float cachedWidth,progress;
+    private final ScrollController bodyScroll = new ScrollController(false);
     private java.util.List<String> bodyLines=java.util.List.of();
     private long textLayoutBuilds;
     private final ConfirmationSurface.Button[] buttons={new ConfirmationSurface.Button(),new ConfirmationSurface.Button(),new ConfirmationSurface.Button(),new ConfirmationSurface.Button()};
@@ -31,12 +32,13 @@ public final class TutorialOverlay {
     public TutorialLayout geometry(){return geometry;}
     public void press(int index){buttons[index].press();}
     public void hold(int index,boolean held){buttons[index].hold(held);}
-    public void reset(){geometry=null;bodyScroll=0;progress=0;}
+    public void reset(){geometry=null;bodyScroll.reset();progress=0;}
     public void close(){reset();focus.clear();}
     public long textLayoutBuildCount(){return textLayoutBuilds;}
     public boolean scroll(float x,float y,double amount){
         if(geometry==null||!geometry.card().contains(x,y))return false;
-        bodyScroll=Math.max(0,Math.min(maxBodyScroll,bodyScroll-(float)amount*UiTokens.DIALOG_LINE_HEIGHT));return true;
+        bodyScroll.wheelBy(-(float)amount*UiTokens.DIALOG_LINE_HEIGHT);
+        return true;
     }
     public void render(Canvas canvas,TutorialSession session,UiLayout layout,UiLayout root,UiLayout.Rect chrome,Function<String,String> tr,float mx,float my){render(canvas,session,layout,root,chrome,tr,mx,my,16);}
     public void render(Canvas canvas,TutorialSession session,UiLayout layout,UiLayout root,UiLayout.Rect chrome,Function<String,String> tr,float mx,float my,float dt){
@@ -92,9 +94,10 @@ public final class TutorialOverlay {
                 text(canvas,FontManager.font(UiTokens.SETTINGS_TILE_TITLE),title,box.x()+pad,box.y()+pad+line/2,textWidth,0xFFFFFFFF);
                 text(canvas,font,(session.index()+1)+" / "+session.count(),box.x()+pad,box.y()+pad+line*1.5f,textWidth,0xFFB9C3D2);
                 float top=box.y()+pad+line*2,bottom=geometry.buttons().get(0).y()-UiTokens.BUTTON_GAP;
-                maxBodyScroll=Math.max(0,bodyLines.size()*line-Math.max(0,bottom-top));bodyScroll=Math.min(bodyScroll,maxBodyScroll);
+                bodyScroll.setContent(bodyLines.size()*line,Math.max(0,bottom-top));
+                bodyScroll.updateAnimation(UiStagger.frameTimeMillis());
                 int clip=canvas.save();CornerGeometry.clip(canvas,box.x()+pad,top,textWidth,Math.max(0,bottom-top),0);
-                float y=top+line/2-bodyScroll;for(var value:bodyLines){text(canvas,font,value,box.x()+pad,y,textWidth,0xFFB9C3D2);y+=line;}canvas.restoreToCount(clip);
+                float y=top+line/2-bodyScroll.getScrollY();for(var value:bodyLines){text(canvas,font,value,box.x()+pad,y,textWidth,0xFFB9C3D2);y+=line;}canvas.restoreToCount(clip);
                 boolean last=session.index()==session.count()-1;
                 for(int i=0;i<4;i++) {
                     String key=switch(i){case 0->"previous";case 1->last?"finish_restore":"next";case 2->last?"keep":"skip";default->"exit";};

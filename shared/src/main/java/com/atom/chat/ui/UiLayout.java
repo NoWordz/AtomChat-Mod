@@ -28,6 +28,7 @@ public final class UiLayout {
     public final float panelY;
     public final float panelW;
     public final float panelH;
+    private final Rect content;
     /** Extra height currently added to the input bar while the text wraps. */
     public final float inputExtraH;
     /** Reserved height for the reply banner (0 when no quote is pending). */
@@ -58,14 +59,15 @@ public final class UiLayout {
     /** Vertical center of the input text's FIRST visible line. */
     public final float inputTextCenterY;
 
-    private UiLayout(float panelX, float panelY, float panelW, float panelH, float inputExtraH, float replyH, Mode mode, boolean docked) {
-        this(panelX, panelY, panelW, panelH, inputExtraH, replyH, mode, docked, 0);
-    }
-    private UiLayout(float panelX, float panelY, float panelW, float panelH, float inputExtraH, float replyH, Mode mode, boolean docked, float statusH) {
+    private UiLayout(float panelX, float panelY, float panelW, float panelH, float inputExtraH, float replyH,
+                     Mode mode, boolean docked, float statusH, float contentWidth) {
         this.panelX = panelX;
         this.panelY = panelY;
         this.panelW = panelW;
         this.panelH = panelH;
+        float contentW = Math.min(panelW, contentWidth);
+        float contentX = panelX + (panelW - contentW) * 0.5F;
+        this.content = new Rect(contentX, panelY, contentW, panelH);
         this.inputExtraH = Math.max(0.0F, inputExtraH);
         this.replyH = Math.max(0.0F, replyH);
 
@@ -73,8 +75,8 @@ public final class UiLayout {
         // mirrors PANEL_BOTTOM_PAD so top and bottom breathing space match.
         float chromePad = docked ? 0F : UiTokens.LIST_PAD_X;
         float bottomPad = docked ? 0F : UiTokens.PANEL_BOTTOM_PAD;
-        this.header = new Rect(panelX + chromePad, panelY + bottomPad,
-                panelW - chromePad * 2.0F, UiTokens.HEADER_HEIGHT);
+        this.header = new Rect(contentX + chromePad, panelY + bottomPad,
+                contentW - chromePad * 2.0F, UiTokens.HEADER_HEIGHT);
         float listTop = this.header.bottom() + UiTokens.PANEL_TOP_GAP;
         // The message list's visible area ends at the CURRENT input bar top, so
         // when the draft wraps to a second line the list gives up exactly the
@@ -82,7 +84,7 @@ public final class UiLayout {
         // the translucent composer — no images can ghost through it.
         customComposerButtons = mode == Mode.CHAT && ComposerUi.hasButtonLayoutEdits();
         var spacing = customComposerButtons ? ComposerUi.spacing() : null;
-        float controlW = Math.max(0.0F, panelW - chromePad * 2.0F
+        float controlW = Math.max(0.0F, contentW - chromePad * 2.0F
                 - UiTokens.EDGE_CONTROL_INSET - UiTokens.INPUT_ROW_PAD);
         int keysPerRow = Math.max(1, Math.min(3, (int) ((controlW + UiTokens.COMPOSER_KEY_GAP)
                 / (UiTokens.ACTION_BUTTON_SIZE + UiTokens.COMPOSER_KEY_GAP))));
@@ -91,16 +93,16 @@ public final class UiLayout {
                 + UiTokens.ACTION_BUTTON_SIZE > controlW;
         int extraButtonRows = separateSend ? (3 + keysPerRow - 1) / keysPerRow : 0;
         var buttons = spacing == null ? null : ComposerButtonLayout.resolve(
-                Math.max(0F, panelW - chromePad * 2F - spacing.leadingInset() - spacing.trailingInset()), spacing);
+                Math.max(0F, contentW - chromePad * 2F - spacing.leadingInset() - spacing.trailingInset()), spacing);
         float buttonExtraH = buttons != null ? buttons.extraHeight()
                 : extraButtonRows * (UiTokens.INPUT_ROW_H + UiTokens.COMPOSER_KEY_GAP);
         float inputH = UiTokens.INPUT_HEIGHT + this.inputExtraH + buttonExtraH;
         float inputY = panelY + panelH - inputH - bottomPad;
 
         this.tabBar = mode == Mode.ROOT
-                ? new Rect(panelX + chromePad,
+                ? new Rect(contentX + chromePad,
                 panelY + panelH - UiTokens.TAB_BAR_H - bottomPad,
-                panelW - chromePad * 2.0F,
+                contentW - chromePad * 2.0F,
                 UiTokens.TAB_BAR_H)
                 : new Rect(0, 0, 0, 0);
         float bottomOfContent = switch (mode) {
@@ -112,8 +114,8 @@ public final class UiLayout {
             // sides and the card can still grow under the hover spring.
             case DETAIL -> panelY + panelH - UiTokens.LIST_PAD_X;
         };
-        this.list = new Rect(listColumnX(panelX), listTop,
-                listColumnW(panelW),
+        this.list = new Rect(listColumnX(contentX), listTop,
+                listColumnW(contentW),
                 Math.max(0.0F, bottomOfContent - listTop));
 
         // Section chips share the tab bar's shape: a full-width bar of equal
@@ -126,13 +128,13 @@ public final class UiLayout {
 
         if (mode == Mode.CHAT) {
             float replyY = inputY - this.replyH - statusH;
-            this.searchStatus = new Rect(panelX + chromePad, inputY - statusH, panelW - chromePad * 2, statusH);
+            this.searchStatus = new Rect(contentX + chromePad, inputY - statusH, contentW - chromePad * 2, statusH);
             this.replyBar = this.replyH > 0.0F
-                    ? new Rect(panelX + chromePad, replyY,
-                    panelW - chromePad * 2.0F, this.replyH)
-                    : new Rect(panelX + chromePad, replyY, 0.0F, 0.0F);
-            this.inputBar = new Rect(panelX + chromePad, inputY,
-                    panelW - chromePad * 2.0F, inputH);
+                    ? new Rect(contentX + chromePad, replyY,
+                    contentW - chromePad * 2.0F, this.replyH)
+                    : new Rect(contentX + chromePad, replyY, 0.0F, 0.0F);
+            this.inputBar = new Rect(contentX + chromePad, inputY,
+                    contentW - chromePad * 2.0F, inputH);
 
             if (buttons == null) {
                 this.composerButtons = List.of();
@@ -307,10 +309,17 @@ public final class UiLayout {
     }
 
     public static UiLayout of(float panelX, float panelY, float panelW, float panelH, float inputExtraH, float replyH, boolean docked) {
-        return new UiLayout(panelX, panelY, panelW, panelH, inputExtraH, replyH, Mode.CHAT, docked);
+        return of(panelX, panelY, panelW, panelH, inputExtraH, replyH, docked, false);
     }
+
     public static UiLayout of(float panelX, float panelY, float panelW, float panelH, float inputExtraH, float replyH, boolean docked, boolean search) {
-        return new UiLayout(panelX, panelY, panelW, panelH, inputExtraH, replyH, Mode.CHAT, docked, search ? UiTokens.SEARCH_STATUS_HEIGHT : 0);
+        return of(panelX, panelY, panelW, panelH, inputExtraH, replyH, docked, search, panelW);
+    }
+
+    public static UiLayout of(float panelX, float panelY, float panelW, float panelH, float inputExtraH,
+                              float replyH, boolean docked, boolean search, float contentW) {
+        return new UiLayout(panelX, panelY, panelW, panelH, inputExtraH, replyH, Mode.CHAT, docked,
+                search ? UiTokens.SEARCH_STATUS_HEIGHT : 0, contentW);
     }
 
     public static UiLayout ofRoot(float panelX, float panelY, float panelW, float panelH) {
@@ -318,7 +327,11 @@ public final class UiLayout {
     }
 
     public static UiLayout ofRoot(float panelX, float panelY, float panelW, float panelH, boolean docked) {
-        return new UiLayout(panelX, panelY, panelW, panelH, 0.0F, 0.0F, Mode.ROOT, docked);
+        return ofRoot(panelX, panelY, panelW, panelH, docked, panelW);
+    }
+
+    public static UiLayout ofRoot(float panelX, float panelY, float panelW, float panelH, boolean docked, float contentW) {
+        return new UiLayout(panelX, panelY, panelW, panelH, 0.0F, 0.0F, Mode.ROOT, docked, 0, contentW);
     }
 
     /**
@@ -330,11 +343,20 @@ public final class UiLayout {
     }
 
     public static UiLayout ofDetail(float panelX, float panelY, float panelW, float panelH, boolean docked) {
-        return new UiLayout(panelX, panelY, panelW, panelH, 0.0F, 0.0F, Mode.DETAIL, docked);
+        return ofDetail(panelX, panelY, panelW, panelH, docked, panelW);
+    }
+
+    public static UiLayout ofDetail(float panelX, float panelY, float panelW, float panelH, boolean docked, float contentW) {
+        return new UiLayout(panelX, panelY, panelW, panelH, 0.0F, 0.0F, Mode.DETAIL, docked, 0, contentW);
     }
 
     public Rect rect() {
         return new Rect(panelX, panelY, panelW, panelH);
+    }
+
+    /** Centered width of the chrome and page body inside the panel shell. */
+    public Rect contentRect() {
+        return content;
     }
 
     /**

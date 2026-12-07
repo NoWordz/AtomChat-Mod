@@ -25,7 +25,7 @@ public final class SettingsTabDefaults {
                 "halfScreenMode", "halfScreenWidth", "halfScreenWidthCustomized",
                 "panelWidth", "panelHeight", "panelWidthAutomatic", "panelHeightAutomatic", "panelPositionCustom",
                 "panelPositionX", "panelPositionY", "uiScale",
-                "contentScale", "notificationHudPosition", "notificationHudOffsetX",
+                "contentScale", "contentWidthFraction", "notificationHudPosition", "notificationHudOffsetX",
                 "notificationHudOffsetY", "notificationHudScale", "hudIconEnabled",
                 "chatHudPosition", "chatHudOffsetX", "chatHudOffsetY")),
             Map.entry("APPEARANCE/interaction", List.of(

@@ -1195,7 +1195,7 @@ public final class SettingsSectionPage {
                 });
                 addGroup(rows, "atomchat.settings.group.appearance.layout", () -> {
                     addSwitches(rows, SettingsSection.APPEARANCE, "half_screen");
-                    addSliders(rows, SettingsSection.APPEARANCE, "width", "height", "scale", "contentscale");
+                    addSliders(rows, SettingsSection.APPEARANCE, "width", "height", "scale", "contentscale", "contentwidth");
                 });
             }
             case "interaction" -> {
@@ -2434,7 +2434,7 @@ public final class SettingsSectionPage {
         pointerStrip.animFrom = pointerStrip.scroll;
         pointerStrip.animStart = System.currentTimeMillis();
         pointerStrip.animActive = Math.abs(pointerStrip.target - pointerStrip.scroll) > 0.5F;
-        if (!Animations.enabled()) advanceStrip(pointerStrip, rect);
+        if (AtomChatConfig.performanceModeActive()) advanceStrip(pointerStrip, rect);
     }
 
     /** Glides the offset toward its target; a drag owns the offset directly. */
@@ -2444,13 +2444,13 @@ public final class SettingsSectionPage {
         if (strip.pressed) {
             return;
         }
-        if (!Animations.enabled()) {
+        if (AtomChatConfig.performanceModeActive()) {
             strip.scroll = strip.target;
             strip.animActive = false;
             return;
         }
         if (strip.animActive) {
-            float t = Math.min(1.0F, (System.currentTimeMillis() - strip.animStart) / 180.0F);
+            float t = Math.min(1.0F, (System.currentTimeMillis() - strip.animStart) / (float) UiMotion.SCROLL_WHEEL_MS);
             strip.scroll = clampScroll(strip.animFrom
                     + (strip.target - strip.animFrom) * Easing.easeOutCubic(t), max);
             if (t >= 1.0F) {

@@ -70,7 +70,8 @@ public final class ToolMenu {
 
     private boolean open, playersOpen, mentionAll;
     private int pressedRow = -1;
-    private float anim, scroll;
+    private float anim;
+    private final ScrollController scroll = new ScrollController(false);
     private float preferredWidth = UiTokens.TOOL_MENU_WIDTH;
     private List<PlayerRef> players = List.of();
     private final Map<Integer, Float> hover = new HashMap<>();
@@ -88,9 +89,9 @@ public final class ToolMenu {
         open = false;
         pressedRow = -1;
     }
-    public void back() { playersOpen = false; scroll = 0; hover.clear(); bounce.clear(); }
+    public void back() { playersOpen = false; scroll.reset(); hover.clear(); bounce.clear(); }
     public void showPlayers(List<PlayerRef> online, boolean canMentionAll) {
-        playersOpen = true; scroll = 0; refreshPlayers(online, canMentionAll); hover.clear(); bounce.clear();
+        playersOpen = true; scroll.reset(); refreshPlayers(online, canMentionAll); hover.clear(); bounce.clear();
     }
     void pressRow(int row) { pressedRow = row; }
     public void refreshPlayers(List<PlayerRef> online, boolean canMentionAll) {
@@ -119,7 +120,7 @@ public final class ToolMenu {
     public UiLayout.Rect paintedRow(UiLayout source, int row) {
         if (!open || playersOpen || row < 0 || row >= rows()) return null;
         var box = bounds(source);
-        var rect = new UiLayout.Rect(box.x(), box.y() + row * ToolLayout.MENU_ROW_H - scroll,
+        var rect = new UiLayout.Rect(box.x(), box.y() + row * ToolLayout.MENU_ROW_H - scroll.getScrollY(),
                 box.w(), ToolLayout.MENU_ROW_H);
         return ComposerPopupTransform.of(box, anim).paintedBounds(rect);
     }
@@ -127,17 +128,18 @@ public final class ToolMenu {
     public int hit(UiLayout source, float x, float y) {
         var box = bounds(source);
         var point = ComposerPopupTransform.of(box,anim).toLocal(x,y); x = point.x(); y = point.y();
-        return open && box.contains(x, y) ? Math.min(rows() - 1, (int) ((y - box.y() + scroll) / ToolLayout.MENU_ROW_H)) : -1;
+        return open && box.contains(x, y) ? Math.min(rows() - 1, (int) ((y - box.y() + scroll.getScrollY()) / ToolLayout.MENU_ROW_H)) : -1;
     }
     public void scroll(UiLayout source, double amount) {
-        scroll = Math.max(0, Math.min(Math.max(0, rows() * ToolLayout.MENU_ROW_H - bounds(source).h()),
-                scroll - (float) amount * ToolLayout.MENU_ROW_H));
+        scroll.setContent(rows() * ToolLayout.MENU_ROW_H, bounds(source).h());
+        scroll.wheelBy(-(float) amount * ToolLayout.MENU_ROW_H);
     }
     public void render(Canvas canvas, UiLayout source, float mx, float my, float dt, Function<String, String> tr) {
         anim = UiMotion.approach(anim, open ? 1 : 0, dt, Animations.ms(UiMotion.POPUP_MS));
         if (anim < .01F) return;
         var box = bounds(source);
-        scroll(source, 0);
+        scroll.setContent(rows() * ToolLayout.MENU_ROW_H, box.h());
+        scroll.updateAnimation(UiStagger.frameTimeMillis());
         canvas.save();
         // Same fade + .92 scale + downward offset as EmojiPanel/QuickPhrasePanel.
         boolean fading = anim < 1;
@@ -165,7 +167,8 @@ public final class ToolMenu {
     private void drawRows(Canvas canvas, UiLayout.Rect box, int hovered, float dt, Function<String, String> tr) {
         float cx = box.x() + box.w() / 2;
         var font = FontManager.font(UiTokens.FONT_BUTTON);
-        int first = Math.max(0, (int) (scroll / ToolLayout.MENU_ROW_H));
+        float offset = scroll.getScrollY();
+        int first = Math.max(0, (int) (offset / ToolLayout.MENU_ROW_H));
         int end = Math.min(rows(), first + (int) Math.ceil(box.h() / ToolLayout.MENU_ROW_H) + 1);
         for (int i = first; i < end; i++) {
             boolean disabled = playersOpen && i > 0 && !isMentionAll(i) && playerAt(i) == null;
@@ -173,7 +176,7 @@ public final class ToolMenu {
             hover.put(i, h);
             var spring = bounce.computeIfAbsent(i, key -> PressScale.bounce());
             spring.update(!disabled && i == hovered, !disabled && i == pressedRow, dt, Animations.enabled(), box.w());
-            float y = box.y() + i * ToolLayout.MENU_ROW_H - scroll, rowCy = y + ToolLayout.MENU_ROW_H / 2;
+            float y = box.y() + i * ToolLayout.MENU_ROW_H - offset, rowCy = y + ToolLayout.MENU_ROW_H / 2;
             MenuPopup.beginRowBounce(canvas, spring, cx, rowCy);
             try {
                 MenuPopup.drawRowWash(canvas, box.x(), y, box.w(), ToolLayout.MENU_ROW_H, h);

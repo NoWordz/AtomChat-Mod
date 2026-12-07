@@ -687,12 +687,12 @@ public final class ConversationListPage {
     }
 
     private static float cardX(UiLayout layout) {
-        return UiLayout.cardColumnX(layout.panelX);
+        return UiLayout.cardColumnX(layout.contentRect().x());
     }
 
     /** Width of a card; see {@link #cardX}. */
     private static float cardW(UiLayout layout) {
-        return UiLayout.cardColumnW(layout.panelW);
+        return UiLayout.cardColumnW(layout.contentRect().w());
     }
 
     /**

@@ -15,6 +15,9 @@ public final class ComposerSearch {
         Object searchScope();
         List<ChatMessage> searchMessages();
         boolean revealSearchMessage(ChatMessage message);
+        default boolean revealSearchMessage(ChatMessage message, boolean wheel) {
+            return revealSearchMessage(message);
+        }
         void highlightSearchMessage(ChatMessage message);
     }
     private final Host host;
@@ -72,23 +75,23 @@ public final class ComposerSearch {
         host.highlightSearchMessage(index >= 0 ? matches.get(index) : null);
     }
     public void move(int direction) {
-        move(direction, true);
+        move(direction, false);
     }
 
     void wheel(double amount) {
         // Matches run newest-to-oldest while the conversation puts newer rows below.
-        if (amount > 0) move(1, false);
-        else if (amount < 0) move(-1, false);
+        if (amount > 0) move(1, true);
+        else if (amount < 0) move(-1, true);
     }
 
-    private void move(int direction, boolean wrap) {
+    private void move(int direction, boolean fromWheel) {
         update();
         if (!active || matches.isEmpty()) return;
         int next = index + direction;
-        if (wrap) next = Math.floorMod(next, matches.size());
+        if (!fromWheel) next = Math.floorMod(next, matches.size());
         else if (next < 0 || next >= matches.size()) return;
         index = next;
-        if (!host.revealSearchMessage(matches.get(index))) { source = List.of(); update(); }
+        if (!host.revealSearchMessage(matches.get(index), fromWheel)) { source = List.of(); update(); }
         else host.highlightSearchMessage(matches.get(index));
     }
 }

@@ -52,6 +52,38 @@ class ScrollControllerTest {
     }
 
     @Test
+    void localWheelStepUsesChatCurveAndRetargetsFromThePaintedOffset() {
+        ScrollController scroll = new ScrollController(false);
+        scroll.setContent(300, 100);
+        scroll.wheelBy(32, 1_000);
+        assertEquals(0, scroll.getScrollY(), EPS);
+        assertEquals(32, scroll.getTarget(), EPS);
+        scroll.updateAnimation(1_090);
+        assertEquals(28, scroll.getScrollY(), EPS);
+
+        scroll.wheelBy(-12, 1_090);
+        assertEquals(28, scroll.getScrollY(), EPS);
+        scroll.updateAnimation(1_180);
+        assertEquals(21, scroll.getScrollY(), EPS);
+        scroll.updateAnimation(1_270);
+        assertEquals(20, scroll.getScrollY(), EPS);
+    }
+
+    @Test
+    void shrinkingContentDoesNotAnimatePastTheNewEnd() {
+        ScrollController scroll = new ScrollController(false);
+        scroll.setContent(300, 100);
+        scroll.wheelBy(140, 1_000);
+        scroll.updateAnimation(1_045);
+        scroll.setContent(150, 100);
+        scroll.updateAnimation(1_090);
+        assertTrue(scroll.getScrollY() <= 50);
+        assertEquals(50, scroll.getTarget(), EPS);
+        scroll.updateAnimation(1_180);
+        assertEquals(50, scroll.getScrollY(), EPS);
+    }
+
+    @Test
     void beginDragDragToEndDragClamps() {
         ScrollController scroll = new ScrollController();
         scroll.setContent(1000.0F, 200.0F);

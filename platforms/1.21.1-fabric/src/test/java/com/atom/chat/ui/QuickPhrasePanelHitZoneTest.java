@@ -4,6 +4,7 @@ package com.atom.chat.ui;
 import com.atom.lib.design.atomchat.UiTokens;
 import com.atom.chat.config.AtomChatConfig;
 import com.atom.chat.platform.Platform;
+import io.github.humbleui.skija.Surface;
 import io.github.humbleui.types.Rect;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -81,6 +82,37 @@ class QuickPhrasePanelHitZoneTest {
         }, () -> ACCENT);
         panel.open(); panel.update(UiMotion.POPUP_MS);
         return panel;
+    }
+
+    @Test
+    void scrollingOneRowUsesThePaintedOffsetForHitsDuringAndAfterTheGlide() throws Exception {
+        var config = AtomChatConfig.get();
+        var backup = List.copyOf(config.quickPhrases);
+        var quality = config.graphicsQuality;
+        config.graphicsQuality = com.atom.chat.config.GraphicsQuality.ULTRA;
+        config.quickPhrases.clear();
+        for (int i = 0; i <= QuickPhrasePanel.visibleRows(); i++) config.quickPhrases.add("phrase " + i);
+        try (Surface surface = Surface.makeRasterN32Premul(440, 820)) {
+            UiLayout layout = layout();
+            QuickPhrasePanel panel = panel();
+            Rect first = rowRect(layout, 0);
+            float x = first.getLeft() + first.getWidth() / 4F;
+            float y = first.getTop() + first.getHeight() / 4F;
+            long start = 1_000L;
+            UiStagger.atFrame(start, () -> {
+                panel.scroll(layout, -1);
+                panel.render(surface.getCanvas(), layout, -1, -1, 16);
+            });
+            assertEquals(0, panel.click(layout, x, y).index());
+            UiStagger.atFrame(start + 90L, () -> panel.render(surface.getCanvas(), layout, -1, -1, 16));
+            assertEquals(1, panel.click(layout, x, y).index());
+            UiStagger.atFrame(start + 180L, () -> panel.render(surface.getCanvas(), layout, -1, -1, 16));
+            assertEquals(1, panel.click(layout, x, y).index());
+        } finally {
+            config.quickPhrases.clear();
+            config.quickPhrases.addAll(backup);
+            config.graphicsQuality = quality;
+        }
     }
 
     @Test

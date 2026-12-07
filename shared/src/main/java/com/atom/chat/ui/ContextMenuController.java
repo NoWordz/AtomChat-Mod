@@ -153,7 +153,7 @@ public final class ContextMenuController<M> {
             PressScale.bounce(), PressScale.bounce()};
 
     private float anim;
-    private float scroll;
+    private final ScrollController scroll = new ScrollController(false);
     private Subject<M> lastSubject;
     private PlayerRef lastPlayer;
     private ContextMenuMode lastMode = ContextMenuMode.BUBBLE;
@@ -167,7 +167,7 @@ public final class ContextMenuController<M> {
     /** Opens the bubble menu on a message row. */
     public void openBubble(Subject<M> target, float menuX, float menuY) {
         mode = ContextMenuMode.BUBBLE;
-        scroll = 0F;
+        scroll.reset();
         subject = target;
         x = menuX;
         y = menuY;
@@ -176,7 +176,7 @@ public final class ContextMenuController<M> {
     /** Opens the avatar menu on a message row's sender. */
     public void openAvatar(Subject<M> target, float menuX, float menuY) {
         mode = ContextMenuMode.AVATAR;
-        scroll = 0F;
+        scroll.reset();
         subject = target;
         x = menuX;
         y = menuY;
@@ -185,7 +185,7 @@ public final class ContextMenuController<M> {
     /** Opens the player-card menu on a conversation row's player. */
     public void openPlayerCard(PlayerRef target, float menuX, float menuY) {
         mode = ContextMenuMode.PLAYER_CARD;
-        scroll = 0F;
+        scroll.reset();
         player = target;
         x = menuX;
         y = menuY;
@@ -374,7 +374,7 @@ public final class ContextMenuController<M> {
     }
 
     private float scrollFor(Bounds bounds, int count) {
-        return Math.min(scroll, maxScroll(bounds, count));
+        return Math.min(scroll.getScrollY(), maxScroll(bounds, count));
     }
 
     public boolean scrollAt(float x, float y, double amount) {
@@ -382,7 +382,8 @@ public final class ContextMenuController<M> {
         int count = resolveRows(mode, subject).size();
         Bounds bounds = bounds(count);
         if (rowAt(bounds, count, x, y) < 0 || maxScroll(bounds, count) == 0F) return false;
-        scroll = Math.max(0F, Math.min(maxScroll(bounds, count), scrollFor(bounds, count) - (float) amount * rowHeight()));
+        scroll.setContent(rowHeight() * count, bounds.h());
+        scroll.wheelBy(-(float) amount * rowHeight());
         return true;
     }
 
@@ -481,6 +482,8 @@ public final class ContextMenuController<M> {
         float my = logicalY(b, vmy);
         int count = menu.size();
         ensureMotionRows(count);
+        scroll.setContent(rowH * count, menuH);
+        scroll.updateAnimation(UiStagger.frameTimeMillis());
         float offset = scrollFor(b, count);
         int first = (int) (offset / rowH);
         int end = Math.min(count, (int) Math.ceil((offset + menuH) / rowH));

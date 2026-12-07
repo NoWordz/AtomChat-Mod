@@ -25,7 +25,8 @@ public final class ConfirmationDialog {
     private final ConfirmationSurface.Button[] buttons={new ConfirmationSurface.Button(),new ConfirmationSurface.Button()};
     private Runnable dismissAction;
     private float progress, pulse;
-    private float bodyScroll,maxBodyScroll,bodyLineHeight;
+    private final ScrollController bodyScroll = new ScrollController(false);
+    private float bodyLineHeight;
     private int pressed = -1;
     public boolean isActive() { return visible; }
     public boolean hasPendingAction() { return state.active(); }
@@ -34,7 +35,7 @@ public final class ConfirmationDialog {
         tutorial = false; dangerous = true; dismissAction = null;
         this.title = title; this.message = message; this.cancelLabel = cancelLabel; this.confirmLabel = confirmLabel;
         geometry = null; visible = true; prompt = new Object(); state.open(action);
-        pressed = -1; pulse = 0; bodyScroll = 0; maxBodyScroll = 0;
+        pressed = -1; pulse = 0; bodyScroll.reset();
     }
     public void openDangerous(String title,String message,String cancel,String confirm,Runnable action) {
         open(title,message,cancel,confirm,action);dangerous=true;
@@ -53,7 +54,8 @@ public final class ConfirmationDialog {
     public void reset() { state.cancel(); visible = false; progress = 0; geometry = null; }
     public boolean scroll(float x,float y,double amount) {
         if(!tutorial||geometry==null||!geometry.surface().contains(x,y))return false;
-        bodyScroll=Math.max(0,Math.min(maxBodyScroll,bodyScroll-(float)amount*bodyLineHeight));return true;
+        bodyScroll.wheelBy(-(float)amount*bodyLineHeight);
+        return true;
     }
     public void key(int key) {
         if (!state.active()) return;
@@ -142,9 +144,9 @@ public final class ConfirmationDialog {
                 CornerGeometry.clip(canvas, x, y, Math.max(0, box.w() - pad * 2),
                         Math.max(0, geometry.cancel().y() - y - pad / 2), 0);
                 float bodyHeight=Math.max(0,geometry.cancel().y()-y-pad/2);
-                maxBodyScroll=Math.max(0,lines.size()*lineHeight-bodyHeight);
-                bodyScroll=Math.max(0,Math.min(maxBodyScroll,bodyScroll));
-                y-=bodyScroll;
+                bodyScroll.setContent(lines.size()*lineHeight,bodyHeight);
+                bodyScroll.updateAnimation(UiStagger.frameTimeMillis());
+                y-=bodyScroll.getScrollY();
                 for (String line : lines) {
                     SkiaFontRenderer.drawText(canvas, bodyFont, line, x,
                             SkiaFontRenderer.centerBaselineY(bodyFont, y + lineHeight / 2), 0xFFB9C3D2);

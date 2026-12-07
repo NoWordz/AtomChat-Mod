@@ -22,6 +22,7 @@ public final class SettingsFormField {
         float x(int offset){return advances[Math.max(0,Math.min(advances.length-1,offset-start))];}
     }
     private final List<Line> lines=new ArrayList<>();
+    private final ScrollController scroll = new ScrollController(false);
     private UiLayout.Rect rect;private float hover,shift,textTop;private int firstLine;
     private boolean focused,enabled=true,multiline,wrap,number;private int max=512;
     private char pendingHigh;
@@ -74,15 +75,24 @@ public final class SettingsFormField {
         SettingsFieldPaint.surface(canvas,bounds,hover,focused,error,enabled,accent,appearance);
         int caretLine=lineAt(edit.cursor());
         int visible=Math.max(1,(int)((bounds.h()-V_PAD*2+.01f)/LINE_H));
-        if(focused&&(lastCaret!=edit.cursor()||!Objects.equals(visibleText,value)||visibleShape!=layoutBuilds)){firstLine=Math.max(0,Math.min(firstLine,caretLine));if(caretLine>=firstLine+visible)firstLine=caretLine-visible+1;}
-        firstLine=Math.min(firstLine,Math.max(0,lines.size()-visible));lastCaret=edit.cursor();visibleText=value;visibleShape=layoutBuilds;
-        int count=Math.min(visible,lines.size()-firstLine);
-        textTop=bounds.y()+(bounds.h()-count*LINE_H)/2;
+        scroll.setContent(lines.size()*LINE_H, visible*LINE_H);
+        if(focused&&(lastCaret!=edit.cursor()||!Objects.equals(visibleText,value)||visibleShape!=layoutBuilds)){
+            int first = (int)(scroll.getScrollY()/LINE_H);
+            int reveal = Math.max(caretLine-visible+1,Math.min(first,caretLine));
+            scroll.scrollTo(reveal*LINE_H,false);
+        }
+        scroll.updateAnimation(millis);
+        firstLine=(int)(scroll.getScrollY()/LINE_H);
+        float partial = scroll.getScrollY()-firstLine*LINE_H;
+        lastCaret=edit.cursor();visibleText=value;visibleShape=layoutBuilds;
+        int count=Math.min(visible,lines.size());
+        int end=Math.min(lines.size(),firstLine+count+(partial>0F?1:0));
+        textTop=bounds.y()+(bounds.h()-count*LINE_H)/2-partial;
         shift=!wrap&&focused?Math.max(0,lines.get(caretLine).x(edit.cursor())-bounds.w()+TEXT_INSET*2):0;
         canvas.save();
         try{
             CornerGeometry.clip(canvas,bounds.x()+TEXT_INSET/2,bounds.y()+V_PAD/2,Math.max(0,bounds.w()-TEXT_INSET),Math.max(0,bounds.h()-V_PAD),0);
-            for(int i=firstLine;i<firstLine+count;i++){
+            for(int i=firstLine;i<end;i++){
                 var line=lines.get(i);float cy=textTop+LINE_H/2+(i-firstLine)*LINE_H;
                 int a=Math.max(line.start(),edit.start()),b=Math.min(line.end(),edit.end());
                 if(focused&&a<b)CornerGeometry.drawRoundedRect(canvas,bounds.x()+TEXT_INSET+line.x(a)-shift,cy-LINE_H/2,line.x(b)-line.x(a),LINE_H,0,(accent&0xffffff)|0x55000000);
@@ -109,7 +119,8 @@ public final class SettingsFormField {
         if(rect==null||!wrap)return false;int visible=Math.max(1,(int)((rect.h()-V_PAD*2+.01f)/LINE_H));
         if(lines.size()<=visible)return false;
         wheelRemainder+=(float)amount;int steps=(int)wheelRemainder;wheelRemainder-=steps;
-        firstLine=Math.max(0,Math.min(lines.size()-visible,firstLine-steps));return true;
+        if(steps!=0)scroll.wheelBy(-steps*LINE_H,UiStagger.frameTimeMillis());
+        return true;
     }
     public void key(int key,int modifiers,String clipboard,Consumer<String> writeClipboard){key(key,modifiers,()->clipboard,writeClipboard);}
     public void key(int key,int modifiers,Supplier<String> clipboard,Consumer<String> writeClipboard){

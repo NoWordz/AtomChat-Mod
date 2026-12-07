@@ -43,6 +43,22 @@ class AdaptivePanelDefaultsTest {
         assertTrue(SettingsTabDefaults.reset(cfg,SettingsSection.APPEARANCE,"adjust",()->true));
         assertEquals(600F/1048F,ScreenMetrics.panelWidth(1280,720)/ScreenMetrics.panelHeight(720),.001F);
     }
+    @Test void contentWidthDefaultsToTheFullShellAndHasAnAdaptivePhoneMinimum() throws Exception {
+        Path path=root.resolve("config/atomchat/atomchat-client.json");
+        Files.createDirectories(path.getParent());
+        Files.writeString(path,"{\"panelWidth\":980,\"panelHeight\":550,\"panelPositionCustom\":true,\"pixelRadiusMigrated\":true}");
+        var config=AtomChatConfig.get();
+        assertEquals(1200F,PanelSizing.contentWidth(1920,1080,1200,config),.001F);
+        config.contentWidthFraction=0;
+        assertEquals(600F,PanelSizing.contentWidth(1920,1080,1200,config),.001F);
+        assertEquals(350F,PanelSizing.contentWidth(1920,1080,350,config),.001F);
+        config.contentWidthFraction=.5F;
+        assertEquals(900F,PanelSizing.contentWidth(1920,1080,1200,config),.001F);
+        com.atom.chat.theme.AppearancePresetStore.Snapshot.capture(new AtomChatConfig()).applyTo(config);
+        assertEquals(.5F,config.contentWidthFraction);
+        assertTrue(SettingsTabDefaults.reset(config,SettingsSection.APPEARANCE,"adjust",()->true));
+        assertEquals(1F,config.effectiveContentWidthFraction());
+    }
     @Test void heightSliderStopsAtTheActuallyVisibleHeight() {
         AtomChatConfig.get();
         var slider=SettingsCatalog.sliders(SettingsSection.APPEARANCE).stream().filter(s->s.id().equals("height")).findFirst().orElseThrow();

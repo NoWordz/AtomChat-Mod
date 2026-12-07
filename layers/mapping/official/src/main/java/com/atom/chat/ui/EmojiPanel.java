@@ -97,7 +97,7 @@ public final class EmojiPanel {
     private record StickerHit(EmoteGridLayout.Kind kind, int index, File file, boolean remove) {}
     public void openReaction() {
         pointerOpening++;
-        reactionMode = true; open = true; tab = 0; scroll = 0; paintedScroll = 0; tabAnimFrom = -1; paintedTabOffset = 0;
+        reactionMode = true; open = true; tab = 0; scroll.reset(); paintedScroll = 0; tabAnimFrom = -1; paintedTabOffset = 0;
         tabIndicatorAnim.animateTo(0, 0.0F); tabContentAnim.animateTo(0, 1.0F);
         cellHover.clear(); cellScale.clear(); pressedCellKey = -1;
     }
@@ -113,7 +113,7 @@ public final class EmojiPanel {
 
     private boolean open;
     private int tab;
-    private int scroll;
+    private final ScrollController scroll = new ScrollController(false);
     /** Open/close fade + scale; advances in {@link #update(long)} every frame. */
     private float anim;
     // Per-cell hover fade shared by the emoji / kaomoji / emote grids.
@@ -142,9 +142,9 @@ public final class EmojiPanel {
     private final Animator tabContentAnim = new Animator(Easing::easeInOutCubic);
     private final Animator tabIndicatorAnim = new Animator(Easing::easeInOutCubic);
     private int tabAnimFrom = -1;
-    private int outgoingScroll;
+    private float outgoingScroll;
     private float paintedTabOffset;
-    private int paintedScroll;
+    private float paintedScroll;
     private int tabAnimTo = -1;
 
     public EmojiPanel(Host host) {
@@ -226,7 +226,7 @@ public final class EmojiPanel {
     /** Full transient reset (leaving the world page): close and rewind scroll. */
     public void resetTransient() {
         open = false;
-        scroll = 0;
+        scroll.reset();
         paintedScroll = 0;
     }
 
@@ -238,8 +238,8 @@ public final class EmojiPanel {
 
     /** Wheel scroll while the pointer is over the panel. */
     public void scroll(UiLayout layout, double verticalAmount) {
-        scroll = Math.max(0, Math.min(
-                scroll - (int) (verticalAmount * s(18)), maxScroll()));
+        scroll.setContent(maxScroll(), 0F);
+        scroll.wheelBy(-(int) (verticalAmount * s(18)));
     }
 
     public float paintedRadius(UiLayout layout){return UiTokens.radius(UiTokens.COMPOSER_POPUP_RADIUS, AtomChatAppearance.theme())*ComposerPopupTransform.of(bounds(layout),anim).scale();}
@@ -328,9 +328,9 @@ public final class EmojiPanel {
             }
             if (t >= 0 && t != tab) {
                 int from = tab;
-                outgoingScroll = scroll;
+                outgoingScroll = paintedScroll;
                 tab = t;
-                scroll = 0;
+                scroll.reset();
                 paintedScroll = 0;
                 cellHover.clear();
                 cellScale.clear();
@@ -369,8 +369,9 @@ public final class EmojiPanel {
         float py = panelY(layout);
         float pw = panelW();
         float ph = panelH();
-        scroll = Math.max(0, Math.min(scroll, maxScroll()));
-        paintedScroll = scroll;
+        scroll.setContent(maxScroll(), 0F);
+        scroll.updateAnimation(UiStagger.frameTimeMillis());
+        paintedScroll = scroll.getScrollY();
         canvas.save();
         try (Paint layer = new Paint()) {
             layer.setColor(Color.makeARGB((int) (255.0F * anim), 0, 0, 0));
@@ -461,7 +462,7 @@ public final class EmojiPanel {
                         -travel * tp, outgoingScroll, false);
             }
             drawTabContent(canvas, tab, contentX, contentY, contentW, contentH,
-                    paintedTabOffset, scroll, true);
+                    paintedTabOffset, paintedScroll, true);
             canvas.restore();
             canvas.restore();
         }
@@ -726,7 +727,7 @@ public final class EmojiPanel {
 
     /** Draw only cells intersecting the viewport, including during a sideways tab switch. */
     private void drawTabContent(Canvas canvas, int tab, float contentX, float contentY, float contentW, float contentH,
-                                float dx, int gridScroll, boolean interactive) {
+                                float dx, float gridScroll, boolean interactive) {
         if (Math.abs(dx) >= contentW) return;
         canvas.save();
         try {
@@ -753,7 +754,7 @@ public final class EmojiPanel {
      * text never touches the capsule edge.
      */
     private void drawTextGrid(Canvas canvas, int tab, float contentX, float contentY, float contentW, float contentH,
-                              float dx, int gridScroll, boolean interactive) {
+                              float dx, float gridScroll, boolean interactive) {
         String[] items = tab == 1 ? KAOMOJI : EMOJIS;
         Font itemFont = FontManager.font(tab == 1 ? UiTokens.FONT_KAOMOJI : UiTokens.FONT_EMOJI);
         float itemH = tab == 1 ? UiTokens.EMOJI_KAOMOJI_ROW_H : UiTokens.EMOJI_CELL;
@@ -866,7 +867,7 @@ public final class EmojiPanel {
      * about where "mine" ends and "theirs" begins.
      */
     private void drawEmoteGrid(Canvas canvas, float contentX, float contentY, float contentW, float contentH,
-                               float dx, int gridScroll, boolean interactive) {
+                               float dx, float gridScroll, boolean interactive) {
         EmoteGridLayout layout = emoteLayout();
         float cell = UiTokens.EMOTE_CELL;
         float colW = contentW / UiTokens.EMOTE_COLS;

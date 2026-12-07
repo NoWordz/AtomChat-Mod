@@ -8,7 +8,7 @@ import static com.atom.lib.design.atomchat.UiTokens.s;
 /** Fixed chrome and scroll viewport share the settings page's geometry tokens. */
 public record ServerConfigLayout(UiLayout.Rect viewport, UiLayout.Rect save, UiLayout.Rect status) {
     public static ServerConfigLayout of(UiLayout layout) {
-        boolean flush=layout.header.x()==layout.panelX;
+        boolean flush=layout.header.x()==layout.contentRect().x();
         float bottom = layout.panelY+layout.panelH-(flush?0:UiTokens.PANEL_BOTTOM_PAD);
         float actionH = ServerConfigTokens.CONTROL_H, gap = UiTokens.SETTINGS_ROW_PAD;
         float top = layout.list.y()+SettingsGroupFrontend.chipBand();

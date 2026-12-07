@@ -173,6 +173,8 @@ public class AtomChatConfig {
      * clamped to the slider span on load (see {@link #clampContentScale()}).
      */
     public float contentScale = 1.0F;
+    /** Local layout preference, from the default phone width to the full panel width. */
+    public float contentWidthFraction = 1.0F;
     /** Dumps avatar sampling PNGs to {@code <gameDir>/atomchat/cache/debug/} for color debugging. */
     public boolean debug = false;
 
@@ -348,6 +350,10 @@ public class AtomChatConfig {
      */
     void clampContentScale() {
         contentScale = Math.max(0.8F, Math.min(contentScale, 1.5F));
+    }
+
+    public float effectiveContentWidthFraction() {
+        return Float.isFinite(contentWidthFraction) ? Math.max(0F, Math.min(1F, contentWidthFraction)) : 1F;
     }
     /**
      * Migration for files written before {@link #halfScreenWidthCustomized}
@@ -796,6 +802,7 @@ public class AtomChatConfig {
             config.migrateCornerStyle();
             config.migratePixelRadius();
             config.clampContentScale();
+            config.contentWidthFraction = config.effectiveContentWidthFraction();
             config.migrateHalfScreenWidth(settings.has("halfScreenWidthCustomized"));
             config.notifyVolume = com.atom.chat.audio.FeedbackSoundPolicy.volume(true,true,config.notifyVolume);
             config.feedbackVolume = com.atom.chat.audio.FeedbackSoundPolicy.volume(true,true,config.feedbackVolume);

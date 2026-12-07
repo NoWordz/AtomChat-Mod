@@ -13,19 +13,38 @@ public final class PanelSizing {
         return Math.max(1F, height / 1080F) * Math.max(.5F, uiScale);
     }
     public static float maximumHeight(int height, AtomChatConfig config) {
-        float margin = config.panelPositionCustom ? 0F : 32F * Math.max(.8F, Math.min(1.5F, config.contentScale));
+        return maximumHeight(height, config, config.panelPositionCustom);
+    }
+    private static float maximumHeight(int height, AtomChatConfig config, boolean customPosition) {
+        float margin = customPosition ? 0F : 32F * Math.max(.8F, Math.min(1.5F, config.contentScale));
         return Math.max(1F, (height / density(height, config.uiScale) - margin) / UiTokens.SCALE);
     }
     public static float maximumWidth(int width, int height, AtomChatConfig config) {
-        float margin = config.panelPositionCustom ? 0F : 32F * Math.max(.8F, Math.min(1.5F, config.contentScale));
+        return maximumWidth(width, height, config, config.panelPositionCustom);
+    }
+    private static float maximumWidth(int width, int height, AtomChatConfig config, boolean customPosition) {
+        float margin = customPosition ? 0F : 32F * Math.max(.8F, Math.min(1.5F, config.contentScale));
         return Math.max(1F, (width / density(height, config.uiScale) - margin) / UiTokens.SCALE);
     }
     public static Size automaticSize(int width, int height, AtomChatConfig config) {
-        float availableHeight = maximumHeight(height, config);
-        float availableWidth = Math.min(maximumWidth(width, height, config),
+        return automaticSize(width, height, config, config.panelPositionCustom);
+    }
+    private static Size automaticSize(int width, int height, AtomChatConfig config, boolean customPosition) {
+        float availableHeight = maximumHeight(height, config, customPosition);
+        float availableWidth = Math.min(maximumWidth(width, height, config, customPosition),
                 Math.max(1F, (width / density(height, config.uiScale) - UiTokens.PANEL_ANCHOR_X * 2F) / UiTokens.SCALE));
         float fittedHeight = Math.min(availableHeight, availableWidth / ASPECT);
         return new Size(fittedHeight * ASPECT, fittedHeight);
+    }
+
+    /** Resolves content in the same virtual units as the shell without changing its envelope. */
+    public static float contentWidth(int width, int height, float panelWidth, AtomChatConfig config) {
+        float amount = config.effectiveContentWidthFraction();
+        if (amount >= 1F) return panelWidth;
+        float contentScale = Math.max(.8F, Math.min(1.5F, config.contentScale));
+        float phoneWidth = UiTokens.s(automaticSize(width, height, config, false).width()) / contentScale;
+        float minimum = Math.min(panelWidth, phoneWidth);
+        return minimum + (panelWidth - minimum) * amount;
     }
     public static void materialize(AtomChatConfig config, int width, int height) {
         if (!config.panelWidthAutomatic && !config.panelHeightAutomatic) return;

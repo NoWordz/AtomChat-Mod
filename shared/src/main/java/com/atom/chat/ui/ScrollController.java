@@ -125,6 +125,10 @@ public final class ScrollController {
         maxScroll = Math.max(0.0F, contentHeight - viewportHeight);
         scrollY = Math.max(0.0F, Math.min(scrollY, maxScroll));
         scrollTarget = Math.max(0.0F, Math.min(scrollTarget, maxScroll));
+        if (scrollAnimActive) {
+            scrollAnimFrom = Math.min(scrollAnimFrom, maxScroll);
+            scrollAnimTo = Math.min(scrollAnimTo, maxScroll);
+        }
     }
 
     public float getScrollY() {
@@ -185,11 +189,25 @@ public final class ScrollController {
 
     /** Applies a mouse-wheel step; positive values scroll up in Minecraft terms. */
     public void wheel(float amount) {
+        wheelBy(-amount * WHEEL_STEP);
+    }
+
+    /** Changes the target by a surface's own signed wheel distance. */
+    public void wheelBy(float distance) {
+        startScrollAnim(wheelTarget(distance), UiMotion.SCROLL_WHEEL_MS, false);
+    }
+
+    public void wheelBy(float distance, long timeMs) {
+        startScrollAnim(wheelTarget(distance), UiMotion.SCROLL_WHEEL_MS, false, timeMs);
+    }
+
+    private float wheelTarget(float distance) {
         scrollToBottom = false;
-        scrollTarget = Math.max(0.0F, Math.min(scrollTarget - amount * WHEEL_STEP, maxScroll));
-        // The wheel is pointer feedback, not ornament: it keeps gliding even
-        // when decorative motion is off, otherwise scrolling feels broken.
-        startScrollAnim(scrollTarget, UiMotion.SCROLL_WHEEL_MS, false);
+        return clampOffset(scrollTarget + distance);
+    }
+
+    private float clampOffset(float offset) {
+        return Math.max(0.0F, Math.min(offset, maxScroll));
     }
 
     public boolean isDragging() {
@@ -248,7 +266,7 @@ public final class ScrollController {
                 scrollAnimActive = false;
                 return;
             }
-            float t = Math.min(1.0F, (nowMs - scrollAnimStart) / (float) scrollAnimMs);
+            float t = Math.max(0F, Math.min(1.0F, (nowMs - scrollAnimStart) / (float) scrollAnimMs));
             scrollY = scrollAnimFrom + (scrollAnimTo - scrollAnimFrom) * Easing.easeOutCubic(t);
             if (t >= 1.0F) {
                 scrollY = scrollAnimTo;
@@ -311,6 +329,10 @@ public final class ScrollController {
      *                   is off), false for wheel glide (always animated).
      */
     private void startScrollAnim(float to, long durationMs, boolean decorative) {
+        startScrollAnim(to, durationMs, decorative, System.currentTimeMillis());
+    }
+
+    private void startScrollAnim(float to, long durationMs, boolean decorative, long nowMs) {
         long ms = (decorative && !decorativeMotion) || com.atom.chat.config.AtomChatConfig.performanceModeActive()
                 ? 0L : durationMs;
         scrollTarget = to;
@@ -324,7 +346,7 @@ public final class ScrollController {
         }
         scrollAnimFrom = scrollY;
         scrollAnimTo = to;
-        scrollAnimStart = System.currentTimeMillis();
+        scrollAnimStart = nowMs;
         scrollAnimMs = ms;
         scrollAnimActive = true;
     }
@@ -340,7 +362,14 @@ public final class ScrollController {
         // A jump is authoritative: kill the fresh-controller bottom snap so the
         // next updateAnimation cannot retarget to maxScroll behind our back.
         firstFrameBottomSnap = false;
-        startScrollAnim(Math.max(0.0F, Math.min(y, maxScroll)),
+        startScrollAnim(clampOffset(y),
                 animate ? UiMotion.SCROLL_SNAP_MS : 0L, true);
+    }
+
+    /** A discrete wheel gesture can target a list item instead of a fixed distance. */
+    public void scrollToByWheel(float y) {
+        firstFrameBottomSnap = false;
+        scrollToBottom = false;
+        startScrollAnim(clampOffset(y), UiMotion.SCROLL_WHEEL_MS, false);
     }
 }

@@ -1011,7 +1011,12 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         public Object searchScope() { return topNav(); }
         public java.util.List<ChatMessage> searchMessages() { return messageWiring.messagesForNav(topNav()); }
         public boolean revealSearchMessage(ChatMessage message) {
-            return notificationJump.revealSearchMessage(message, layout(), messageListView, historyFold);
+            return revealSearchMessage(message, false);
+        }
+
+        @Override
+        public boolean revealSearchMessage(ChatMessage message, boolean wheel) {
+            return notificationJump.revealSearchMessage(message, layout(), messageListView, historyFold, wheel);
         }
         public void highlightSearchMessage(ChatMessage message) { messageListView.highlight(message); }
         public void feedback(String key) { AtomChatScreen.this.feedback(key, false); }
@@ -4191,7 +4196,9 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
      */
     private UiLayout layout() {
         float replyH = replyBarVisible() ? s(34) : 0.0F;
-        return UiLayout.of(panelX(), panelY(), panelWidth(), panelHeight(), composer.extraH(), replyH, AtomChatConfig.get().halfScreenMode, composerTools.searching());
+        float width = panelWidth();
+        return UiLayout.of(panelX(), panelY(), width, panelHeight(), composer.extraH(), replyH,
+                AtomChatConfig.get().halfScreenMode, composerTools.searching(), ScreenMetrics.contentWidth(minecraft.getWindow(), width));
     }
 
     // ---------------------------------------------------------------- input box

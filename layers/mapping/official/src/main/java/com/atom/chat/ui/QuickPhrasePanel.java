@@ -97,7 +97,7 @@ public final class QuickPhrasePanel {
 
     private boolean open;
     private float anim;
-    private int scroll;
+    private final ScrollController scroll = new ScrollController(false);
     private int hoveredRow = -1;
     private int hoveredBtn = -1;
     private boolean hoverAdd;
@@ -210,6 +210,21 @@ public final class QuickPhrasePanel {
                 p.getWidth() - UiTokens.EMOJI_PANEL_PAD * 2.0F, rowH());
     }
 
+    private static int visibleRows(float clip) {
+        return VISIBLE_ROWS + (clip > 0F ? 1 : 0);
+    }
+
+    private static Rect scrolledRow(UiLayout layout, int index, float clip) {
+        Rect row = rowRect(layout, index);
+        if (clip == 0F) return row;
+        return Rect.makeXYWH(row.getLeft(), row.getTop() - clip, row.getWidth(), row.getHeight());
+    }
+
+    private static Rect rowViewport(UiLayout layout) {
+        Rect first = rowRect(layout, 0);
+        return Rect.makeXYWH(first.getLeft(), first.getTop(), first.getWidth(), VISIBLE_ROWS * rowH());
+    }
+
     private static Rect addRowRect(UiLayout layout) {
         Rect p = panelRect(layout);
         return Rect.makeXYWH(p.getLeft() + UiTokens.EMOJI_PANEL_PAD,
@@ -250,10 +265,6 @@ public final class QuickPhrasePanel {
         float left = btn == 0 ? boundary - s(24) : boundary;
         float right = btn == 0 ? boundary : boundary + s(24);
         return Rect.makeXYWH(left, row.getTop(), right - left, row.getHeight());
-    }
-
-    private int maxScroll() {
-        return Math.max(0, rowCount() - VISIBLE_ROWS);
     }
 
     /**
@@ -342,7 +353,7 @@ public final class QuickPhrasePanel {
     /** Leaves the current page: drop transient state, like the emoji panel. */
     public void resetTransient() {
         close();
-        scroll = 0;
+        scroll.reset();
         rowHover.clear();
         btnHover.clear();
         cellScale.clear();
@@ -424,10 +435,13 @@ public final class QuickPhrasePanel {
     }
 
     public void scroll(UiLayout layout, double amount) {
-        if (!open) {
-            return;
-        }
-        scroll = Math.max(0, Math.min(maxScroll(), scroll + (amount > 0 ? -1 : 1)));
+        if (!open || amount == 0) return;
+        updateScrollBounds();
+        scroll.wheelBy(amount > 0 ? -rowH() : rowH(), UiStagger.frameTimeMillis());
+    }
+
+    private void updateScrollBounds() {
+        scroll.setContent(rowCount() * rowH(), VISIBLE_ROWS * rowH());
     }
 
     // ---- list mutations (self-contained: nothing touches the composer) ----
@@ -449,7 +463,7 @@ public final class QuickPhrasePanel {
             editingIndex--;
         }
         if (!sandboxMode) AtomChatConfig.save(AtomChatConfig.get());
-        scroll = Math.max(0, Math.min(maxScroll(), scroll));
+        updateScrollBounds();
         // Every row below the removed one shifts up, so a highlight or a spring
         // keyed to a position would otherwise land on a different phrase.
         rowHover.clear();
@@ -532,11 +546,14 @@ public final class QuickPhrasePanel {
         x = point.x();
         y = point.y();
         if (contains(addRowRect(layout), x, y)) return new PhraseHit(new Action(Action.ADD, 0), ADD_CELL_KEY, "");
+        if (!contains(rowViewport(layout), x, y)) return null;
         int local = phrases().size();
-        for (int i = 0; i < VISIBLE_ROWS; i++) {
-            int position = scroll + i;
+        int first = (int) (scroll.getScrollY() / rowH());
+        float clip = scroll.getScrollY() - first * rowH();
+        for (int i = 0; i < visibleRows(clip); i++) {
+            int position = first + i;
             if (position >= rowCount()) break;
-            Rect r = rowRect(layout, i);
+            Rect r = scrolledRow(layout, i, clip);
             if (!contains(r, x, y)) continue;
             switch (rowKind(position)) {
                 case ROW_LOCAL -> {
@@ -581,12 +598,15 @@ public final class QuickPhrasePanel {
         hoveredRow = -1;
         hoveredBtn = -1;
         hoverAdd = contains(addRowRect(layout), vmx, vmy);
-        for (int i = 0; i < VISIBLE_ROWS; i++) {
-            int index = scroll + i;
+        if (!contains(rowViewport(layout), vmx, vmy)) return;
+        int first = (int) (scroll.getScrollY() / rowH());
+        float clip = scroll.getScrollY() - first * rowH();
+        for (int i = 0; i < visibleRows(clip); i++) {
+            int index = first + i;
             if (index >= rowCount()) {
                 break;
             }
-            Rect r = rowRect(layout, i);
+            Rect r = scrolledRow(layout, i, clip);
             if (vmx >= r.getLeft() && vmx <= r.getRight() && vmy >= r.getTop() && vmy <= r.getBottom()) {
                 int kind = rowKind(index);
                 if (kind == ROW_HEADER) {
@@ -614,6 +634,8 @@ public final class QuickPhrasePanel {
     // ---- rendering (EmojiPanel's structure: layer fade + scale + drop) ----
 
     public void render(Canvas canvas, UiLayout layout, float vmx, float vmy, long frameDt) {
+        updateScrollBounds();
+        scroll.updateAnimation(UiStagger.frameTimeMillis());
         hover(layout, vmx, vmy);
         if (anim <= 0.01F) {
             return;
@@ -644,26 +666,38 @@ public final class QuickPhrasePanel {
                         py + UiTokens.EMOJI_PANEL_PAD + VISIBLE_ROWS * rowH() / 2.0F, SUBTEXT);
             }
 
-            for (int i = 0; i < VISIBLE_ROWS; i++) {
-                int position = scroll + i;
-                if (position >= rowCount()) {
-                    break;
-                }
-                Rect r = rowRect(layout, i);
-                // The bounce wraps the whole cell, capsule, ring and glyphs drawn
-                // together inside one save/restore. The group label is not a target,
-                // so it is the one row that never carries a spring.
-                PressScale ps = rowKind(position) == ROW_HEADER ? null : cellScale.get(position);
-                if (ps != null) {
-                    ps.begin(canvas, r.getLeft() + r.getWidth() / 2.0F, r.getTop() + r.getHeight() / 2.0F);
-                }
-                try {
-                    drawRow(canvas, r, font, position);
-                } finally {
+            int first = (int) (scroll.getScrollY() / rowH());
+            float clip = scroll.getScrollY() - first * rowH();
+            int rowClip = canvas.getSaveCount();
+            if (clip > 0F) {
+                canvas.save();
+                canvas.clipRect(rowViewport(layout));
+            }
+            try {
+                for (int i = 0; i < visibleRows(clip); i++) {
+                    int position = first + i;
+                    if (position >= rowCount()) {
+                        break;
+                    }
+                    Rect r = scrolledRow(layout, i, clip);
+                    // The bounce wraps the whole cell, capsule, ring and glyphs drawn
+                    // together inside one save/restore. The group label is not a target,
+                    // so it is the one row that never carries a spring.
+                    PressScale ps = rowKind(position) == ROW_HEADER ? null : cellScale.get(position);
                     if (ps != null) {
-                        canvas.restore();
+                        ps.begin(canvas, r.getLeft() + r.getWidth() / 2.0F, r.getTop() + r.getHeight() / 2.0F);
+                    }
+                    try {
+                        drawRow(canvas, r, font, position);
+                    } finally {
+                        if (ps != null) {
+                            canvas.restore();
+                        }
                     }
                 }
+
+            } finally {
+                canvas.restoreToCount(rowClip);
             }
 
             PressScale addScale = cellScale.get(ADD_CELL_KEY);

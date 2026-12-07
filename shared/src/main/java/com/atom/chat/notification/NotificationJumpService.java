@@ -146,7 +146,7 @@ public final class NotificationJumpService {
         if (modalOpen) {
             return;
         }
-        UiLayout.Rect panel = layout.rect();
+        UiLayout.Rect panel = layout.contentRect();
         if (NotificationBanner.INSTANCE.hasActive()) {
             int probeBefore = canvas.getSaveCount();
             NotificationBanner.INSTANCE.renderInPanel(canvas, panel.x(), panel.y(), panel.w(), panel.h(),
@@ -164,7 +164,7 @@ public final class NotificationJumpService {
 
     /** Read-only acknowledgements may sit above a tools page while interactive banners stay hidden. */
     public void drawActionFeedback(Canvas canvas, UiLayout layout) {
-        UiLayout.Rect panel = layout.rect();
+        UiLayout.Rect panel = layout.contentRect();
         UiLayout toastLayout = layout;
         float toastAnchor = toastLayout.inputBar.w() > 0.0F
                 ? toastLayout.inputBar.y() : toastLayout.list.bottom();
@@ -294,6 +294,11 @@ public final class NotificationJumpService {
     /** Search stays on the current page and preserves its filter; folded retained matches can be revealed. */
     public boolean revealSearchMessage(ChatMessage msg, UiLayout layout, MessageListView view,
                                 com.atom.chat.history.HistoryFoldStore folds) {
+        return revealSearchMessage(msg, layout, view, folds, false);
+    }
+
+    public boolean revealSearchMessage(ChatMessage msg, UiLayout layout, MessageListView view,
+                                       com.atom.chat.history.HistoryFoldStore folds, boolean wheel) {
         if (navPort.topPage() != AppPage.WORLD_CHAT && navPort.topPage() != AppPage.PRIVATE_CHAT) return false;
         List<ChatMessage> retained = scrollPort.currentMessages();
         if (!retained.contains(msg)) return false;
@@ -301,10 +306,14 @@ public final class NotificationJumpService {
                 : com.atom.chat.nav.NavPage.privateChat(navPort.activePrivateTarget());
         var window = folds.historyWindowForNav(page, retained.size());
         while (window.loadEarlier()) { /* Reveal the retained target before computing its offset. */ }
-        return scrollToMessage(msg, layout, view);
+        return scrollToMessage(msg, layout, view, wheel);
     }
 
     private boolean scrollToMessage(ChatMessage msg, UiLayout layout, MessageListView view) {
+        return scrollToMessage(msg, layout, view, false);
+    }
+
+    private boolean scrollToMessage(ChatMessage msg, UiLayout layout, MessageListView view, boolean wheel) {
         List<ChatMessage> messages = scrollPort.currentMessages();
         int index = findMessageIndex(messages, msg);
         if (index < 0) {
@@ -317,7 +326,9 @@ public final class NotificationJumpService {
         // zero). Feed it the real content height before the jump or the clamp
         // inside scrollTo collapses the target to 0.
         scroll.setContent(view.offsetOf(messages, messages.size(), list.w()), list.h());
-        scroll.scrollTo(offset - list.h() / 3.0F, true);
+        float target = offset - list.h() / 3.0F;
+        if (wheel) scroll.scrollToByWheel(target);
+        else scroll.scrollTo(target, true);
         view.highlight(messages.get(index));
         return true;
     }

@@ -38,6 +38,31 @@ class UiLayoutTest {
         assertTrue(wide.inputBar.contains(wide.sendBtn));
     }
 
+    @Test void limitedContentCentersChromeAndListWithoutNarrowingTheShell() {
+        UiLayout layout = UiLayout.of(30, 20, 1500, 900, 0, 40, false, true, 760);
+        UiLayout phone = UiLayout.of(400, 20, 760, 900, 0, 40, false, true);
+        assertEquals(new UiLayout.Rect(30, 20, 1500, 900), layout.rect());
+        assertEquals(phone.header, layout.header);
+        assertEquals(phone.list, layout.list);
+        assertEquals(phone.replyBar, layout.replyBar);
+        assertEquals(phone.inputBar, layout.inputBar);
+        assertEquals(phone.searchStatus, layout.searchStatus);
+        assertEquals(phone.sendBtn, layout.sendBtn);
+        assertEquals(phone.jumpLatest(), layout.jumpLatest());
+    }
+
+    @Test void limitedRootAndDetailLayoutsGiveChromeAndCardsTheSameColumn() {
+        UiLayout root = UiLayout.ofRoot(30, 0, 1500, 900, true, 760);
+        UiLayout detail = UiLayout.ofDetail(30, 0, 1500, 900, true, 760);
+        assertEquals(new UiLayout.Rect(30, 0, 1500, 900), root.rect());
+        assertEquals(new UiLayout.Rect(400, 0, 760, 900), root.contentRect());
+        assertEquals(400, root.header.x(), EPS);
+        assertEquals(1160, root.tabBar.right(), EPS);
+        assertEquals(root.header, detail.header);
+        assertEquals(root.list.x(), detail.chipBar.x(), EPS);
+        assertEquals(root.list.right(), detail.chipBar.right(), EPS);
+    }
+
     private static void assertSane(UiLayout l) {
         UiLayout.Rect panel = l.rect();
 

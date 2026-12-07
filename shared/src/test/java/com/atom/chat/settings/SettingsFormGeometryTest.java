@@ -3,6 +3,7 @@ package com.atom.chat.settings;
 import com.atom.chat.config.AtomChatConfig;
 import com.atom.chat.platform.Platform;
 import com.atom.chat.ui.UiLayout;
+import com.atom.chat.ui.UiStagger;
 import io.github.humbleui.skija.Surface;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
@@ -48,7 +49,11 @@ class SettingsFormGeometryTest {
         float height=field.preferredHeight(text,300);field.focus(true);field.edit.set(text);field.edit.select(0,false);
         try(var surface=Surface.makeRasterN32Premul(350,200)){
             var box=new UiLayout.Rect(10,10,300,height);field.paint(surface.getCanvas(),box,text,true,false,-1,-1,16);
-            assertTrue(field.scroll(-1));field.paint(surface.getCanvas(),box,text,true,false,-1,-1,16);
+            long now=1_000;
+            UiStagger.atFrame(now,()->assertTrue(field.scroll(-1)));
+            UiStagger.atFrame(now,()->field.paint(surface.getCanvas(),box,text,true,false,-1,-1,16));
+            field.pointer(23,18,false);assertEquals(0,field.edit.cursor());
+            UiStagger.atFrame(now+180,()->field.paint(surface.getCanvas(),box,text,true,false,-1,-1,16));
             field.pointer(23,18,false);assertEquals(text.indexOf("one"),field.edit.cursor());
             field.key(269,2,"",s->{});field.paint(surface.getCanvas(),box,text,true,false,-1,-1,16);
             var first=SettingsFormField.class.getDeclaredField("firstLine");first.setAccessible(true);assertEquals(2,first.getInt(field));
