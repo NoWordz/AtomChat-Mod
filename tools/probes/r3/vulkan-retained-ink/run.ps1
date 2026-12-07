@@ -16,7 +16,6 @@ if ($CompileOnly -and $Execute) { throw 'Choose one mode.' }
 $checkout = (Resolve-Path (Join-Path $PSScriptRoot '../../../..')).Path
 $trees = Split-Path (Split-Path $checkout)
 $parent = Join-Path $trees 'atomchat-preview-r3/AtomChat-Main'
-$libRoot = Join-Path $trees 'atomlib-r3-vulkan-region/AtomLib'
 $profiles = 'D:/Myworld/.minecraft/versions'
 $profile = if ($Target -eq '26.2') { Join-Path $profiles '26.2-AtomChat-Preview-r2' } else {
     Join-Path $profiles '26.3-Fabric 0.19.5'
@@ -28,17 +27,30 @@ if ($api.Count -ne 1) { throw 'Expected one verified Fabric API input.' }
 $library = if ($LegacyFallback) {
     Join-Path $parent "build/r3-input-ports/maven/com/atom/lib/atomlib-$Target-fabric/0.8.0/atomlib-$Target-fabric-0.8.0.jar"
 } else {
-    Join-Path $libRoot "build/r3-vulkan-retained-ink/jars/AtomLib-Fabric-$Target-v0.8.2.jar"
+    $handoff = Get-Content -LiteralPath (Join-Path $checkout 'build/r3-vulkan-retained-ink/handoff.json') -Raw | ConvertFrom-Json
+    $entries = @($handoff.corrected_artifacts | Where-Object {$_.target -eq $Target})
+    if ($entries.Count -ne 1) { throw "No verified retained reservation fix for $Target." }
+    $entry = $entries[0]
+    if ((Get-FileHash -LiteralPath $entry.atomlib.path -Algorithm SHA256).Hash -ne $entry.atomlib.sha256) {
+        throw "The corrected AtomLib JAR differs from the pinned build for $Target."
+    }
+    $entry.atomlib.path
 }
 $width, $height = if ($Viewport -eq 'odd') { '1279', '719' } else { '1280', '720' }
 $root = Join-Path $checkout 'build/r3-vulkan-retained-ink/runs'
 $runner = Join-Path $PSScriptRoot 'run.py'
 $variant = if ($LegacyFallback) { 'fallback' } else { 'candidate' }
 $label = "vk$number-$Viewport-$variant-$Tag"
+$chatJar = Join-Path $checkout "build/r3-vulkan-retained-ink/jars/AtomChat-Fabric-$Target-v1.0.0-Preview.r3.jar"
+$fixedChat = (Get-Content -LiteralPath (Join-Path $checkout 'build/r3-vulkan-retained-ink/handoff.json') -Raw | ConvertFrom-Json).artifacts |
+    Where-Object {$_.target -eq $Target}
+if ((Get-FileHash -LiteralPath $chatJar -Algorithm SHA256).Hash -ne $fixedChat.chat.sha256) {
+    throw "The AtomChat consumer JAR differs from the pinned build for $Target."
+}
 $common = @(
     '--launcher', (Join-Path $checkout 'tools/run_r3_perf_replay.py'), '--profile', $profile,
     '--java', 'C:/Program Files/Microsoft/jdk-25.0.5.21-hotspot/bin/java.exe',
-    '--chat', (Join-Path $checkout "build/r3-vulkan-retained-ink/jars/AtomChat-Fabric-$Target-v1.0.0-Preview.r3.jar"),
+    '--chat', $chatJar,
     '--library', $library, '--extra-mod', $api[0].FullName, '--fixture', (Join-Path $reference 'saves/route-world'),
     '--width', $width, '--height', $height, '--scale', '2', '--fps-limit', '60', '--timeout', '150'
 )
