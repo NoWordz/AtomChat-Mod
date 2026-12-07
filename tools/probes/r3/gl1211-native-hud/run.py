@@ -86,7 +86,7 @@ def compare(run, width, height):
         raise ValueError("Raw RGBA or Skija pass count differs. See the comparison receipt.")
 
 
-def build_probe(options, runner, profile, reference, library, java, api):
+def build_probe(options, runner, profile, reference, library, java, api, *, timing=False):
     classpath = list(reference.glob(".fabric/remappedJars/*/client-intermediary.jar"))
     if len(classpath) != 1:
         raise ValueError("The archived game must provide one Fabric intermediary client")
@@ -101,7 +101,14 @@ def build_probe(options, runner, profile, reference, library, java, api):
     output = BUILD / "probe" / options.tag
     classes = output / "classes"
     classes.mkdir(parents=True)
-    sources = sorted(HERE.glob("*.java"))
+    if timing:
+        sources = [HERE / name for name in ("NativeHudTiming.java", "NativeHudTimingHooks.java")]
+        hooks = "NativeHudTimingHooks"
+        roles = ("Driver", "Hud", "Rows", "Motion", "Native", "Skija")
+    else:
+        sources = [HERE / name for name in ("NativeHudHooks.java", "NativeHudPixels.java")]
+        hooks = "NativeHudHooks"
+        roles = ("Driver", "Hud", "Rows", "Native", "Skija")
     argv = output / "compile.args"
     argv.write_text("\n".join(map(runner.jvm_arg, [
         "-proc:none", "--release", "21", "-encoding", "UTF-8",
@@ -116,7 +123,7 @@ def build_probe(options, runner, profile, reference, library, java, api):
                                          "environment": "client", "mixins": ["native-hud-probe.mixins.json"]}))
         add("native-hud-probe.mixins.json", json.dumps({"required": True, "package": "atomchatreplay.mixin",
              "compatibilityLevel": "JAVA_21", "injectors": {"defaultRequire": 1},
-             "client": ["NativeHudHooks$" + role for role in ("Driver", "Hud", "Rows", "Native", "Skija")]}))
+             "client": [hooks + "$" + role for role in roles]}))
         for path in sorted(classes.rglob("*.class")):
             add(path.relative_to(classes).as_posix(), path.read_bytes())
     print(f"Probe SHA-256 {digest(jar)} {jar}")

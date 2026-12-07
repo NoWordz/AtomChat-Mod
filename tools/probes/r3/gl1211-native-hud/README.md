@@ -20,3 +20,30 @@ The 2026-12-07 correctness run is preserved at build/r3-native-chat-hud/runs/nat
 - **Versions.** The opt-in wiring exists only in Fabric 1.21.1. Fabric and Forge 1.20.1 and NeoForge 1.21.1 retain their current entry points. A port needs to use each loader's real HUD and flush order and confirm the main target format, viewport, scissor, and shortcut path. Each target needs its own raw RGBA and whole-HUD pass qualification. Later layered 1.21.x backends have a separate output contract and need their own integration.
 - **Measured performance.** The qualified run measured correctness and draw-pass counts. Real p95 for the prototype is pending. Use the same prototype JAR, the same released AtomLib, and the normal gameplay HUD route with only atomchat.experimental.nativeChatHud toggled. Keep readback and diagnostics out of timing. Record chat-layer p95, full HUD p95, and whole-frame interval p95 in each direction, plus warm-hit coverage and the initial/repaint cost of reading and uploading the atlas. Use several messages arriving on the actual cadence to expose atlas churn.
 - **GPU and display coverage.** Exact bytes currently cover one NVIDIA driver, one OpenGL host configuration, and the odd viewport. Qualify AMD and Intel before broader enablement because texture reads and fixed-function blending are driver-visible. Also check an even viewport and real resource-pack/shader configurations. For an ineligible host state or row, prove that the original path draws, including after resize, font/resource reload, and graphics-context changes.
+
+## Short same-package HUD timing
+
+Use the same SHA-qualified AtomChat installer and the same released AtomLib, fixture, and probe in both arms. This separate route warms the production text HUD for two seconds, then measures ten seconds at 1279×719 and GUI scale 3. Seven messages arrive at one-second intervals. Both animation settings are enabled, and the probe requires the production row motion controller to report all seven animated arrivals. Neither arm seeds or reads pixels. The installation and launcher use the same settings except for the native HUD flag.
+
+~~~powershell
+python -B tools/probes/r3/gl1211-native-hud/timing.py --parent $parent --inventory $inventory --chat $chat --tag native-hud-short
+~~~
+
+The command defaults to offline probe compilation and validation of both JVM profiles. With an assigned GPU slot, add --launch and use a fresh tag. The two isolated clients run serially in off/on order. The runner compares actual normalized launch arguments, artifact hashes, config, JFR settings, and the OpenGL device. The output at build/r3-native-chat-hud/timing/<tag>/pair.json retains the p95 values and signed percentage changes. It provides row, full HUD, game tick/render, and frame interval timing for all painted frames, settled frames, arrival windows, and frames with moving or otherwise unsettled rows. The row witness uses the renderer's actual settled-text predicate in both arms. Native attempts, accepted host state, successful presents, original animated arrivals, and full HUD Skija passes are counted separately. Invocation counts for atlas preparation can include checks that reuse an existing packet. This first pair is an attribution run, with original timings in native-hud-frames.csv.
+
+To run the inverse order, pass --reverse and pair --probe with --probe-sha256 from the first timing receipt. This reuses the probe without compiling it. Use a fresh output tag and keep the original receipt.
+
+### First matched timing, 2026-12-07
+
+The two ten-second pairs are in build/r3-native-chat-hud/timing/native-hud-short-1796653362263 and build/r3-native-chat-hud/timing/native-hud-reverse-1796653549119. All four clients used the same AtomChat, released AtomLib, probe, world, config, recording settings, and OpenGL device. JVM arguments were equivalent after normalizing output paths and the experimental flag. Each arm observed seven original animated entries.
+
+| p95 in ms, always off to on | Off then on | On then off |
+| --- | ---: | ---: |
+| All chat rows | 0.7959 → 0.6227 | 1.0078 → 0.8883 |
+| All HUD | 0.8847 → 0.6594 | 1.1191 → 0.9725 |
+| Settled HUD | 0.5270 → 0.0936 | 0.6282 → 0.2239 |
+| First 250 ms after entry, HUD | 1.0715 → 0.9050 | 1.5375 → 1.3130 |
+| In-motion HUD | 1.0808 → 0.9315 | 1.5659 → 1.3154 |
+| All frame intervals | 2.9238 → 2.6145 | 3.0385 → 2.9139 |
+
+The on arms recorded zero full-HUD Skija passes on 3,357 of 3,364 eligible frames and 3,370 of 3,377 eligible frames. This covered 84.52% and 84.65% of painted frames. The other eligible frames were the seven first settled frames after new arrivals. All seven prepared their atlas and still used one Skija pass. Their full HUD median rose from 0.4196 to 0.5591 ms in the first pair and 0.4261 to 1.1173 ms in reverse order. Per-stage CSV files retain the 15.7083 ms in-motion HUD outlier in the first on arm, which used Skija without preparing an atlas. The short pairs provide attribution on the qualified test host and scenario. In-motion differences include run variation in the unchanged Skija route.
