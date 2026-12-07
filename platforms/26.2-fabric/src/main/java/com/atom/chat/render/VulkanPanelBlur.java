@@ -1,7 +1,6 @@
 package com.atom.chat.render;
 
 import com.atom.chat.config.AtomChatConfig;
-import com.atom.lib.client.render.MinecraftRenderBridge;
 import io.github.humbleui.skija.BlendMode;
 import io.github.humbleui.skija.ColorAlphaType;
 import io.github.humbleui.skija.ColorType;
@@ -119,8 +118,8 @@ final class VulkanPanelBlur {
         int divisor = deviceHeight < fullHeight ? 1 : KawaseBlur.panelSampleDivisor(strength, AtomChatConfig.activeGraphicsQuality());
         int sampleWidth = KawaseBlur.sampleSize(deviceWidth, divisor);
         int sampleHeight = KawaseBlur.sampleSize(deviceHeight, divisor);
-        var bridge = MinecraftRenderBridge.get();
-        try (var world = bridge.captureFrame();
+        boolean ordinaryPanel = !closing && masks == null && !AtomChatConfig.get().needsSeparateCardBlur(true);
+        try (var world = FrameTail.captureVulkanBlurSource(ordinaryPanel);
              var atlas = closing ? HotbarBlurClip.captureVulkanAtlas() : null) {
             return FrameTail.drawVulkanBackdrop((canvas, frame) -> {
                 if (resizing) SCRATCH.close();
