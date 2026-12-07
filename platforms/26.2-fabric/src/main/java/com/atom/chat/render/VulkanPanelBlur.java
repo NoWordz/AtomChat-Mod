@@ -87,10 +87,22 @@ final class VulkanPanelBlur {
     private static final VulkanBlurScratch SCRATCH = new VulkanBlurScratch();
     private static final boolean REUSE_SCRATCH = !Boolean.getBoolean("atomchat.replay.legacyVulkanBlur");
     private static RuntimeEffect mask;
+    private static Shader transparentHotbarMask;
 
     private VulkanPanelBlur() {}
 
-    static void releaseScratch() { SCRATCH.close(); }
+    static void close() {
+        var previous = transparentHotbarMask;
+        transparentHotbarMask = null;
+        try (previous) {
+            SCRATCH.close();
+        }
+    }
+
+    private static Shader transparentHotbarMask() {
+        if (transparentHotbarMask == null) transparentHotbarMask = Shader.makeColor(0);
+        return transparentHotbarMask;
+    }
 
     static boolean render(Matrix4f pose, float x, float y, float width, float height, float radius, float alpha,
                           float strength, List<BlurMask> masks, boolean closing) {
@@ -120,7 +132,8 @@ final class VulkanPanelBlur {
                     scratch.prepare(frame.context(), sampleWidth, sampleHeight);
                     try (var paint = new Paint().setBlendMode(BlendMode.SRC);
                          var hotbar = atlas == null ? null : createHotbarMask(frame.context(), target.width, target.height, atlas, scale);
-                         var protection = hotbar == null ? Shader.makeColor(0) : hotbar.makeShader()) {
+                         var hotbarShader = hotbar == null ? null : hotbar.makeShader()) {
+                        var protection = hotbar == null ? transparentHotbarMask() : hotbarShader;
                         var input = scratch.input();
                         var sampleBounds = Rect.makeWH(sampleWidth, sampleHeight);
                         input.getCanvas().drawImageRect(world, bounds, sampleBounds, SamplingMode.LINEAR, paint, true);
