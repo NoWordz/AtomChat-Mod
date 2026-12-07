@@ -40,8 +40,15 @@ def pixel_diff(left, right, width):
     return {"different_bytes": count, "first": first, "first_delta": first_delta, "maximum_delta": maximum}
 
 
-def compare(run, width, height):
-    report = {"viewport": [width, height], "passes": {}, "pixels": {}, "coverage_failures": []}
+def compare(run, width, height, gpu_ink=False):
+    stages, expected_passes, pairs = STAGES, EXPECTED_PASSES, PAIRS
+    if gpu_ink:
+        stages = STAGES[:3] + ("reposition-publish-b", "reposition-warm-b", "reposition-a",
+                               "repaint-first-b", "repaint-publish-b", "repaint-warm-b", "repaint-a")
+        expected_passes = (1, 0, 1, 1, 0, 1, 1, 1, 0, 1)
+        pairs = PAIRS + (("reposition-a", "reposition-publish-b"), ("reposition-a", "reposition-warm-b"),
+                         ("repaint-a", "repaint-publish-b"))
+    report = {"viewport": [width, height], "gpu_ink": gpu_ink, "passes": {}, "pixels": {}, "coverage_failures": []}
     log = (run / "launcher.log").read_text(encoding="utf-8", errors="replace")
     if COMPLETE not in log:
         raise ValueError("The isolated client did not complete the HUD route")
@@ -51,11 +58,26 @@ def compare(run, width, height):
         for label, support, prepare, present in re.findall(
             r"ATOMCHAT_NATIVE_HUD_TRACE stage=(\S+) supported=(-?\d+) prepared=(-?\d+) presented=(-?\d+)", log)
     }
-    if tuple(item[0] for item in markers) != STAGES:
+    if tuple(item[0] for item in markers) != stages:
         raise ValueError(f"Incomplete or duplicate stage sequence: {markers}")
     inputs = {}
     passed = True
-    for marker, wanted in zip(markers, EXPECTED_PASSES):
+    if gpu_ink:
+        totals = re.findall(r"ATOMCHAT_NATIVE_HUD_GPU_TOTAL gpu=(\w+) read_pixels=(\d+)", log)
+        gpu_frames = re.findall(r"ATOMCHAT_NATIVE_HUD_GPU stage=(\S+) written=(\d+) reused=(\d+) read_pixels=(\d+)", log)
+        if tuple(frame[0] for frame in gpu_frames) != stages or len(totals) != 1:
+            raise ValueError("Missing GPU ink producer or readback witness")
+        report["gpu_totals"] = {"enabled": totals[0][0] == "true", "read_pixels": int(totals[0][1])}
+        report["gpu_frames"] = {
+            name: {"written": int(written), "reused": int(reused), "read_pixels": int(reads)}
+            for name, written, reused, reads in gpu_frames
+        }
+        if (totals != [("true", "0")] or any(int(frame[3]) for frame in gpu_frames)
+                or report["gpu_frames"]["repaint-publish-b"]["written"] <= 0
+                or report["gpu_frames"]["reposition-publish-b"]["written"] != 0
+                or report["gpu_frames"]["reposition-publish-b"]["reused"] <= 0):
+            report["coverage_failures"].append("GPU-only writes or unchanged-row reuse were not observed")
+    for marker, wanted in zip(markers, expected_passes):
         label, rows, hud, expected = marker
         report["passes"][label] = {"rows": int(rows), "full_hud": int(hud), "expected": wanted}
         passed &= int(rows) == int(hud) == int(expected) == wanted
@@ -72,7 +94,9 @@ def compare(run, width, height):
             report["coverage_failures"].append(f"No changed pixels in production chat layer for {label}")
     if inputs["steady-a1"]["layer"] == inputs["repaint-a"]["layer"]:
         report["coverage_failures"].append("The repaint did not change the production layer")
-    for a, b in PAIRS:
+    if gpu_ink and inputs["steady-a1"]["layer"] == inputs["reposition-a"]["layer"]:
+        report["coverage_failures"].append("The controlled one-pixel translation did not change the production layer")
+    for a, b in pairs:
         result = {plane: pixel_diff(inputs[a][plane], inputs[b][plane], width)
                   for plane in ("host", "layer", "final")}
         report["pixels"][f"{a}/{b}"] = result
@@ -108,7 +132,7 @@ def build_probe(options, runner, profile, reference, library, java, api, *, timi
     else:
         sources = [HERE / name for name in ("NativeHudHooks.java", "NativeHudPixels.java")]
         hooks = "NativeHudHooks"
-        roles = ("Driver", "Hud", "Rows", "Native", "Skija")
+        roles = ("Driver", "Hud", "Rows", "Native", "ReadPixels", "Skija")
     argv = output / "compile.args"
     argv.write_text("\n".join(map(runner.jvm_arg, [
         "-proc:none", "--release", "21", "-encoding", "UTF-8",
@@ -138,6 +162,9 @@ def main():
     parser.add_argument("--tag", required=True)
     parser.add_argument("--width", type=int, default=1279)
     parser.add_argument("--height", type=int, default=719)
+    parser.add_argument("--gpu-ink", action="store_true", help="require GPU-only ink, zero readbacks and real row reuse")
+    parser.add_argument("--prepared-probe", type=Path, help="reuse the exact offline-compiled probe JAR")
+    parser.add_argument("--probe-sha256", help="expected SHA-256 of --prepared-probe")
     parser.add_argument("--launch", action="store_true", help="start the isolated client after GPU allocation")
     options = parser.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", options.tag) or min(options.width, options.height) <= 0:
@@ -164,7 +191,14 @@ def main():
     runner = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(runner)
     runner.ROOT = ROOT
-    jar = build_probe(options, runner, profile, reference, library, java, api)
+    if options.prepared_probe is None:
+        if options.probe_sha256 is not None:
+            parser.error("--probe-sha256 requires --prepared-probe")
+        jar = build_probe(options, runner, profile, reference, library, java, api)
+    else:
+        jar = options.prepared_probe.resolve(strict=True)
+        if options.probe_sha256 is None or digest(jar) != options.probe_sha256:
+            raise ValueError("The prepared correctness probe differs from its pinned SHA-256")
     if not options.launch:
         return
     original_args = runner.args_for
@@ -174,6 +208,7 @@ def main():
         if scope == "jvm":
             yield f"-Datomchat.nativeHud.width={options.width}"
             yield f"-Datomchat.nativeHud.height={options.height}"
+            yield f"-Datomchat.experimental.nativeChatHudGpuInk={str(options.gpu_ink).lower()}"
 
     runner.args_for = args_for
     sys.argv = [str(source), options.tag, "--profile", str(profile), "--java", str(java),
@@ -189,7 +224,7 @@ def main():
         if digest(run / "mods" / name) != sha256:
             raise ValueError(f"Unexpected installed bytes for {name}")
     (run / "native-chat-hud-inputs.json").write_text(json.dumps(expected, indent=2) + "\n", encoding="utf-8")
-    compare(run, options.width, options.height)
+    compare(run, options.width, options.height, options.gpu_ink)
 
 
 if __name__ == "__main__":

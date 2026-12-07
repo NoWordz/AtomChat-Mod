@@ -11,6 +11,7 @@ import net.minecraft.class_329;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -36,6 +37,11 @@ public final class NativeHudHooks {
 
     @Mixin(value = ChatHudRenderer.class, remap = false)
     public static class Rows {
+        @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, index = 1)
+        private ChatHudRenderer.Viewport viewport(ChatHudRenderer.Viewport viewport) {
+            return NativeHudPixels.viewport(viewport);
+        }
+
         @Inject(method = "render", at = @At("HEAD"))
         private void begin(ChatHudRenderer.Viewport viewport, UUID self, String name, String unknown, String label,
                            int framebuffer, Runnable flush, Consumer<SkiaGraphics> icons, int limit, int opacity,
@@ -64,6 +70,20 @@ public final class NativeHudHooks {
         @Inject(method = "present", at = @At("RETURN"))
         private void present(CallbackInfoReturnable<Boolean> ci) {
             NativeHudPixels.nativePresent(ci.getReturnValue());
+        }
+
+        @Inject(method = "publishGpuInk", at = @At("RETURN"), require = 0)
+        private void publishGpuInk(CallbackInfoReturnable<Object> ci) {
+            NativeHudPixels.nativeGpuPublication(ci.getReturnValue());
+        }
+    }
+
+    @Mixin(targets = "io.github.humbleui.skija.Image", remap = false)
+    public static class ReadPixels {
+        @Inject(method = {"readPixels(Lio/github/humbleui/skija/DirectContext;Lio/github/humbleui/skija/Bitmap;IIZ)Z",
+                "readPixels(Lio/github/humbleui/skija/Pixmap;IIZ)Z"}, at = @At("HEAD"), require = 2)
+        private void readPixels(CallbackInfoReturnable<Boolean> ci) {
+            NativeHudPixels.imageReadPixels();
         }
     }
 

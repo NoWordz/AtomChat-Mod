@@ -319,6 +319,7 @@ public final class ChatHudRenderer {
             if (visibleRows.isEmpty() && !departingRows) return recent.isEmpty();
 
             NativeChatHud.Target target = null;
+            NativeChatHudGpuRows.Plan gpuPlan = null;
             boolean flushed = false;
             boolean nativeEligible = nativeHud != null && NativeChatHud.enabled() && !panelFrame && !departingRows
                     && opacity == 255 && visibility == 1F && !viewport.mirrored()
@@ -337,9 +338,11 @@ public final class ChatHudRenderer {
                         NativeFontRenderer.endFrame();
                         return true;
                     }
+                    if (quads != null && NativeChatHud.gpuInkEnabled()) gpuPlan = nativeHud.planGpuInk(quads);
                 }
             }
             var captureTarget = target;
+            var captureGpuPlan = gpuPlan;
             boolean prepare = hasInlineItems();
             for(var row:visibleRows)requestFonts(row.content().measured());
             if(departingRows)for(var row:motion.rows())if(row.departing())requestFonts(row.content().measured());
@@ -365,7 +368,7 @@ public final class ChatHudRenderer {
                     }
                 } else {
                     paintRows(canvas, fittedViewport, viewport.transform(), ownUuid, ownName, unknownName,
-                            opacity, visibility, now, gpuInk, captureTarget);
+                            opacity, visibility, now, gpuInk, captureTarget, captureGpuPlan);
                 }
             });
         } catch (RuntimeException | LinkageError error) {
@@ -753,12 +756,12 @@ public final class ChatHudRenderer {
 
     private void paintRows(Canvas canvas, Viewport viewport, HudTransform transform, UUID ownUuid, String ownName, String unknownName,
                            int opacity, float visibility, long now, ChatHudRasterCache.SurfaceFactory inkSurface) {
-        paintRows(canvas, viewport, transform, ownUuid, ownName, unknownName, opacity, visibility, now, inkSurface, null);
+        paintRows(canvas, viewport, transform, ownUuid, ownName, unknownName, opacity, visibility, now, inkSurface, null, null);
     }
 
     private void paintRows(Canvas canvas, Viewport viewport, HudTransform transform, UUID ownUuid, String ownName, String unknownName,
                            int opacity, float visibility, long now, ChatHudRasterCache.SurfaceFactory inkSurface,
-                           NativeChatHud.Target captureTarget) {
+                           NativeChatHud.Target captureTarget, NativeChatHudGpuRows.Plan gpuPlan) {
         if (visibility <= 0F || opacity <= 0 || visibleRows.isEmpty() && !departingRows) return;
         Rect clip = chatClip(viewport);
         int save = canvas.save();
@@ -792,11 +795,13 @@ public final class ChatHudRenderer {
             for (int i = visibleRows.size() - 1; i >= 0; i--) {
                 drawRow(canvas, visibleRows.get(i), viewport, ownUuid, ownName, unknownName, now, grid, inkSurface);
             }
-            if (captureTarget != null) {
+            if (captureTarget != null && (gpuPlan != null || !NativeChatHud.gpuInkEnabled())) {
                 var quads = nativeQuads(viewport, grid, now);
                 if (quads != null) {
-                    nativeHud.prepare(captureTarget, quads, clip, canvas.getDeviceClipBounds(),
-                            graphics.requireSurface()._context);
+                    var deviceClip = canvas.getDeviceClipBounds();
+                    var context = graphics.requireSurface()._context;
+                    if (gpuPlan == null) nativeHud.prepare(captureTarget, quads, clip, deviceClip, context);
+                    else nativeHud.publishGpuInk(captureTarget, quads, clip, deviceClip, context, gpuPlan);
                 }
             }
         } finally {

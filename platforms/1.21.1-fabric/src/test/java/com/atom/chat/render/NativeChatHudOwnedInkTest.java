@@ -20,6 +20,7 @@ import io.github.humbleui.skija.Surface;
 import io.github.humbleui.skija.SurfaceOrigin;
 import io.github.humbleui.types.RRect;
 import io.github.humbleui.types.Rect;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.opengl.GL;
@@ -102,7 +103,15 @@ class NativeChatHudOwnedInkTest {
         run(false);
     }
 
+    @Test void productionTilesReuseTheSameImageAndRejectRetiredPlans() {
+        runInContext(NativeChatHudOwnedInkTest::verifyTileLifetime);
+    }
+
     private static void run(boolean bakeDirectly) {
+        runInContext(() -> compare(bakeDirectly));
+    }
+
+    private static void runInContext(Runnable test) {
         GlTestEnvironment.requireWindowContext();
         assertTrue(GLFW.glfwInit());
         GLFW.glfwDefaultWindowHints();
@@ -116,12 +125,56 @@ class NativeChatHudOwnedInkTest {
             GLFW.glfwMakeContextCurrent(window);
             GL.createCapabilities();
             glGetError();
-            compare(bakeDirectly);
+            test.run();
         } finally {
             GLFW.glfwMakeContextCurrent(0);
             GL.setCapabilities(null);
             GLFW.glfwDestroyWindow(window);
             GLFW.glfwTerminate();
+        }
+    }
+
+    private static void verifyTileLifetime() {
+        var cache = new NativeChatHudGpuRows();
+        try (var direct = DirectContext.makeGL();
+             var first = solidGpuImage(direct, 0xFFA0183B);
+             var oldSecond = solidGpuImage(direct, 0xFF05AC55);
+             var newSecond = solidGpuImage(direct, 0xDDA83B48)) {
+            try {
+                var firstPlan = List.of(new NativeChatHud.Quad(first, new NativeChatHud.PixelRect(3, 7, 8, 8)),
+                        new NativeChatHud.Quad(oldSecond, new NativeChatHud.PixelRect(4, 18, 8, 8)));
+                var primed = cache.plan(firstPlan);
+                assertNotNull(primed);
+                assertEquals(new NativeChatHud.GpuInkCounts(2, 0), cache.publish(primed, firstPlan, direct));
+                var previousNames = cache.names(primed);
+
+                var secondPlan = List.of(new NativeChatHud.Quad(first, new NativeChatHud.PixelRect(4, 6, 8, 8)),
+                        new NativeChatHud.Quad(newSecond, new NativeChatHud.PixelRect(4, 18, 8, 8)));
+                var next = cache.plan(secondPlan);
+                assertNotNull(next);
+                assertEquals(previousNames[0], cache.names(next)[0], "unchanged source still owns its original texture");
+                assertNull(cache.publish(primed, firstPlan, direct), "a retired plan cannot publish freed texture names");
+                assertEquals(new NativeChatHud.GpuInkCounts(1, 1), cache.publish(next, secondPlan, direct));
+                for (int id : cache.names(next)) assertTrue(glIsTexture(id));
+                cache.invalidate();
+                assertNull(cache.publish(next, secondPlan, direct), "a renderer generation change invalidates unconsumed plans");
+                int[] names = cache.names(next);
+                cache.release();
+                for (int id : names) assertFalse(glIsTexture(id), "the owner context releases tiles");
+                assertEquals(GL_NO_ERROR, glGetError());
+            } finally {
+                cache.release();
+            }
+        }
+    }
+
+    private static Image solidGpuImage(DirectContext direct, int color) {
+        try (var surface = Surface.makeRenderTarget(direct, false, ImageInfo.makeN32Premul(8, 8),
+                0, SurfaceOrigin.BOTTOM_LEFT, null)) {
+            surface.getCanvas().clear(color);
+            var image = surface.makeImageSnapshot();
+            assertNull(image.peekPixels());
+            return image;
         }
     }
 
