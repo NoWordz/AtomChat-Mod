@@ -443,6 +443,7 @@ class SettingsPresetStripTest {
 
     @Test
     void presetNameInputKeepsEditsAfterFailureAndEscNeverSaves() {
+        com.atom.chat.testing.MinecraftTestBootstrap.ensureInitialized();
         var config = AtomChatConfig.get();
         config.animationEnabled = false;
         var draft = AppearancePresetStore.captureDraft(config, null, 300, 520,
