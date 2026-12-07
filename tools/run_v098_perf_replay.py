@@ -31,7 +31,7 @@ JFC = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 
-def build_probe(retest, java, out, prior, library, motion_trace, without_atomchat, r2_visual=False):
+def build_probe(retest, java, out, prior, library, motion_trace, without_atomchat, r2_visual=False, gl_bindings_probe=False):
     classes = out / "probe-classes"
     classes.mkdir()
     with zipfile.ZipFile(prior / "mods/atomprobe.jar") as source:
@@ -52,6 +52,8 @@ def build_probe(retest, java, out, prior, library, motion_trace, without_atomcha
                         "ExtendReplayRoute", str(classes / "bench/SteadyProbe.class")], check=True)
         metadata["client"] += ["ReplayMeasurements$Panel", "ReplayMeasurements$PanelScreen",
                                "ReplayMeasurements$Queries", "ReplayMeasurements$ChatHud"]
+        if gl_bindings_probe:
+            metadata["client"].append("ReplayGlBindings")
         if motion_trace:
             metadata["client"] += [
                 "ReplayMotionMeasurements$Page", "ReplayMotionMeasurements$Fades",
