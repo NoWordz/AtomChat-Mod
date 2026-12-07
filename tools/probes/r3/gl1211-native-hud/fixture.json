@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "animationEnabled": false,
+  "chatHudEnabled": true,
+  "chatHudTimedExit": false,
+  "chatHistoryEnabled": false,
+  "hudIconEnabled": true
+}

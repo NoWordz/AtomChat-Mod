@@ -41,6 +41,8 @@ final class ChatHudRasterCache {
 
     private record Origin(float x, float y) { }
     private record Ink(Image image, float phaseX, float phaseY, Origin origin) { }
+    private record Alignment(float insetX, float insetY, float phaseX, float phaseY, Origin origin) { }
+    record AlignedImage(Image image, Rect bounds) { }
 
     @FunctionalInterface
     interface SurfaceFactory {
@@ -74,27 +76,46 @@ final class ChatHudRasterCache {
     /** Rasterize at the destination glyph phase, then copy physical pixels without resampling. */
     boolean drawAligned(Canvas canvas, Object key, float x, float y, float width, float height,
                         PixelGrid grid, SurfaceFactory factory, boolean positionSensitive, PositionedPainter painter) {
+        var alignment = alignment(x, y, grid, positionSensitive);
+        Image image = matchingImage(key, alignment);
+        if (image == null) {
+            image = bake(key, width, height, grid.density(), factory, alignment.insetX(), alignment.insetY(),
+                    alignment.phaseX(), alignment.phaseY(), alignment.origin(), painter);
+        }
+        if (image == null) return false;
+        canvas.drawImageRect(image, Rect.makeWH(image.getWidth(), image.getHeight()),
+                bounds(image, x, y, grid.density(), alignment), SamplingMode.DEFAULT, null, false);
+        return true;
+    }
+
+    AlignedImage existingAligned(Object key, float x, float y, PixelGrid grid, boolean positionSensitive) {
+        var alignment = alignment(x, y, grid, positionSensitive);
+        Image image = matchingImage(key, alignment);
+        return image == null ? null : new AlignedImage(image, bounds(image, x, y, grid.density(), alignment));
+    }
+
+    private Alignment alignment(float x, float y, PixelGrid grid, boolean positionSensitive) {
         float density = grid.density();
         float deviceX = x * density + grid.translateX(), deviceY = y * density + grid.translateY();
         float phaseX = deviceX - (float) Math.floor(deviceX);
         float phaseY = deviceY - (float) Math.floor(deviceY);
         int pad = (int) Math.ceil(padding * density);
-        float insetX = (pad + phaseX) / density, insetY = (pad + phaseY) / density;
         // Add-ons see the same bounds on both canvases and may depend on their position.
-        Origin origin = positionSensitive ? new Origin(x, y) : null;
+        return new Alignment((pad + phaseX) / density, (pad + phaseY) / density, phaseX, phaseY,
+                positionSensitive ? new Origin(x, y) : null);
+    }
+
+    private Image matchingImage(Object key, Alignment alignment) {
         Ink ink = rows.get(key);
-        Image image;
-        if (ink == null || Math.abs(ink.phaseX() - phaseX) > .001F || Math.abs(ink.phaseY() - phaseY) > .001F
-                || !Objects.equals(ink.origin(), origin)) {
-            image = bake(key, width, height, density, factory, insetX, insetY, phaseX, phaseY, origin, painter);
-        } else {
-            image = ink.image();
-        }
-        if (image == null) return false;
-        canvas.drawImageRect(image, Rect.makeWH(image.getWidth(), image.getHeight()),
-                Rect.makeXYWH(x - insetX, y - insetY, image.getWidth() / density, image.getHeight() / density),
-                SamplingMode.DEFAULT, null, false);
-        return true;
+        if (ink == null || Math.abs(ink.phaseX() - alignment.phaseX()) > .001F
+                || Math.abs(ink.phaseY() - alignment.phaseY()) > .001F
+                || !Objects.equals(ink.origin(), alignment.origin())) return null;
+        return ink.image();
+    }
+
+    private static Rect bounds(Image image, float x, float y, float density, Alignment alignment) {
+        return Rect.makeXYWH(x - alignment.insetX(), y - alignment.insetY(),
+                image.getWidth() / density, image.getHeight() / density);
     }
 
     private Image bake(Object key, float width, float height, float density, SurfaceFactory factory,

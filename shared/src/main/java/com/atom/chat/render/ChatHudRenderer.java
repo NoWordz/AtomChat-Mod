@@ -181,6 +181,8 @@ public final class ChatHudRenderer {
     private final SkiaGraphics graphics = new SkiaGraphics();
     private final ChatHudRasterCache.SurfaceFactory gpuInk = graphics::createInkSurface;
     private final BiFunction<String, Boolean, MessageImage> visibleImage;
+    private final java.util.function.Supplier<NativeChatHud.Target> nativeTarget;
+    private final NativeChatHud nativeHud;
     private WeakReference<Object> world;
     private Viewport lastViewport;
     private Viewport unfittedViewport;
@@ -219,8 +221,20 @@ public final class ChatHudRenderer {
         this((url, visible) -> ImageLoader.get().getHudMessageImage(url, visible));
     }
 
+    /** Wired only by the 1.21.1 Fabric client. Other routes keep the existing renderer. */
+    public static ChatHudRenderer withExperimentalNativeText(java.util.function.Supplier<NativeChatHud.Target> target) {
+        return new ChatHudRenderer((url, visible) -> ImageLoader.get().getHudMessageImage(url, visible), target);
+    }
+
     ChatHudRenderer(BiFunction<String, Boolean, MessageImage> visibleImage) {
+        this(visibleImage, null);
+    }
+
+    private ChatHudRenderer(BiFunction<String, Boolean, MessageImage> visibleImage,
+                            java.util.function.Supplier<NativeChatHud.Target> nativeTarget) {
         this.visibleImage = visibleImage;
+        this.nativeTarget = nativeTarget;
+        this.nativeHud = nativeTarget == null ? null : new NativeChatHud();
     }
 
     public void clear() {
@@ -238,6 +252,7 @@ public final class ChatHudRenderer {
         visibleRows.clear();
         motion.clear();
         clearRasterInk();
+        if (nativeHud != null) nativeHud.release();
         departingRows = false;
         hasSelection = false;
         hasFrame = false;
@@ -302,10 +317,33 @@ public final class ChatHudRenderer {
             NativeFontRenderer.beginFrame();
             prepareRows(recent, fittedViewport, ownName, unknownName, imageLabel, config, limit, animationEnabled, now);
             if (visibleRows.isEmpty() && !departingRows) return recent.isEmpty();
+
+            NativeChatHud.Target target = null;
+            boolean flushed = false;
+            boolean nativeEligible = nativeHud != null && NativeChatHud.enabled() && !panelFrame && !departingRows
+                    && opacity == 255 && visibility == 1F && !viewport.mirrored()
+                    && HudTransform.IDENTITY.equals(viewport.transform()) && !OverlayUi.extended(OverlayUi.Surface.CHAT)
+                    && onlySettledText(now);
+            if (nativeEligible) {
+                flush.run();
+                flushed = true;
+                var candidate = nativeTarget.get();
+                if (NativeChatHud.supports(candidate)) {
+                    target = candidate;
+                    prepareInk(config, fittedViewport, lastInkGeneration);
+                    var grid = new ChatHudRasterCache.PixelGrid(fittedViewport.density(), 0, 0);
+                    var quads = nativeQuads(fittedViewport, grid, now);
+                    if (quads != null && nativeHud.present(target, quads, chatClip(fittedViewport), () -> paintingStarted = true)) {
+                        NativeFontRenderer.endFrame();
+                        return true;
+                    }
+                }
+            }
+            var captureTarget = target;
             boolean prepare = hasInlineItems();
             for(var row:visibleRows)requestFonts(row.content().measured());
             if(departingRows)for(var row:motion.rows())if(row.departing())requestFonts(row.content().measured());
-            flush.run();
+            if (!flushed) flush.run();
             graphics.draw(() -> {
                 NativeFontRenderer.prepare();
                 if (prepare) prepareIcons.accept(graphics);
@@ -327,7 +365,7 @@ public final class ChatHudRenderer {
                     }
                 } else {
                     paintRows(canvas, fittedViewport, viewport.transform(), ownUuid, ownName, unknownName,
-                            opacity, visibility, now, gpuInk);
+                            opacity, visibility, now, gpuInk, captureTarget);
                 }
             });
         } catch (RuntimeException | LinkageError error) {
@@ -657,6 +695,7 @@ public final class ChatHudRenderer {
     }
 
     private void clearRasterInk() {
+        if (nativeHud != null) nativeHud.invalidate();
         rasterInk.clear();
         captionInk.clear();
         nameShadow.clear();
@@ -674,13 +713,54 @@ public final class ChatHudRenderer {
         return false;
     }
 
-    private void paintRows(Canvas canvas, Viewport viewport, HudTransform transform, UUID ownUuid, String ownName, String unknownName,
-                           int opacity, float visibility, long now, ChatHudRasterCache.SurfaceFactory inkSurface) {
-        if (visibility <= 0F || opacity <= 0 || visibleRows.isEmpty() && !departingRows) return;
+    private boolean onlySettledText(long now) {
+        for (var row : visibleRows) {
+            var placed = row.content();
+            var ink = placed.measured();
+            if (!row.settled(now) || row.alpha(now) != 1F || placed.showSender() || placed.thumbnailHeight() > 0F
+                    || ink.image() != null || ink.card() != null || ink.hasItems() || ink.animatedText()
+                    || ink.animatedName() || !ink.quote().isEmpty() || ink.repeatLabel() != null) return false;
+        }
+        return !visibleRows.isEmpty();
+    }
+
+    private List<NativeChatHud.Quad> nativeQuads(Viewport viewport, ChatHudRasterCache.PixelGrid grid, long now) {
+        if (grid == null || grid.translateX() != 0F || grid.translateY() != 0F) return null;
+        var quads = new ArrayList<NativeChatHud.Quad>(visibleRows.size());
+        for (int i = visibleRows.size() - 1; i >= 0; i--) {
+            var row = visibleRows.get(i);
+            var placed = row.content();
+            var measured = placed.measured();
+            float x = bubbleX(viewport, row, measured.message(), now);
+            float y = row.y(now);
+            if (positionSensitive(measured)) return null;
+            var ink = rasterInk.existingAligned(measured.inkKey(placed.group()), x, y, grid, false);
+            if (ink == null) return null;
+            var bounds = NativeChatHud.PixelRect.aligned(ink.bounds(), grid.density(),
+                    ink.image().getWidth(), ink.image().getHeight());
+            if (bounds == null) return null;
+            quads.add(new NativeChatHud.Quad(ink.image(), bounds));
+        }
+        return quads;
+    }
+
+    private static Rect chatClip(Viewport viewport) {
         float top = Math.max(0F, viewport.bottom() - viewport.height());
         float pad = HudShadow.PAD;
-        Rect clip = Rect.makeLTRB(0F, Math.max(0F, top - pad),
+        return Rect.makeLTRB(0F, Math.max(0F, top - pad),
                 viewport.x() + viewport.width() + UiTokens.MESSAGE_SLIDE + pad, viewport.bottom() + pad);
+    }
+
+    private void paintRows(Canvas canvas, Viewport viewport, HudTransform transform, UUID ownUuid, String ownName, String unknownName,
+                           int opacity, float visibility, long now, ChatHudRasterCache.SurfaceFactory inkSurface) {
+        paintRows(canvas, viewport, transform, ownUuid, ownName, unknownName, opacity, visibility, now, inkSurface, null);
+    }
+
+    private void paintRows(Canvas canvas, Viewport viewport, HudTransform transform, UUID ownUuid, String ownName, String unknownName,
+                           int opacity, float visibility, long now, ChatHudRasterCache.SurfaceFactory inkSurface,
+                           NativeChatHud.Target captureTarget) {
+        if (visibility <= 0F || opacity <= 0 || visibleRows.isEmpty() && !departingRows) return;
+        Rect clip = chatClip(viewport);
         int save = canvas.save();
         try {
             transform.apply(canvas, 1F / viewport.guiPerUnit());
@@ -711,6 +791,13 @@ public final class ChatHudRenderer {
             // Keep the new row in front if its entrance briefly intersects the moving stack.
             for (int i = visibleRows.size() - 1; i >= 0; i--) {
                 drawRow(canvas, visibleRows.get(i), viewport, ownUuid, ownName, unknownName, now, grid, inkSurface);
+            }
+            if (captureTarget != null) {
+                var quads = nativeQuads(viewport, grid, now);
+                if (quads != null) {
+                    nativeHud.prepare(captureTarget, quads, clip, canvas.getDeviceClipBounds(),
+                            graphics.requireSurface()._context);
+                }
             }
         } finally {
             canvas.restoreToCount(save);
@@ -743,6 +830,11 @@ public final class ChatHudRenderer {
         return avatarLane + Math.max(placed.staticWidth(), contentWidth);
     }
 
+    private float bubbleX(Viewport viewport, ChatHudMotion.Row<Placed> row, ChatMessage message, long now) {
+        float x = viewport.x() + row.xOffset(now);
+        return message.isSystem() ? x : x + layoutAvatarInset + UiTokens.AVATAR_SIZE + UiTokens.AVATAR_GAP;
+    }
+
     private void drawRow(Canvas canvas, ChatHudMotion.Row<Placed> row, Viewport viewport, UUID ownUuid,
                          String ownName, String unknownName, long now, ChatHudRasterCache.PixelGrid grid,
                          ChatHudRasterCache.SurfaceFactory inkSurface) {
@@ -755,7 +847,7 @@ public final class ChatHudRenderer {
         float y = row.y(now);
         float avatarInset = layoutAvatarInset;
         boolean mirrored = viewport.mirrored();
-        float bubbleX = message.isSystem() ? x : x + avatarInset + UiTokens.AVATAR_SIZE + UiTokens.AVATAR_GAP;
+        float bubbleX = bubbleX(viewport, row, message, now);
         boolean fading = alpha < 255;
         float pad = HudShadow.PAD;
         if (fading) canvas.saveLayerAlpha(Rect.makeXYWH(x - pad, y - pad,
@@ -833,10 +925,13 @@ public final class ChatHudRenderer {
                     Math.max(placed.showSender() ? measured.nameWidth() : 0F, measured.quoteWidth()), captionHeight,
                     grid, inkSurface, false, (target, inkX, inkY) -> drawCaptionAndQuote(target, placed, inkX, inkY, 0F, false));
         }
-        boolean positionSensitive = lastAppearance.hudBubble() != null
-                && !measured.message().isSystem() && measured.card() == null;
         return rasterInk.drawAligned(canvas, key, x, y, placed.staticWidth(), captionHeight + measured.bubbleHeight(),
-                grid, inkSurface, positionSensitive, (target, inkX, inkY) -> drawInk(target, placed, inkX, inkY, 0F, false, x, y));
+                grid, inkSurface, positionSensitive(measured),
+                (target, inkX, inkY) -> drawInk(target, placed, inkX, inkY, 0F, false, x, y));
+    }
+
+    private boolean positionSensitive(Measured measured) {
+        return lastAppearance.hudBubble() != null && !measured.message().isSystem() && measured.card() == null;
     }
 
     private void drawCaptionAndQuote(Canvas canvas, Placed placed, float x, float y, float liveDensity, boolean mirrored) {
