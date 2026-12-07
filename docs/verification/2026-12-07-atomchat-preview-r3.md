@@ -75,3 +75,26 @@ Fabric 26.2，Vulkan，1280×720，GUI 3，AtomLib 0.8.0。实际打开键进入
 - 定版候选基于 `66a79586`。八端使用锁定的 AtomLib 0.8.0 完整构建并通过 JAR 产物断言。安装包与 SHA-256 清单在 `build/r3-candidates/`，每端构建日志命名为 `build/r3-final-<目标>.log`。
 - 八端共记录 10,549 项测试，零失败、零错误、78 项跳过。Forge 1.20.1、Fabric 1.21.1、NeoForge 1.21.1 的既有设置回放分别通过 196 个零容差场景。构建与设置回放覆盖范围见各端日志。
 - 早期全量运行暴露了一条输入处理器参数变化后的冻结顺序断言，以及内容宽度滑块随自身改变时的映射跳变。现有断言已核对新的剪贴板参数并保留其顺序约束。滑块冻结按下时的轨道，回归覆盖分段拖动与同终点大步拖动。
+
+## 八端追加审计
+
+| 目标 | 面板／补全源码 |
+| --- | --- |
+| 1.20.1 Forge | Forge 面板，official 映射补全适配 |
+| 1.20.1 Fabric | 复用 1.20.1 Forge 面板和 official 映射补全适配 |
+| 1.21.1 Fabric | Yarn 面板及补全适配 |
+| 1.21.1 NeoForge | NeoForge 面板，official 映射补全适配 |
+| 1.21.11 Fabric | renderComparison 生产面板及补全适配 |
+| 26.1.2 Fabric | 原版分层面板及补全适配 |
+| 26.2 Fabric | 原版分层面板及补全适配 |
+| 26.3 Fabric | 原版分层面板及 SDL 键盘适配 |
+
+七份面板源码都调用共用的 `CardBackdrop.drawWallpaper`，包含两种裁切表示。旧实现使用背景不透明度降低图片 Alpha，结果随底色和后端合成而变。修正使用相同比例调低 RGB，保留图片 Alpha 和弹层淡入。黑、白底同一颜色的回归在修正前失败，修正后通过，100% 与源图字节一致。预设壁纸和裁切预览沿用相同的颜色处理。
+
+26.3 Vulkan 实机从同一张双色壁纸读取面板边缘像素。100% 时两侧分别为原图的 RGB (53,122,156) 和 (226,148,96)，40% 时为 (21,49,62) 和 (90,59,38)，Alpha 均为 255。原始画面见 `build/r3-native/wallpaper-brightness-263/appearance-smoke/`。
+
+七份屏幕源码都曾在正文点击时清除输入焦点后关闭建议。修正后，左键点面板内部空白仅收起已显示的补全，保留当前编辑焦点。候选点击、输入框、滚动条和消息点击路径维持各自接线。26.3 真实 Vulkan 加 AtomLib 0.8.0 的同一回放中，发行候选在点击后无法输入 `x`；修正后得到 `/x`，退格恢复 `/`。原始证据位于 `build/r3-native/command-focus-red-263-repro/` 和 `command-focus-green-263-input/`。该结论覆盖这条实机路径，其他版本本节记录的是源码审计。
+
+## 合并提交计数
+
+实验 AtomLib 26.2 和 26.3 包对应源码 `cd4ce05`。同一可选入口在两端真实 Vulkan 上跑通。JFR 的 `com.atomlib.VulkanGuiBatch` 分别记录了 99 和 100 组两张 Surface，组内两次 flush、一次成功的显式 Skija submit，并交还两张纹理。各另有一组单 Surface。统计与启动日志在 `build/r3-native/submission-counts-262/`、`submission-counts-263/`。原生提交层的像素对照与正式性能配对另验。

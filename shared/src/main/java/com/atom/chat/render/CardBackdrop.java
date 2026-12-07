@@ -15,6 +15,8 @@ import java.util.function.Supplier;
 
 /** A shared blurred background. Retained pictures carry only card masks. */
 public final class CardBackdrop implements AutoCloseable {
+    // These immutable filters have no GPU context affinity. Each RGB gain is shared by the panel and previews.
+    private static final ColorFilter[] WALLPAPER_BRIGHTNESS = new ColorFilter[255];
     private static final ThreadLocal<CardBackdrop> FRAME = new ThreadLocal<>();
     private static final ThreadLocal<MaskRecorder> RECORDING = new ThreadLocal<>();
     private static final CardBackdrop NONE = new CardBackdrop(null, null, false);
@@ -137,7 +139,7 @@ public final class CardBackdrop implements AutoCloseable {
         Image fitted = ImageQuality.scaledForLogical(wallpaper, Math.max(width, height));
         Rect dst = Rect.makeXYWH(panel.x() + (panel.w() - width) / 2, panel.y() + (panel.h() - height) / 2,
                 width, height);
-        try (Paint paint = new Paint().setAlphaf(Math.max(0F, Math.min(1F, opacity)))) {
+        try (Paint paint = wallpaperPaint(opacity, 1F)) {
             canvas.drawImageRect(fitted, Rect.makeWH(fitted.getWidth(), fitted.getHeight()), dst,
                     SamplingMode.LINEAR, paint, false);
         }
@@ -146,15 +148,35 @@ public final class CardBackdrop implements AutoCloseable {
     /** Draws a cover region resolved against the actual destination aspect. */
     public static void drawWallpaperRegion(Canvas canvas, Image image, UiLayout.Rect destination, float opacity,
                                            com.atom.chat.wallpaper.WallpaperComposition.Frame region) {
+        drawWallpaperRegion(canvas, image, destination, opacity, 1F, region);
+    }
+
+    public static void drawWallpaperRegion(Canvas canvas, Image image, UiLayout.Rect destination, float opacity,
+                                           float fade, com.atom.chat.wallpaper.WallpaperComposition.Frame region) {
         float width = image.getWidth();
         float height = image.getHeight();
-        try (Paint paint = new Paint().setAlphaf(Math.max(0F, Math.min(1F, opacity)))) {
+        try (Paint paint = wallpaperPaint(opacity, fade)) {
             canvas.drawImageRect(image,
                     Rect.makeLTRB((float) (region.left() * width), (float) (region.top() * height),
                             (float) (region.right() * width), (float) (region.bottom() * height)),
                     Rect.makeXYWH(destination.x(), destination.y(), destination.w(), destination.h()),
                     SamplingMode.LINEAR, paint, true);
         }
+    }
+
+    private static Paint wallpaperPaint(float opacity, float fade) {
+        int gain = Math.round(255F * Math.max(0F, Math.min(1F, opacity)));
+        ColorFilter filter = null;
+        if (gain < WALLPAPER_BRIGHTNESS.length) {
+            filter = WALLPAPER_BRIGHTNESS[gain];
+            if (filter == null) {
+                filter = ColorFilter.makeBlend(0xFF000000 | (gain * 0x010101), BlendMode.MODULATE);
+                WALLPAPER_BRIGHTNESS[gain] = filter;
+            }
+        }
+        Paint paint = new Paint().setAlphaf(Math.max(0F, Math.min(1F, fade)));
+        if (filter != null) paint.setColorFilter(filter);
+        return paint;
     }
 
     private static void drawWorld(Canvas input, Image world, Rect bounds, AtomChatConfig config) {

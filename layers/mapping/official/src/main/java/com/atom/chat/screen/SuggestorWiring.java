@@ -271,9 +271,13 @@ public final class SuggestorWiring {
 
     /** Actual GUI-space popup bounds; paint and foreign-widget input share this layer order. */
     public boolean hovered(double mouseX, double mouseY) {
-        if (suppressed || window() == null || geometry == null) return false;
+        if (!hasVisiblePopup()) return false;
         float ratio = (float)(host.scaleFactor()/host.density());
         return popup.hit((float)mouseX * ratio,(float)mouseY * ratio) >= 0;
+    }
+
+    public boolean hasVisiblePopup() {
+        return !suppressed && window() != null && geometry != null;
     }
 
     /** Suggestion popup scrolls first when open. */

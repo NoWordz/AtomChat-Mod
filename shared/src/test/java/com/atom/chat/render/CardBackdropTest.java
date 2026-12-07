@@ -13,6 +13,28 @@ class CardBackdropTest {
     private static final UiLayout.Rect PANEL = new UiLayout.Rect(0, 0, 180, 120);
     private static final Rect BOUNDS = Rect.makeWH(180, 120);
 
+    @Test void wallpaperOpacityDarkensTheImageRegardlessOfTheHostBackground() {
+        try (var source = Surface.makeRasterN32Premul(180, 120);
+             var result = Surface.makeRasterN32Premul(180, 120)) {
+            source.getCanvas().clear(0xFFC86432);
+            try (var wallpaper = source.makeImageSnapshot()) {
+                byte[] original = pixels(source);
+                result.getCanvas().clear(0xFFFFFFFF);
+                CardBackdrop.drawWallpaper(result.getCanvas(), wallpaper, PANEL, 1F);
+                assertArrayEquals(original, pixels(result));
+                result.getCanvas().clear(0xFFFFFFFF);
+                CardBackdrop.drawWallpaper(result.getCanvas(), wallpaper, PANEL, .5F);
+                byte[] overWhite = pixels(result);
+                result.getCanvas().clear(0xFF000000);
+                CardBackdrop.drawWallpaper(result.getCanvas(), wallpaper, PANEL, .5F);
+                byte[] overBlack = pixels(result);
+                assertArrayEquals(overBlack, overWhite);
+                result.getCanvas().clear(0xFF643219);
+                assertArrayEquals(pixels(result), overWhite);
+            }
+        }
+    }
+
     @Test void cardsCannotBringWorldPixelsFromOutsideThePanelIntoItsEdges() {
         var cfg = new AtomChatConfig();
         cfg.panelOutline = false;

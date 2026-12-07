@@ -78,8 +78,12 @@ final class AppearanceSmoke {
                 case 16 -> click(client, coordinate(cropper(), "confirmCx", layout().rect()),
                         coordinate(cropper(), "btnCy", layout().rect()));
                 case 17 -> verifyPublicAvatar();
+                case 18 -> AtomChatConfig.get().panelOpacity = 1F;
+                case 19 -> capture(client, "07-wallpaper-full.png");
+                case 20 -> AtomChatConfig.get().panelOpacity = .4F;
+                case 21 -> capture(client, "08-wallpaper-dim.png");
                 default -> {
-                    if (CAPTURES.get() < 6) return;
+                    if (CAPTURES.get() < 8) return;
                     System.out.println("ATOMCHAT_R3_APPEARANCE_SMOKE_COMPLETE");
                     System.out.println("ATOMCHAT_R3_REPLAY_COMPLETE");
                     client.stop();
@@ -161,9 +165,15 @@ final class AppearanceSmoke {
                 .handleSettingsAction(SettingsSectionPage.ACTION_THEME_PRESET_SAVE);
     }
 
-    private static void savePreset(Minecraft client) {
+    private static void savePreset(Minecraft client) throws ReflectiveOperationException {
         capture(client, "03-preset-naming.png");
-        screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+        int keycode;
+        try {
+            keycode = InputConstants.class.getField("KEYCODE_RETURN").getInt(null);
+        } catch (NoSuchFieldException legacyGlfw) {
+            keycode = 0;
+        }
+        screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, keycode, 0));
     }
 
     private static void checkPreset(Minecraft client) throws ReflectiveOperationException {

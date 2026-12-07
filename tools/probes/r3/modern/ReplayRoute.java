@@ -24,6 +24,7 @@ import net.minecraft.network.chat.Component;
 public final class ReplayRoute {
     private static final boolean STARTUP_ONLY = Boolean.getBoolean("atomchat.r3.replay.startupOnly");
     private static final boolean APPEARANCE_SMOKE = Boolean.getBoolean("atomchat.r3.replay.appearanceSmoke");
+    private static final boolean COMMAND_FOCUS_SMOKE = Boolean.getBoolean("atomchat.r3.replay.commandFocusSmoke");
     private static final boolean EDITOR_ONLY = Boolean.getBoolean("atomchat.r3.replay.editorOnly");
     private static final String IMAGE_URL = "https://fixture.invalid/atomchat-r3.png";
     private static final KeyEvent OPEN_KEY = new KeyEvent(InputConstants.KEY_Y, 0, 0);
@@ -77,8 +78,8 @@ public final class ReplayRoute {
             worldReadyAt = now;
             entered = now;
         }
-        if (APPEARANCE_SMOKE) {
-            advanceAppearance(client, now);
+        if (APPEARANCE_SMOKE || COMMAND_FOCUS_SMOKE) {
+            advanceSmoke(APPEARANCE_SMOKE ? "AppearanceSmoke" : "CommandFocusSmoke", client, now);
             return;
         }
         if (lastFrame != 0L) sample("frame_interval", lastFrame, now);
@@ -88,14 +89,14 @@ public final class ReplayRoute {
         frameStart = System.nanoTime();
     }
 
-    private static void advanceAppearance(Minecraft client, long now) {
+    private static void advanceSmoke(String type, Minecraft client, long now) {
         try {
-            Class.forName("atomchatreplay.AppearanceSmoke").getDeclaredMethod("advance", Minecraft.class, long.class)
+            Class.forName("atomchatreplay." + type).getDeclaredMethod("advance", Minecraft.class, long.class)
                     .invoke(null, client, now);
         } catch (java.lang.reflect.InvocationTargetException failure) {
-            throw new IllegalStateException("Appearance smoke failed", failure.getCause());
+            throw new IllegalStateException(type + " failed", failure.getCause());
         } catch (ReflectiveOperationException failure) {
-            throw new IllegalStateException("Appearance smoke probe is missing", failure);
+            throw new IllegalStateException(type + " probe is missing", failure);
         }
     }
 

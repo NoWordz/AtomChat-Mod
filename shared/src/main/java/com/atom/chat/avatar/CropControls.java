@@ -164,7 +164,7 @@ public final class CropControls {
             var config = AtomChatConfig.get();
             CornerGeometry.drawRoundedRect(canvas, x, y, previewW, previewH, 0,
                     UiTokens.withAlpha(config.panelBgColor, alpha));
-            CardBackdrop.drawWallpaperRegion(canvas, image, preview, config.panelOpacity * alpha / 255F, visible);
+            CardBackdrop.drawWallpaperRegion(canvas, image, preview, config.panelOpacity, alpha / 255F, visible);
         } finally {
             canvas.restore();
         }

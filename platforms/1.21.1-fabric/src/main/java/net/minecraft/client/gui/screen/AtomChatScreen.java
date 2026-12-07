@@ -5042,10 +5042,8 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
                 return true;
             }
 
+            boolean dismissingCompletion = button == 0 && composer.focused() && suggestorWiring.hasVisiblePopup();
             dismissMessagePopups();
-
-            // Input box focus
-            composer.setFocused(false);
             dismissSuggestor();
             if (button == 0 && layout.inputBar.contains((float) mx, (float) my)) {
                 composer.setFocused(true);
@@ -5064,11 +5062,9 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
                 composerPointer.setDragging(true);
                 return true;
             }
-            setFocused(null);
-            chatField.setFocused(false);
-
             // Scrollbar drag start
             if (button == 0 && overScrollbarTrack(layout, mx, my, currentScroll())) {
+                clearComposerFocus();
                 currentScroll().beginDrag(my);
                 return true;
             }
@@ -5096,13 +5092,24 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
                             // select text instead of firing the click; a clean click
                             // (no drag) will fire it on mouse release.
                             messageWiring.armClickAt(mx, my);
+                            clearComposerFocus();
                             messageListView.beginSelection(hit, line, mx);
                             return true;
                         }
                     }
                 }
             }
+            if (dismissingCompletion && layout.rect().contains(mx, my) && !messageWiring.hasPendingClick()) {
+                return true;
+            }
+            clearComposerFocus();
             return false;
+        }
+
+        private void clearComposerFocus() {
+            composer.setFocused(false);
+            setFocused(null);
+            chatField.setFocused(false);
         }
 
         @Override
