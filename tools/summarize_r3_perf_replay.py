@@ -19,18 +19,28 @@ PRIMARY_PATHS = (
 )
 
 
-def compare_pair(before, after, library_only=False, submission_only=False):
-    a, b = ({"vulkan_submission_batch": False, **run["metadata"]} for run in (before, after))
-    changing = "vulkan_submission_batch" if submission_only else "atomlib_sha256" if library_only else "chat_sha256"
-    fixed = tuple(key for key in (*PAIR_KEYS, "chat_sha256", "vulkan_submission_batch") if key != changing)
+def compare_pair(before, after, library_only=False, submission_only=False, shortcut_region_only=False):
+    a, b = ({"vulkan_submission_batch": False, "vulkan_shortcut_region": False, **run["metadata"]}
+            for run in (before, after))
+    changing = "chat_sha256"
+    if library_only:
+        changing = "atomlib_sha256"
+    elif submission_only:
+        changing = "vulkan_submission_batch"
+    elif shortcut_region_only:
+        changing = "vulkan_shortcut_region"
+    fixed = tuple(key for key in (*PAIR_KEYS, "chat_sha256", "vulkan_submission_batch", "vulkan_shortcut_region")
+                  if key != changing)
     differ = [key for key in fixed if a.get(key) is None or b.get(key) is None or a[key] != b[key]]
     if a.get("editor_only", False) != b.get("editor_only", False):
         differ.append("editor_only")
+    if a.get("hud_only", False) != b.get("hud_only", False):
+        differ.append("hud_only")
     if a.get("submission_events", False) != b.get("submission_events", False):
         differ.append("submission_events")
 
     def matched_inputs(run):
-        if submission_only:
+        if submission_only or shortcut_region_only:
             return run["mods"]
         return {name: value for name, value in run["mods"].items() if value != run[changing]}
 
@@ -40,6 +50,8 @@ def compare_pair(before, after, library_only=False, submission_only=False):
         raise ValueError("A library comparison requires two distinct library artifacts")
     if submission_only and (a[changing] is not False or b[changing] is not True):
         raise ValueError("A submission comparison requires disabled then enabled")
+    if shortcut_region_only and (a[changing] is not False or b[changing] is not True):
+        raise ValueError("A shortcut region comparison requires disabled then enabled")
     if matched_inputs(a) != matched_inputs(b):
         differ.append("mods other than the selected comparison variable")
     if differ:
@@ -108,6 +120,8 @@ def main():
     comparison.add_argument("--compare-pair", action="store_true", help="compare AtomChat builds with other inputs fixed")
     comparison.add_argument("--compare-library", action="store_true", help="compare AtomLib builds with AtomChat fixed")
     comparison.add_argument("--compare-submission", action="store_true", help="compare batching off and on with both jars fixed")
+    comparison.add_argument("--compare-shortcut-region", action="store_true",
+                            help="compare shortcut bounds off and on with both jars fixed")
     args = parser.parse_args()
     results = []
     for run in args.runs:
@@ -118,14 +132,17 @@ def main():
         ])
         (run / "replay-events.json").write_bytes(raw)
         results.append(summarize(run, raw))
-    if args.compare_pair or args.compare_library or args.compare_submission:
+    if args.compare_pair or args.compare_library or args.compare_submission or args.compare_shortcut_region:
         if len(results) != 2:
             parser.error("Comparison requires two runs in baseline/candidate order")
         try:
-            paired = compare_pair(*results, library_only=args.compare_library, submission_only=args.compare_submission)
+            paired = compare_pair(*results, library_only=args.compare_library, submission_only=args.compare_submission,
+                                  shortcut_region_only=args.compare_shortcut_region)
         except ValueError as failure:
             parser.error(str(failure))
         variable = "vulkan_submission_batch" if args.compare_submission else "atomlib" if args.compare_library else "atomchat"
+        if args.compare_shortcut_region:
+            variable = "vulkan_shortcut_region"
         results = {"runs": results, "comparison_variable": variable,
                    "paired_p95": paired}
     summary = json.dumps(results, ensure_ascii=False, indent=2) + "\n"

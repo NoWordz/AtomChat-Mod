@@ -26,16 +26,23 @@ public final class ReplayRoute {
     private static final boolean APPEARANCE_SMOKE = Boolean.getBoolean("atomchat.r3.replay.appearanceSmoke");
     private static final boolean COMMAND_FOCUS_SMOKE = Boolean.getBoolean("atomchat.r3.replay.commandFocusSmoke");
     private static final boolean MARKDOWN_SMOKE = Boolean.getBoolean("atomchat.r3.replay.markdownSmoke");
-    private static final boolean EDITOR_ONLY = Boolean.getBoolean("atomchat.r3.replay.editorOnly");
     private static final String IMAGE_URL = "https://fixture.invalid/atomchat-r3.png";
     private static final KeyEvent OPEN_KEY = new KeyEvent(InputConstants.KEY_Y, 0, 0);
     private static final KeyEvent ACCEPT_KEY = new KeyEvent(InputConstants.KEY_RETURN, 0, 0);
-    private static final Mode[] ROUTE = EDITOR_ONLY
-            ? new Mode[]{Mode.COLD_OPEN, Mode.EDITOR, Mode.HOT_OPEN, Mode.EDITOR}
-            : new Mode[]{
-        Mode.COLD_OPEN, Mode.STEADY, Mode.NAVIGATION, Mode.EDITOR, Mode.HUD, Mode.HOT_OPEN, Mode.MEDIA,
-        Mode.NAVIGATION, Mode.EDITOR, Mode.HUD, Mode.HOT_OPEN, Mode.HUD, Mode.HOT_OPEN
-            };
+    private static final Mode[] ROUTE = route();
+
+    private static Mode[] route() {
+        if (Boolean.getBoolean("atomchat.r3.replay.hudOnly")) {
+            return new Mode[]{Mode.HUD, Mode.HUD, Mode.HUD};
+        }
+        if (Boolean.getBoolean("atomchat.r3.replay.editorOnly")) {
+            return new Mode[]{Mode.COLD_OPEN, Mode.EDITOR, Mode.HOT_OPEN, Mode.EDITOR};
+        }
+        return new Mode[]{
+                Mode.COLD_OPEN, Mode.STEADY, Mode.NAVIGATION, Mode.EDITOR, Mode.HUD, Mode.HOT_OPEN, Mode.MEDIA,
+                Mode.NAVIGATION, Mode.EDITOR, Mode.HUD, Mode.HOT_OPEN, Mode.HUD, Mode.HOT_OPEN
+        };
+    }
 
     private static Mode mode = Mode.WARMUP;
     private static long frameStart;

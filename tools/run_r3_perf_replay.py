@@ -186,8 +186,11 @@ def main():
     smoke.add_argument("--appearance-smoke", action="store_true", help="exercise and capture the new appearance controls")
     smoke.add_argument("--command-focus-smoke", action="store_true", help="verify typing after a blank click dismisses slash suggestions")
     smoke.add_argument("--markdown-smoke", action="store_true", help="toggle Markdown and capture the chat panel and HUD")
-    cli.add_argument("--editor-only", action="store_true", help="repeat the continuous editor input route")
+    route = cli.add_mutually_exclusive_group()
+    route.add_argument("--editor-only", action="store_true", help="repeat the continuous editor input route")
+    route.add_argument("--hud-only", action="store_true", help="repeat the gameplay HUD route after warming the world")
     cli.add_argument("--vulkan-submission-batch", action="store_true", help="enable experimental AtomLib batching when available")
+    cli.add_argument("--vulkan-shortcut-region", action="store_true", help="enable experimental Vulkan shortcut bounds when available")
     cli.add_argument("--submission-events", action="store_true", help="record AtomLib Vulkan GUI batch diagnostics")
     cli.add_argument("--debug", action="store_true", help="record the production heavyweight diagnostics")
     cli.add_argument("--probe-loads-world", action="store_true", help="let a supplied legacy probe open the world")
@@ -251,10 +254,12 @@ def main():
     smoke_route = args.appearance_smoke or args.command_focus_smoke or args.markdown_smoke
     if smoke_route and not args.modern_probe:
         cli.error("The smoke routes require the modern probe")
-    if args.editor_only and (not args.modern_probe or smoke_route or args.startup_only):
-        cli.error("The editor-only route requires the modern probe without another short route")
+    if (args.editor_only or args.hud_only) and (not args.modern_probe or smoke_route or args.startup_only):
+        cli.error("The editor-only and HUD-only routes require the modern probe without another short route")
     if args.vulkan_submission_batch and args.backend != "vulkan":
         cli.error("The submission batch is a Vulkan experiment")
+    if args.vulkan_shortcut_region and args.backend != "vulkan":
+        cli.error("The shortcut region is a Vulkan experiment")
     if args.submission_events and not args.vulkan_submission_batch:
         cli.error("Submission diagnostics require the Vulkan submission batch")
     if args.backend == "vulkan" and version not in {"26.2", "26.3"}:
@@ -290,7 +295,9 @@ def main():
             f"-Datomchat.r3.replay.commandFocusSmoke={str(args.command_focus_smoke).lower()}",
             f"-Datomchat.r3.replay.markdownSmoke={str(args.markdown_smoke).lower()}",
             f"-Datomchat.r3.replay.editorOnly={str(args.editor_only).lower()}",
+            f"-Datomchat.r3.replay.hudOnly={str(args.hud_only).lower()}",
             f"-Datomchat.experimental.vulkanSubmissionBatch={str(args.vulkan_submission_batch).lower()}",
+            f"-Datomchat.experimental.vulkanShortcutRegion={str(args.vulkan_shortcut_region).lower()}",
             f"-Datomchat.r3.replay.gpuTimestamps={str(args.gpu_timestamps).lower()}",
             f"-Datomchat.replay.legacyVulkanBlur={str(args.legacy_vulkan_blur).lower()}"]
     if v098_route:
@@ -352,10 +359,12 @@ def main():
     (output / "run.json").write_text(json.dumps({
         "version": version, "mainClass": manifest["mainClass"], "requested_backend": args.backend,
         "editor_only": args.editor_only,
+        "hud_only": args.hud_only,
         "appearance_smoke": args.appearance_smoke,
         "command_focus_smoke": args.command_focus_smoke,
         "markdown_smoke": args.markdown_smoke,
         "vulkan_submission_batch": args.vulkan_submission_batch,
+        "vulkan_shortcut_region": args.vulkan_shortcut_region,
         "submission_events": args.submission_events,
         "java": str(java), "debug": args.debug, "gpu_timestamps": args.gpu_timestamps, "legacy_vulkan_blur": args.legacy_vulkan_blur, "width": args.width, "height": args.height, "scale": args.scale, "fps_limit": args.fps_limit,
         "fixture_sha256": fixture_digest(fixture),
