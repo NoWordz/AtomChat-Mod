@@ -133,8 +133,15 @@ public final class RichText {
         return new RichText(visible, rootStyle);
     }
 
+    private static final FontDescription.Resource MARKDOWN_MONOSPACE =
+            new FontDescription.Resource(net.minecraft.resources.Identifier.tryParse("atomchat:markdown_monospace"));
+
     static Style markdownMonospace(Style style) {
-        return style.withFont(new FontDescription.Resource(net.minecraft.resources.Identifier.tryParse("minecraft:uniform")));
+        return style.withFont(MARKDOWN_MONOSPACE);
+    }
+
+    public static boolean isMarkdownMonospace(Style style) {
+        return MARKDOWN_MONOSPACE.equals(style.getFont());
     }
 
     static Style markdownLink(Style style, java.net.URI uri) {

@@ -46,7 +46,10 @@ public final class RichTextRenderer {
         return result;
     }
 
-    private static Font runFont(Font font, Style style) {
+    static Font runFont(Font font, Style style) {
+        if (RichText.isMarkdownMonospace(style)) {
+            return com.atom.chat.font.FontManager.monospaceFont(font.getSize(), style.isBold());
+        }
         return style.isBold() ? com.atom.chat.font.FontManager.boldFont(font.getSize()) : font;
     }
 

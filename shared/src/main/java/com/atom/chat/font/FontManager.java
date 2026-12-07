@@ -37,6 +37,7 @@ public final class FontManager {
             new java.util.concurrent.atomic.AtomicInteger();
     private static final java.util.Map<String, Font> CACHE = new java.util.HashMap<>();
     private static final java.util.Map<String, Font> BOLD_CACHE = new java.util.HashMap<>();
+    private static final java.util.Map<String, Font> MONOSPACE_CACHE = new java.util.HashMap<>();
 
     private FontManager() {
     }
@@ -205,6 +206,29 @@ public final class FontManager {
         font.setEmboldened(true);
         BOLD_CACHE.put(key, font);
         return font;
+    }
+
+    private static final class MonospaceFace {
+        static final Typeface INSTANCE = load();
+
+        private static Typeface load() {
+            var manager = FontMgr.getDefault();
+            for (String family : new String[]{"Consolas", "Menlo", "DejaVu Sans Mono", "Liberation Mono", "monospace"}) {
+                var face = manager.matchFamilyStyle(family, FontStyle.NORMAL);
+                if (face == null) continue;
+                if (face.isFixedPitch()) return face;
+                face.close();
+            }
+            AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("resource",
+                    "No system monospace font for Markdown code, using the bundled font"));
+            return getDefaultTypeface();
+        }
+    }
+
+    public static Font monospaceFont(float size, boolean bold) {
+        String key = size + "px-mono" + (bold ? "-bold" : "");
+        return MONOSPACE_CACHE.computeIfAbsent(key,
+                ignored -> new Font(MonospaceFace.INSTANCE, size).setEmboldened(bold));
     }
 
     /** Bundled true-bold typeface, or {@code null} when the file is missing. */

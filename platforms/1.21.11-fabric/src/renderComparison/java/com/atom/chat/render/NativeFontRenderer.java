@@ -61,6 +61,7 @@ public final class NativeFontRenderer {
         STORAGES.clear();DEFAULT_GLYPHS.clear();EXPLICIT_GLYPHS.clear();glyphCount=0;RUNS.clear();runCharacters=0;epoch++;
     }
     private static List<RunGlyph> route(String text,Style style) {
+        if (RichText.isMarkdownMonospace(style)) return List.of();
         var client=net.minecraft.client.Minecraft.getInstance();
         Object owner=client==null?null:client.font;
         if(owner!=fontOwner){invalidate();fontOwner=owner;}
@@ -159,7 +160,7 @@ public final class NativeFontRenderer {
     public static io.github.humbleui.types.Rect bounds(Font font,String text,Style style) {
         float left=0,right=0,top=0,bottom=0,used=0;int start=0;boolean nativeInk=false;
         float scale=font.getSize()/9F;
-        Font ac=style.isBold()?com.atom.chat.font.FontManager.boldFont(font.getSize()):font;
+        Font ac = RichTextRenderer.runFont(font, style);
         for(var run:route(text,style)) {
             int i=run.offset(),n=Character.charCount(run.codepoint());var plan=run.plan();
             {
@@ -182,7 +183,7 @@ public final class NativeFontRenderer {
     }
     public static float width(Font font, String text, Style style) {
         float used=0; int start=0;
-        Font ac=style.isBold() ? com.atom.chat.font.FontManager.boldFont(font.getSize()) : font;
+        Font ac = RichTextRenderer.runFont(font, style);
         for(var run:route(text,style)) {
             int i=run.offset(),n=Character.charCount(run.codepoint());var nativeGlyph=run.plan();
             {
@@ -197,7 +198,7 @@ public final class NativeFontRenderer {
     }
     public static void draw(Canvas canvas, Font font, String text, float x, float baseline, int color, Style style, long phase) {
         float used=0; int start=0; float scale=font.getSize()/9F;
-        Font ac=style.isBold() ? com.atom.chat.font.FontManager.boldFont(font.getSize()) : font;
+        Font ac = RichTextRenderer.runFont(font, style);
         for(var run:route(text,style)) {
             int i=run.offset(),cp=run.codepoint(),n=Character.charCount(cp);var plan=run.plan();
             {

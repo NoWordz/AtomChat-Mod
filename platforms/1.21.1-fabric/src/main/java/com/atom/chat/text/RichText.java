@@ -120,8 +120,15 @@ public final class RichText {
         return new RichText(visible, rootStyle);
     }
 
+    private static final net.minecraft.util.Identifier MARKDOWN_MONOSPACE =
+            net.minecraft.util.Identifier.tryParse("atomchat:markdown_monospace");
+
     static Style markdownMonospace(Style style) {
-        return style.withFont(net.minecraft.util.Identifier.tryParse("minecraft:uniform"));
+        return style.withFont(MARKDOWN_MONOSPACE);
+    }
+
+    public static boolean isMarkdownMonospace(Style style) {
+        return MARKDOWN_MONOSPACE.equals(style.getFont());
     }
 
     static Style markdownLink(Style style, java.net.URI uri) {
