@@ -188,6 +188,7 @@ def main():
     smoke.add_argument("--markdown-smoke", action="store_true", help="toggle Markdown and capture the chat panel and HUD")
     cli.add_argument("--editor-only", action="store_true", help="repeat the continuous editor input route")
     cli.add_argument("--vulkan-submission-batch", action="store_true", help="enable experimental AtomLib batching when available")
+    cli.add_argument("--vulkan-shared-backdrop", action="store_true", help="enable experimental Vulkan world capture reuse when available")
     cli.add_argument("--submission-events", action="store_true", help="record AtomLib Vulkan GUI batch diagnostics")
     cli.add_argument("--debug", action="store_true", help="record the production heavyweight diagnostics")
     cli.add_argument("--probe-loads-world", action="store_true", help="let a supplied legacy probe open the world")
@@ -255,6 +256,8 @@ def main():
         cli.error("The editor-only route requires the modern probe without another short route")
     if args.vulkan_submission_batch and args.backend != "vulkan":
         cli.error("The submission batch is a Vulkan experiment")
+    if args.vulkan_shared_backdrop and args.backend != "vulkan":
+        cli.error("Vulkan world capture reuse requires the Vulkan backend")
     if args.submission_events and not args.vulkan_submission_batch:
         cli.error("Submission diagnostics require the Vulkan submission batch")
     if args.backend == "vulkan" and version not in {"26.2", "26.3"}:
@@ -293,6 +296,8 @@ def main():
             f"-Datomchat.experimental.vulkanSubmissionBatch={str(args.vulkan_submission_batch).lower()}",
             f"-Datomchat.r3.replay.gpuTimestamps={str(args.gpu_timestamps).lower()}",
             f"-Datomchat.replay.legacyVulkanBlur={str(args.legacy_vulkan_blur).lower()}"]
+    if args.vulkan_shared_backdrop:
+        jvm.append("-Datomchat.experimental.vulkanSharedBackdrop=true")
     if v098_route:
         jvm += ["-Dsteady.reverse=true", "-Datomchat.replay.measurePanel=true"]
     if args.legacy_smoke:
@@ -356,6 +361,7 @@ def main():
         "command_focus_smoke": args.command_focus_smoke,
         "markdown_smoke": args.markdown_smoke,
         "vulkan_submission_batch": args.vulkan_submission_batch,
+        "vulkan_shared_backdrop": args.vulkan_shared_backdrop,
         "submission_events": args.submission_events,
         "java": str(java), "debug": args.debug, "gpu_timestamps": args.gpu_timestamps, "legacy_vulkan_blur": args.legacy_vulkan_blur, "width": args.width, "height": args.height, "scale": args.scale, "fps_limit": args.fps_limit,
         "fixture_sha256": fixture_digest(fixture),

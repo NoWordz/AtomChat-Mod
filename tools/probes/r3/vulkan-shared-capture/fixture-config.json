@@ -1,0 +1,23 @@
+{
+  "animationEnabled": false,
+  "chatHudEnabled": true,
+  "chatHudTimedExit": false,
+  "chatHistoryEnabled": false,
+  "graphicsQuality": "BALANCED",
+  "blurEnabled": true,
+  "blurStrength": 2.5,
+  "cardBlurStrength": 0,
+  "panelOpacity": 0.38,
+  "uiScale": 1,
+  "contentScale": 1,
+  "panelWidthAutomatic": false,
+  "panelHeightAutomatic": false,
+  "panelWidth": 440,
+  "panelHeight": 375,
+  "panelPositionCustom": true,
+  "panelPositionX": 0.3,
+  "panelPositionY": 0.45,
+  "halfScreenMode": false,
+  "wallpaperFirstUsePending": false,
+  "notificationHudEnabled": false
+}
