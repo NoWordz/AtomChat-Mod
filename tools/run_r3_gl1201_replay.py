@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -16,6 +17,7 @@ R2_SHA256 = "f1c3e7abce5549830b73995b4e503dcc0b19af964cd64880a49dbf4ff8f03da1"
 LIBRARY_SHA256 = "2412823744f619c086fd0f0182ed636234e73de21e571aa9bf196e8b80895f89"
 FABRIC_API_SHA256 = "0ece50476da3692111ab04b75945c5458e70d98cd069eefc044ab3e57977deeb"
 PHASE_EVENTS = ("com.atomchat.PanelSegments", "com.atomchat.UiFrame", "com.atomchat.Navigation")
+SCOPE_EVENT = "com.atomlib.GlStateCapture"
 
 
 def digest(path):
@@ -72,7 +74,7 @@ def read_runner(path):
     return runner
 
 
-def build_probe(runner, java, output, classpath, version, extended):
+def build_probe(runner, java, output, classpath, version):
     if version != "1.20.1":
         raise ValueError(f"The legacy phase probe only has 1.20.1 bindings, got {version}")
     classes = output / "gl1201-probe-classes"
@@ -101,11 +103,88 @@ def build_probe(runner, java, output, classpath, version, extended):
             "client": ["LegacyGl1201Hooks$Driver", "LegacyGl1201Hooks$Panel", "LegacyGl1201Hooks$Hud"],
             "injectors": {"defaultRequire": 1},
         }))
-        if extended:
-            add("atomchat-gl1201-extended", b"")
         for compiled in sorted(classes.rglob("*.class")):
             add(compiled.relative_to(classes).as_posix(), compiled.read_bytes())
     return jar
+
+
+def append_jvm_properties(runner, properties):
+    original = runner.args_for
+    switches = tuple(f"-D{key}" for key in properties)
+    prefixes = tuple(switch + "=" for switch in switches)
+
+    def with_properties(manifest, scope, values):
+        args = list(original(manifest, scope, values))
+        if scope == "jvm":
+            if any(arg in switches or arg.startswith(prefixes) for arg in args):
+                raise ValueError("Launcher already supplies one of the replay JVM properties")
+            args.extend(f"-D{key}={value}" for key, value in properties.items())
+        return args
+
+    runner.args_for = with_properties
+
+
+def argument_digest(output, ignore_property=None):
+    argv = (output / "launch.args").read_text(encoding="utf-8").splitlines()
+    prefix = f'"-D{ignore_property}=' if ignore_property else None
+    canonical = "\n".join(prefix + '<flag>"' if prefix and line.startswith(prefix)
+                            else line.replace(output.resolve().as_posix(), "<run>") for line in argv)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def scope_events(output, java, max_units):
+    raw = subprocess.check_output([str(java.with_name("jfr.exe")), "print", "--json",
+                                   "--events", SCOPE_EVENT, str(output / "frames.jfr")])
+    (output / "glscope-verification-events.json").write_bytes(raw)
+    scopes = [item["values"] for item in json.loads(raw)["recording"]["events"]
+              if item["type"] == SCOPE_EVENT and item["values"]["slim"]]
+    # The released Skia profile is min(GL_MAX_TEXTURE_IMAGE_UNITS, 32).
+    # Verify mode snapshots its entire profile, not GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS.
+    counts = {event["textureUnits"] for event in scopes}
+    if (len(counts) != 1 or not 13 < next(iter(counts)) <= min(32, max_units)
+            or any(not event["success"] for event in scopes)):
+        raise ValueError(f"Missing successful all-profile verification scopes in {output}: {counts}")
+    return len(scopes)
+
+
+def attest_run(output, options, properties, chat_hash):
+    argv = (output / "launch.args").read_text(encoding="utf-8").splitlines()
+    for key, value in properties.items():
+        prefix = f'"-D{key}='
+        if [line for line in argv if line.startswith(prefix)] != [prefix + value + '"']:
+            raise ValueError(f"Expected one explicit JVM argument for {key} in {output}")
+    log = (output / "launcher.log").read_text(encoding="utf-8", errors="replace")
+    fast_state = properties["atomlib.bridge.fastState"]
+    expected_mask = "2047" if fast_state == "true" else "0"
+    bridge = re.findall(r"ATOMCHAT_GL1201_BRIDGE route=(\w+) requested=(\w+) active=(\w+) last_fast_mask=(\d+)", log)
+    if bridge != [(options.route, fast_state, fast_state, expected_mask)]:
+        raise ValueError(f"Released AtomLib bridge path was not observed once in {output}: {bridge}")
+    scope = re.findall(r"ATOMCHAT_GL1201_SCOPE units=(\d+) slim=(\w+) verify=(\w+) max_units=(\d+)", log)
+    unit_text = str(options.scope_units)
+    verify_text = str(options.verify_scope).lower()
+    if len(scope) != 1 or scope[0][:3] != (unit_text, "true", verify_text):
+        raise ValueError(f"Released AtomLib scope controls were not observed once in {output}: {scope}")
+    max_units = int(scope[0][3])
+    if options.scope_units and max_units <= 13:
+        raise ValueError("No texture units were eligible for omission")
+    path = output / "run.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    if manifest["chat_sha256"] != chat_hash or manifest["atomlib_sha256"] != LIBRARY_SHA256:
+        raise ValueError(f"Launcher installed unexpected package bytes in {output}")
+    java_options = {key: os.environ.get(key) for key in ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")}
+    manifest.update(bridge_fast_state=fast_state == "true", gl1201_route=options.route,
+                    glscope_units=options.scope_units, glscope_verify=options.verify_scope,
+                    glscope_slim=True, glscope_max_units=max_units,
+                    gl1201_launch_arguments_sha256=argument_digest(output),
+                    gl1201_recording_settings_sha256=digest(output / "frames.jfc"),
+                    gl1201_launcher_sha256=digest(options.runner),
+                    gl1201_java_options_sha256=hashlib.sha256(
+                        json.dumps(java_options, sort_keys=True).encode("utf-8")).hexdigest())
+    if options.verify_scope:
+        if "slim snapshot missed writes:" in log:
+            raise ValueError(f"AtomLib GL-scope verification tripwire fired. See {output / 'launcher.log'}")
+        manifest["glscope_verified_scopes"] = scope_events(output, options.java, max_units)
+    path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
 def parse_args():
@@ -115,7 +194,14 @@ def parse_args():
                         help="main replay runner (initial source d4531968)")
     for name in ("profile", "java", "chat", "library", "fabric-api", "fixture"):
         parser.add_argument(f"--{name}", type=Path, required=True)
-    parser.add_argument("--route", choices=("steady", "extended"), default="steady")
+    parser.add_argument("--route", choices=("steady", "extended", "smoke"), default="steady")
+    parser.add_argument("--fast-state", choices=("off", "on"), default="off",
+                        help="passes the released AtomLib -Datomlib.bridge.fastState switch to this run")
+    parser.add_argument("--scope-units", type=int, choices=(0, 12), default=0)
+    parser.add_argument("--verify-scope", action="store_true",
+                        help="separate extended verification of the production 12-unit tier")
+    parser.add_argument("--scope-qualification", type=Path,
+                        help="run.json from a clean extended --scope-units 12 --verify-scope run")
     parser.add_argument("--segments", action="store_true",
                         help="use production debug/JFR segments in a separate attribution run")
     parser.add_argument("--out", type=Path, default=ROOT / "build/r3-gl1201")
@@ -141,7 +227,32 @@ def main():
     print(f"Pinned AtomLib Fabric 1.20.1 0.8.2 sha256={LIBRARY_SHA256}", flush=True)
     runner = read_runner(options.runner)
     runner.ROOT = ROOT
-    extended = options.route == "extended"
+    if (options.fast_state == "on" or options.scope_units) and version != "1.0.0-Preview.r3":
+        raise ValueError("The bridge experiments require the final Preview.r3 consumer")
+    if options.verify_scope and (options.scope_units != 12 or options.route != "extended"
+                                 or options.fast_state != "off" or options.segments):
+        raise ValueError("--verify-scope requires extended route, units=12, fastState off and no --segments")
+    if options.scope_units and options.fast_state == "on":
+        raise ValueError("Isolate the texture-unit tier from the bridge fastState experiment")
+    fast_state = str(options.fast_state == "on").lower()
+    properties = {"atomlib.bridge.fastState": fast_state, "atomchat.replay.gl1201.route": options.route,
+                  "atomlib.glscope.units": str(options.scope_units),
+                  "atomlib.glscope.verify": str(options.verify_scope).lower(), "atomlib.glscope.slim": "true"}
+    for key in ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"):
+        if any(f"-D{name}=" in os.environ.get(key, "") for name in properties):
+            raise ValueError(f"{key} already supplies a controlled replay property")
+    append_jvm_properties(runner, properties)
+    if options.launch and options.scope_units == 12 and not options.verify_scope:
+        if options.scope_qualification is None or options.route != "extended" or options.segments:
+            raise ValueError("Timing units=12 requires clean extended --verify-scope evidence and no diagnostics")
+        qualified = json.loads(options.scope_qualification.read_text(encoding="utf-8"))
+        matching = {"chat_sha256": chat_hash, "atomlib_sha256": LIBRARY_SHA256,
+                    "profile_sha256": digest(options.profile / (options.profile.name + ".json")),
+                    "client_sha256": digest(game), "fixture_sha256": runner.fixture_digest(options.fixture),
+                    "java": str(options.java), "gl1201_route": "extended", "glscope_units": 12,
+                    "glscope_verify": True, "glscope_slim": True, "bridge_fast_state": False}
+        if any(qualified.get(key) != value for key, value in matching.items()) or not qualified.get("glscope_verified_scopes", 0):
+            raise ValueError("Scope qualification does not match these released packages and the extended fixture")
     if options.compile_only:
         libraries = options.profile.parent.parent / "libraries"
         classpath = [path for dependency in manifest["libraries"] if runner.allowed(dependency.get("rules"))
@@ -149,20 +260,21 @@ def main():
         classpath.extend((game, options.chat, options.library, options.fabric_api))
         output = options.out / (options.label + "-compile")
         output.mkdir(parents=True)
-        jar = build_probe(runner, options.java, output, classpath, "1.20.1", extended)
+        jar = build_probe(runner, options.java, output, classpath, "1.20.1")
         print(f"{jar} sha256={digest(jar)}")
         return
 
     def legacy_probe(java, output, classpath, game_version, *_args, **_kwargs):
-        return build_probe(runner, java, output, classpath, game_version, extended)
+        return build_probe(runner, java, output, classpath, game_version)
 
     runner.build_probe = legacy_probe
-    if options.segments:
+    names = PHASE_EVENTS if options.segments else (SCOPE_EVENT,) if options.verify_scope else ()
+    if names:
         if "</configuration>" not in runner.JFC:
             raise ValueError("The main runner lacks a supported JFR configuration")
         events = "".join(
             f'<event name="{name}"><setting name="enabled">true</setting></event>'
-            for name in PHASE_EVENTS
+            for name in names
         )
         runner.JFC = runner.JFC.replace("</configuration>", events + "</configuration>", 1)
 
@@ -178,6 +290,11 @@ def main():
         args.append("--validate-only")
     sys.argv = args
     runner.main()
+    if options.launch:
+        attest_run(options.out / options.label, options, properties, chat_hash)
+    else:
+        print(f"JVM bridge fastState={fast_state}, units={options.scope_units}, "
+              f"verify={options.verify_scope}, route={options.route}")
 
 
 if __name__ == "__main__":

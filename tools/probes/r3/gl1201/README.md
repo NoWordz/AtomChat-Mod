@@ -28,6 +28,21 @@ python -B tools/run_r3_gl1201_abba.py --parent $parent --inventory $inventory
 
 设备时段确认后，在同一命令末尾加 --launch。新标签会创建独立目录。完整报告是 build/r3-gl1201/<标签>/abba.json。每个成功运行另保留 launcher.log、run.json、frames.jfr、replay-events.json 和 validated.json，可用来排查任何中途阻断。
 
+## 同包 OpenGL 桥实验
+
+在同一最终 r3 和发布 AtomLib 0.8.2 上使用 run_r3_gl1201_bridge_abba.py。默认只预检。每次运行把实际 JVM 参数、探针摘要、GL 设备和状态开关写入回执。路线和开关由 JVM 设置，所以烟测、诊断和两边计时使用同一份探针 JAR。配对逐项核对输入和去除运行目录后的实际 JVM 参数，只有所测开关允许不同。两项实验分开运行。
+
+- fast-state 的 qualify 先各跑一次真实面板烟测。探针核对 SkijaRenderBridge.fastState() 和 lastResetFlags()，快路径需报告 2047。发布版这 11 位与 GL_ALL 有效位等价，主要作为运行时对照。包内实际硬件和限制缓存走法仍以回放为准。
+- units12 的 qualify 单跑生产 extended 路线，固定 fastState 关闭、slim 开启、units=12 和 verify=true。全日志有任何 slim snapshot missed writes 都会阻断。还要求有效的 GlStateCapture 事件证明验证帧读取了完整单元范围。只对这条路线和这套素材有证据。
+- first 只有通过 qualify 才可启动。跑 off/on，核对所有扩展阶段和输入，再输出第一对结果。repeat 只有通过 first 才可启动，按 on/off 完成 ABBA。units12 计时固定 verify=false 和 fastState=false，只切换 units=0/12。
+
+~~~powershell
+python -B tools/run_r3_gl1201_bridge_abba.py --parent $parent --inventory $inventory --experiment fast-state --tag bridge-fast
+python -B tools/run_r3_gl1201_bridge_abba.py --parent $parent --inventory $inventory --experiment units12 --tag bridge-units
+~~~
+
+协调设备后按阶段加 --launch --step qualify、--launch --step first、--launch --step repeat，同一实验保持同一标签。输出在 build/r3-gl1201-bridge/<标签>/bridge-abba.json。验证、冒烟和计时的原始日志、运行回执、JFR 留在各自子目录。没有验证回执，低层入口也拒绝启动 units=12 的计时。
+
 ## 运行方式
 
 从包含本探针的工作树运行 PowerShell。主回放启动器未合入同一工作树时通过 --runner 传入。

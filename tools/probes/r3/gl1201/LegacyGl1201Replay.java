@@ -14,8 +14,9 @@ import org.lwjgl.opengl.GL11C;
 /** Bounded production replay for the packaged, intermediary-named Fabric 1.20.1 client. */
 public final class LegacyGl1201Replay {
     private static final long MS = 1_000_000L;
-    private static final boolean EXTENDED = LegacyGl1201Replay.class
-            .getResource("/atomchat-gl1201-extended") != null;
+    private static final String ROUTE = System.getProperty("atomchat.replay.gl1201.route", "steady");
+    private static final boolean EXTENDED = ROUTE.equals("extended");
+    private static final boolean SMOKE = ROUTE.equals("smoke");
     private static final int DRAG_STEPS = 18;
     private static final int GESTURES = 6;
     private static final String PANEL = "com.atom.chat.screen.AtomChatScreen";
@@ -57,6 +58,7 @@ public final class LegacyGl1201Replay {
             if (bindings.player.get(client) == null || bindings.level.get(client) == null) return;
             long now = System.nanoTime();
             if (phaseAt == 0) {
+                require(SMOKE || EXTENDED || ROUTE.equals("steady"), "unknown route " + ROUTE);
                 phaseAt = now;
                 String renderer = GL11C.glGetString(GL11C.GL_RENDERER);
                 String driver = GL11C.glGetString(GL11C.GL_VERSION);
@@ -156,7 +158,12 @@ public final class LegacyGl1201Replay {
             }
             case TEXT_WARM -> {
                 require(screen == panel, "the text panel disappeared during warm-up");
-                if (elapsed >= 2_000 * MS) enter(Phase.STEADY, now);
+                if (SMOKE && elapsed >= 700 * MS) {
+                    verifyVisibleText();
+                    finish(client);
+                } else if (!SMOKE && elapsed >= 2_000 * MS) {
+                    enter(Phase.STEADY, now);
+                }
             }
             case STEADY -> {
                 require(screen == panel, "the production text panel disappeared");
@@ -287,6 +294,33 @@ public final class LegacyGl1201Replay {
 
     private static void finish(Object client) throws ReflectiveOperationException {
         phase = Phase.DONE;
+        var bridge = type("com.atom.lib.client.render.SkijaRenderBridge");
+        var flag = bridge.getDeclaredMethod("fastState");
+        var mask = bridge.getDeclaredMethod("lastResetFlags");
+        flag.setAccessible(true);
+        mask.setAccessible(true);
+        boolean requested = Boolean.getBoolean("atomlib.bridge.fastState");
+        boolean active = (boolean) flag.invoke(null);
+        int lastFastMask = (int) mask.invoke(null);
+        System.out.printf("ATOMCHAT_GL1201_BRIDGE route=%s requested=%s active=%s last_fast_mask=%d%n",
+                ROUTE, requested, active, lastFastMask);
+        require(active == requested && lastFastMask == (requested ? 2047 : 0),
+                "the released AtomLib bridge did not execute the requested state path");
+        var scope = type("com.atom.lib.client.render.GlStateScope");
+        var unitsField = privateField(scope, "SLIM_TEXTURE_UNITS");
+        var slimMethod = scope.getDeclaredMethod("slimSnapshot");
+        var verifyMethod = scope.getDeclaredMethod("verifySlimEnabled");
+        slimMethod.setAccessible(true);
+        verifyMethod.setAccessible(true);
+        int units = unitsField.getInt(null);
+        boolean slim = (boolean) slimMethod.invoke(null);
+        boolean verify = (boolean) verifyMethod.invoke(null);
+        int max = GL11C.glGetInteger(org.lwjgl.opengl.GL20C.GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS);
+        System.out.printf("ATOMCHAT_GL1201_SCOPE units=%d slim=%s verify=%s max_units=%d%n", units, slim, verify, max);
+        require(slim && units == Integer.getInteger("atomlib.glscope.units", 0)
+                && verify == Boolean.getBoolean("atomlib.glscope.verify"),
+                "the released AtomLib scope does not match the requested settings");
+        require(units == 0 || max > 13, "the hardware has no units to omit in the 12-unit tier");
         System.out.println("ATOMCHAT_GL1201_PHASE_REPLAY_COMPLETE");
         System.out.println("ATOMCHAT_R3_REPLAY_COMPLETE");
         bindings.stop.invoke(client);
