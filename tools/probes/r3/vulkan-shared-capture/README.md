@@ -34,3 +34,14 @@ foreach ($target in @('26.2','26.3')) {
 复制事件来自实际 `VulkanCommandEncoder.copyTextureToTexture`，匹配 Minecraft main color 的源对象和全帧复制范围。探针在模糊后经 `MinecraftRenderBridge.vanillaPass` 上传不同的 RGB 和 Alpha，并验证宿主纹理对象未更换。模糊验证读取原始种子，替换输入和最终合成验证读取更新后的宿主。共享输入需在原版读取前完成归还和提交。
 
 `build/r3-vulkan-shared-capture/runs` 留存每个 `run.json`、`launcher.log`、`vulkan-shared-rgba/capture.json`、所有原始 `.rgba` 和每对 `*-comparison.json`。任意字节不同即失败。合成覆盖见证计算着色器量化误差，逐字节比较的容差始终为零。
+
+## 性能回放命令
+
+在正确性矩阵完成并获渲染设备时段后执行。`-ValidateOnly` 只解析输入，供提前检查命令。
+
+```powershell
+& ./tools/probes/r3/vulkan-shared-capture/run_abba.ps1 -Target 26.2
+& ./tools/probes/r3/vulkan-shared-capture/run_abba.ps1 -Target 26.3
+```
+
+每端按共享捕获关、开、开、关顺序串行启动。两组均固定 1280×720、GUI scale 3、260 FPS 上限、AtomChat/AtomLib JAR、世界和配置。提交批处理固定关闭。JFR 只记录 `bench.AtomChatR3Replay`，关闭栈采样、GPU 计时和提交诊断。输出在 `build/r3-vulkan-shared-capture/abba`，每端保留四个原始记录与两个独立配对汇总。

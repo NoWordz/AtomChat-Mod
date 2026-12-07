@@ -13,6 +13,16 @@ import zipfile
 from run_v098_perf_replay import JFC, ROOT, build_probe as build_v098_probe
 
 
+COMPONENT_TIMING_JFC = """<?xml version="1.0" encoding="UTF-8"?>
+<configuration version="2.0" label="AtomChat replay timings" provider="AtomChat">
+  <event name="bench.AtomChatR3Replay">
+    <setting name="enabled">true</setting>
+    <setting name="stackTrace">false</setting>
+  </event>
+</configuration>
+"""
+
+
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -189,6 +199,7 @@ def main():
     cli.add_argument("--editor-only", action="store_true", help="repeat the continuous editor input route")
     cli.add_argument("--vulkan-submission-batch", action="store_true", help="enable experimental AtomLib batching when available")
     cli.add_argument("--vulkan-shared-backdrop", action="store_true", help="enable experimental Vulkan world capture reuse when available")
+    cli.add_argument("--component-timing-only", action="store_true", help="record only the production replay timing event")
     cli.add_argument("--submission-events", action="store_true", help="record AtomLib Vulkan GUI batch diagnostics")
     cli.add_argument("--debug", action="store_true", help="record the production heavyweight diagnostics")
     cli.add_argument("--probe-loads-world", action="store_true", help="let a supplied legacy probe open the world")
@@ -258,6 +269,8 @@ def main():
         cli.error("The submission batch is a Vulkan experiment")
     if args.vulkan_shared_backdrop and args.backend != "vulkan":
         cli.error("Vulkan world capture reuse requires the Vulkan backend")
+    if args.component_timing_only and (not args.modern_probe or args.submission_events or args.debug):
+        cli.error("Component-only timing requires the modern probe without submission or debug diagnostics")
     if args.submission_events and not args.vulkan_submission_batch:
         cli.error("Submission diagnostics require the Vulkan submission batch")
     if args.backend == "vulkan" and version not in {"26.2", "26.3"}:
@@ -362,6 +375,7 @@ def main():
         "markdown_smoke": args.markdown_smoke,
         "vulkan_submission_batch": args.vulkan_submission_batch,
         "vulkan_shared_backdrop": args.vulkan_shared_backdrop,
+        "component_timing_only": args.component_timing_only,
         "submission_events": args.submission_events,
         "java": str(java), "debug": args.debug, "gpu_timestamps": args.gpu_timestamps, "legacy_vulkan_blur": args.legacy_vulkan_blur, "width": args.width, "height": args.height, "scale": args.scale, "fps_limit": args.fps_limit,
         "fixture_sha256": fixture_digest(fixture),
@@ -379,7 +393,8 @@ def main():
         event_names.append("com.atomlib.VulkanGuiBatch")
     events = "".join(f'<event name="{name}"><setting name="enabled">true</setting></event>'
                      for name in event_names)
-    settings.write_text(JFC.replace("</configuration>", events + "</configuration>"), encoding="utf-8")
+    recording = COMPONENT_TIMING_JFC if args.component_timing_only else JFC.replace("</configuration>", events + "</configuration>")
+    settings.write_text(recording, encoding="utf-8")
     jvm.append(f"-XX:StartFlightRecording=settings={settings},filename={output / 'frames.jfr'},dumponexit=true,maxsize=128m")
     command = output / "launch.args"
     command.write_text("\n".join(map(jvm_arg, [*jvm, manifest["mainClass"], *launch])), encoding="utf-8")
