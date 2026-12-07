@@ -148,7 +148,9 @@ public final class PanelBlurRenderer {
         // touches them: the blur has to hand the frame's real render target back
         // even when a pass bails out half-way. Nothing else restores the
         // framebuffer for us (GlStateUtil does not own it).
+        // GL_FRAMEBUFFER_BINDING is the draw binding on these targets.
         int restoreFbo = GL30.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
+        int restoreReadFbo = GL30.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         int[] restoreViewport = new int[4];
         GL30.glGetIntegerv(GL30.GL_VIEWPORT, restoreViewport);
         boolean restoreScissor = GL30.glIsEnabled(GL30.GL_SCISSOR_TEST);
@@ -194,7 +196,7 @@ public final class PanelBlurRenderer {
             ppM4 = probeOn ? System.nanoTime() : 0L;    // passes 段起
             panelCaptureValid = false;
             int blurTex = refreshBlur(fb.frameBufferId, fbHeight, px, py, pw, hCrop, strength, quality, sampleW, sampleCropH,
-                    restoreFbo, restoreViewport, restoreScissor);
+                    restoreFbo, restoreReadFbo, restoreViewport, restoreScissor);
             ppM5 = probeOn ? System.nanoTime() : 0L;    // passes 段止（refreshBlur 合计：blit+5pass+尾部恢复）
             if (blurTex == -1) {
                 return false;
@@ -228,15 +230,9 @@ public final class PanelBlurRenderer {
             return true;
         } finally {
             ppM8 = probeOn ? System.nanoTime() : 0L;    // state 段起
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, restoreFbo);
-            GL30.glViewport(restoreViewport[0], restoreViewport[1], restoreViewport[2], restoreViewport[3]);
-            // The raw writes above move the driver behind Blaze3D's cache-gated
-            // setters; mirror every value the cache claims to own, driver
-            // write first, cache setter second (the GlStateUtil rule). A cache
-            // left disagreeing with the driver makes the next vanilla bind a
-            // silent no-op on the wrong target.
-            GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, restoreFbo);
+            restoreFramebufferBindings(restoreReadFbo, restoreFbo);
             GlStateManager._viewport(restoreViewport[0], restoreViewport[1], restoreViewport[2], restoreViewport[3]);
+            // The scissor setter is cache-gated. Restore the raw state and its cached value.
             if (restoreScissor) {
                 GL30.glEnable(GL30.GL_SCISSOR_TEST);
                 GlStateManager._enableScissorTest();
@@ -584,12 +580,11 @@ public final class PanelBlurRenderer {
             GlStateManager._texParameter(GL30.GL_TEXTURE_2D, GL30.GL_TEXTURE_WRAP_T, GL30.GL_CLAMP_TO_EDGE);
             GlStateManager._texImage2D(GL30.GL_TEXTURE_2D, 0, GL30.GL_RGBA8, w, h, 0,
                     GL30.GL_RGBA, GL30.GL_UNSIGNED_BYTE, null);
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo);
-            GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL30.GL_TEXTURE_2D, tex, 0);
+            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, fbo);
+            GL30.glFramebufferTexture2D(GL30.GL_DRAW_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL30.GL_TEXTURE_2D, tex, 0);
             return new int[]{fbo, tex};
         } finally {
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
-            GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
+            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousFbo);
         }
     }
 
@@ -620,7 +615,7 @@ public final class PanelBlurRenderer {
 
     private static int refreshBlur(int mainFbo, int fbHeight, int x, int y, int w, int h, float strength,
                                    com.atom.chat.config.GraphicsQuality quality, int sampleW, int sampleH,
-                                   int restoreFbo, int[] restoreViewport, boolean restoreScissor) {
+                                   int restoreFbo, int restoreReadFbo, int[] restoreViewport, boolean restoreScissor) {
         // P0-C: render() already captured the external FBO / viewport / scissor
         // at the only true state boundary. From here to the tail every binding
         // is written by ourselves, so re-querying them here was a redundant
@@ -667,9 +662,7 @@ public final class PanelBlurRenderer {
         lastStrength = strength;
         recreated = false;
 
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, oldFbo);
-        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, oldFbo);
-        GL30.glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+        restoreFramebufferBindings(restoreReadFbo, oldFbo);
         GlStateManager._viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
         if (scissor) {
             GL30.glEnable(GL30.GL_SCISSOR_TEST);
@@ -682,6 +675,16 @@ public final class PanelBlurRenderer {
             GlStateManager._disableScissorTest();
         }
         return lastBlurTex;
+    }
+
+    private static void restoreFramebufferBindings(int readFbo, int drawFbo) {
+        // The Minecraft wrapper always writes these bindings to the driver.
+        if (readFbo == drawFbo) {
+            GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, drawFbo);
+        } else {
+            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readFbo);
+            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, drawFbo);
+        }
     }
 
     private static void kawasePass(int dstFbo, int srcTex,
