@@ -18,8 +18,9 @@ class ExperimentalEffectsTest {
         cfg=new AtomChatConfig();
         var field=AtomChatConfig.class.getDeclaredField("instance");field.setAccessible(true);field.set(null,cfg);
     }
-    @Test void defaultOffAndEffectsFoldHasOnlyOneSwitchImmediatelyAfterFun() throws Exception {
-        assertFalse(AtomChatConfig.class.getField("experimentalEffectsEnabled").getBoolean(cfg));
+    @Test void advancedExperimentalSwitchesDefaultOffAndPersistIndependently() throws Exception {
+        assertFalse(cfg.experimentalEffectsEnabled);
+        assertFalse(cfg.markdownMode);
         var page=new SettingsSectionPage();
         var chips=page.chips(SettingsSection.CHAT);
         int effects=java.util.stream.IntStream.range(0,chips.size()).filter(i -> chips.get(i).id().equals("effects")).findFirst().orElseThrow();
@@ -31,12 +32,21 @@ class ExperimentalEffectsTest {
         }
         assertTrue(fun>=0);assertEquals(fun+2,experimental);
         assertEquals("experimental_effects",rows.get(experimental+1).item().id());
-        assertEquals(rows.size()-1,experimental+1);
+        assertEquals("markdown_mode",rows.get(experimental+2).item().id());
+        assertEquals(rows.size()-1,experimental+2);
         assertSame(TablerIcons.FLASK,SettingsGroupIcons.forLabel("atomchat.settings.group.chat.experimental"));
         var gson=new com.google.gson.Gson();
-        assertFalse(gson.fromJson("{}",AtomChatConfig.class).experimentalEffectsEnabled,"old config files default off");
-        var item=rows.get(experimental+1).item();item.set(true);
+        var legacyConfig = gson.fromJson("{}", AtomChatConfig.class);
+        assertFalse(legacyConfig.experimentalEffectsEnabled, "old config files default off");
+        assertFalse(legacyConfig.markdownMode, "old config files default off");
         var saved=com.atom.chat.platform.Platform.configDir().resolve("atomchat/atomchat-client.json");
-        assertTrue(gson.fromJson(java.nio.file.Files.readString(saved),AtomChatConfig.class).experimentalEffectsEnabled);
+        rows.get(experimental+1).item().set(true);
+        var afterEffects = gson.fromJson(java.nio.file.Files.readString(saved), AtomChatConfig.class);
+        assertTrue(afterEffects.experimentalEffectsEnabled);
+        assertFalse(afterEffects.markdownMode);
+        rows.get(experimental+2).item().set(true);
+        var afterMarkdown = gson.fromJson(java.nio.file.Files.readString(saved), AtomChatConfig.class);
+        assertTrue(afterMarkdown.experimentalEffectsEnabled);
+        assertTrue(afterMarkdown.markdownMode);
     }
 }
