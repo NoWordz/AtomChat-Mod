@@ -193,7 +193,7 @@ public final class ChatHistory {
         boolean preserve = !m.isSystem() && (m.hasCapturedPresentation() || m.isIdentityUnknown()
                 || !uniqueWithin(m.getRawText(), sender) || !uniqueWithin(m.getRawText(), body));
         String senderComp = preserve ? encode(m.getSenderRich().toText(), lookup) : null;
-        String bodyComp = preserve ? encode(m.getContentRich().toText(), lookup) : null;
+        String bodyComp = preserve ? encode(m.getContentRich().withoutAutoLinks().toText(), lookup) : null;
         UUID uuid = m.getSenderUuid();
         return new Entry(m.getTimestamp(), peer != null, peer, m.isOwn(), m.isSystem(),
                 m.getQuoteName(), m.getQuoteText(),
@@ -219,7 +219,7 @@ public final class ChatHistory {
         Component body = decode(e.bodyComponentJson, lookup);
         ChatMessage restored = new ChatMessage(component, e.own, e.system, e.quoteName, e.quoteText,
                 uuid, e.senderName, e.profileName, e.contentText,
-                sender == null ? null : RichText.of(sender), body == null ? null : RichText.of(body), e.timestamp).retainPresentation(sender != null || body != null).withNativeMeta(e.nativeMeta);
+                sender == null ? null : RichText.of(sender), body == null ? null : RichText.of(body).linkifyUrls(), e.timestamp).retainPresentation(sender != null || body != null).withNativeMeta(e.nativeMeta);
         return com.atom.chat.chat.NativeMessageSync.loaded(restored,com.atom.chat.chat.NativeMessageBridge.tick());
     }
 

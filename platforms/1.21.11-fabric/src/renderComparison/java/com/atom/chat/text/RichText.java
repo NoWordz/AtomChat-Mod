@@ -22,7 +22,19 @@ import net.minecraft.network.chat.contents.objects.PlayerSprite;
  * sliced piece whose selected content has no runs of its own.
  */
 public final class RichText {
-    public record RichRun(String text, Style style) {
+    public record RichRun(String text, Style style, boolean autoLink) {
+        public RichRun(String text, Style style) {
+            this(text, style, false);
+        }
+
+        RichRun withText(String text) {
+            return new RichRun(text, style, autoLink);
+        }
+
+        RichRun restyled(String text, Style next) {
+            return new RichRun(text, next, autoLink && style.getClickEvent() == next.getClickEvent());
+        }
+
         public boolean hasItemHover() {
             return style.getHoverEvent() != null
                     && style.getHoverEvent().action() == HoverEvent.Action.SHOW_ITEM;
@@ -115,9 +127,10 @@ public final class RichText {
         }
         List<RichRun> merged = new ArrayList<>();
         for (RichRun run : runs) {
-            if (!merged.isEmpty() && merged.get(merged.size() - 1).style().equals(run.style())) {
+            if (!merged.isEmpty() && merged.get(merged.size() - 1).style().equals(run.style())
+                    && merged.get(merged.size() - 1).autoLink() == run.autoLink()) {
                 RichRun last = merged.remove(merged.size() - 1);
-                merged.add(new RichRun(last.text() + run.text(), last.style()));
+                merged.add(last.withText(last.text() + run.text()));
             } else {
                 merged.add(run);
             }
@@ -142,11 +155,6 @@ public final class RichText {
 
     public static boolean isMarkdownMonospace(Style style) {
         return MARKDOWN_MONOSPACE.equals(style.getFont());
-    }
-
-    static boolean markdownMayReplaceClick(Style style) {
-        var event = style.getClickEvent();
-        return style.getInsertion() == null && (event == null || event.action() == ClickEvent.Action.OPEN_URL);
     }
 
     static Style markdownLink(Style style, java.net.URI uri) {
@@ -207,7 +215,7 @@ public final class RichText {
                 int s = Math.max(0, start - pos);
                 int e = Math.min(run.text().length(), end - pos);
                 if (s < e) {
-                    out.add(new RichRun(run.text().substring(s, e), run.style()));
+                    out.add(run.withText(run.text().substring(s, e)));
                 }
             }
             pos = runEnd;
@@ -286,6 +294,16 @@ public final class RichText {
         return new RichText(mergeRuns(visible), rootStyle);
     }
 
+    /** Save the original click actions. Bare URLs are linked again when history is loaded. */
+    public RichText withoutAutoLinks() {
+        if (runs.stream().noneMatch(RichRun::autoLink)) return this;
+        List<RichRun> out = new ArrayList<>(runs.size());
+        for (RichRun run : runs) {
+            out.add(run.autoLink() ? new RichRun(run.text(), run.style().withClickEvent(null)) : run);
+        }
+        return new RichText(out, rootStyle);
+    }
+
     public RichText linkifyUrls() {
         List<RichRun> out = new ArrayList<>();
         for (RichRun run : runs) {
@@ -304,13 +322,19 @@ public final class RichText {
                 if (ImageCode.covers(codes, matcher.start())) {
                     continue;
                 }
+                String url = matcher.group();
+                java.net.URI uri;
+                try {
+                    uri = java.net.URI.create(url);
+                } catch (IllegalArgumentException malformed) {
+                    // Keep the original text and consider any later URL on this run.
+                    continue;
+                }
                 if (matcher.start() > last) {
                     out.add(new RichRun(run.text().substring(last, matcher.start()), run.style()));
                 }
-                String url = matcher.group();
-                Style urlStyle = run.style()
-                        .withClickEvent(new ClickEvent.OpenUrl(java.net.URI.create(url)));
-                out.add(new RichRun(url, urlStyle));
+                Style urlStyle = run.style().withClickEvent(new ClickEvent.OpenUrl(uri));
+                out.add(new RichRun(url, urlStyle, true));
                 last = matcher.end();
             }
             if (last < run.text().length()) {
@@ -337,7 +361,7 @@ public final class RichText {
     public RichText mapStyles(java.util.function.UnaryOperator<Style> mapper) {
         List<RichRun> out = new ArrayList<>();
         for (RichRun run : runs) {
-            out.add(new RichRun(run.text(), mapper.apply(run.style())));
+            out.add(run.restyled(run.text(), mapper.apply(run.style())));
         }
         return new RichText(out, rootStyle);
     }

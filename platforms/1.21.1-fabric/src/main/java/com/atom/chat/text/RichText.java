@@ -22,7 +22,19 @@ import java.util.regex.Pattern;
  * sliced piece whose selected content has no runs of its own.
  */
 public final class RichText {
-    public record RichRun(String text, Style style) {
+    public record RichRun(String text, Style style, boolean autoLink) {
+        public RichRun(String text, Style style) {
+            this(text, style, false);
+        }
+
+        RichRun withText(String text) {
+            return new RichRun(text, style, autoLink);
+        }
+
+        RichRun restyled(String text, Style next) {
+            return new RichRun(text, next, autoLink && style.getClickEvent() == next.getClickEvent());
+        }
+
         public boolean hasItemHover() {
             return style.getHoverEvent() != null
                     && style.getHoverEvent().getAction() == HoverEvent.Action.SHOW_ITEM;
@@ -102,9 +114,10 @@ public final class RichText {
         }
         List<RichRun> merged = new ArrayList<>();
         for (RichRun run : runs) {
-            if (!merged.isEmpty() && merged.get(merged.size() - 1).style().equals(run.style())) {
+            if (!merged.isEmpty() && merged.get(merged.size() - 1).style().equals(run.style())
+                    && merged.get(merged.size() - 1).autoLink() == run.autoLink()) {
                 RichRun last = merged.remove(merged.size() - 1);
-                merged.add(new RichRun(last.text() + run.text(), last.style()));
+                merged.add(last.withText(last.text() + run.text()));
             } else {
                 merged.add(run);
             }
@@ -129,11 +142,6 @@ public final class RichText {
 
     public static boolean isMarkdownMonospace(Style style) {
         return MARKDOWN_MONOSPACE.equals(style.getFont());
-    }
-
-    static boolean markdownMayReplaceClick(Style style) {
-        var event = style.getClickEvent();
-        return style.getInsertion() == null && (event == null || event.getAction() == ClickEvent.Action.OPEN_URL);
     }
 
     static Style markdownLink(Style style, java.net.URI uri) {
@@ -194,7 +202,7 @@ public final class RichText {
                 int s = Math.max(0, start - pos);
                 int e = Math.min(run.text().length(), end - pos);
                 if (s < e) {
-                    out.add(new RichRun(run.text().substring(s, e), run.style()));
+                    out.add(run.withText(run.text().substring(s, e)));
                 }
             }
             pos = runEnd;
@@ -266,6 +274,16 @@ public final class RichText {
         return new RichText(out, rootStyle.withClickEvent(null).withHoverEvent(null));
     }
 
+    /** Save the original click actions. Bare URLs are linked again when history is loaded. */
+    public RichText withoutAutoLinks() {
+        if (runs.stream().noneMatch(RichRun::autoLink)) return this;
+        List<RichRun> out = new ArrayList<>(runs.size());
+        for (RichRun run : runs) {
+            out.add(run.autoLink() ? new RichRun(run.text(), run.style().withClickEvent(null)) : run);
+        }
+        return new RichText(out, rootStyle);
+    }
+
     public RichText linkifyUrls() {
         List<RichRun> out = new ArrayList<>();
         for (RichRun run : runs) {
@@ -290,7 +308,7 @@ public final class RichText {
                 String url = matcher.group();
                 Style urlStyle = run.style()
                         .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, url));
-                out.add(new RichRun(url, urlStyle));
+                out.add(new RichRun(url, urlStyle, true));
                 last = matcher.end();
             }
             if (last < run.text().length()) {
@@ -317,7 +335,7 @@ public final class RichText {
     public RichText mapStyles(java.util.function.UnaryOperator<Style> mapper) {
         List<RichRun> out = new ArrayList<>();
         for (RichRun run : runs) {
-            out.add(new RichRun(run.text(), mapper.apply(run.style())));
+            out.add(run.restyled(run.text(), mapper.apply(run.style())));
         }
         return new RichText(out, rootStyle);
     }

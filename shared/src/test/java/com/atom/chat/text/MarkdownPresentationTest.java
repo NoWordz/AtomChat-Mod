@@ -35,7 +35,7 @@ class MarkdownPresentationTest {
         var live = new ChatMessage(wire, false, false, null, null, null, "Player", "Player",
                 raw, RichText.literal("Player"), enriched);
         var restored = new ChatMessage(wire, false, false, null, null, null, "Player", "Player",
-                raw, RichText.literal("Player"), RichText.of(enriched.toText()), 1234L);
+                raw, RichText.literal("Player"), RichText.of(enriched.withoutAutoLinks().toText()).linkifyUrls(), 1234L);
         for (var message : new ChatMessage[]{live, restored}) {
             var projected = MarkdownPresentation.project(message.getContentRich());
             assertEquals("https://example.org docs", projected.getString());
@@ -43,6 +43,46 @@ class MarkdownPresentationTest {
             assertEquals(raw, message.getComponent().getString());
             assertEquals(raw, message.getContentRich().getString());
         }
+    }
+
+    @Test
+    void provenanceSurvivesSliceSpliceAndStyleChangesButCannotBeGuessedFromOldHistory() {
+        var original = RichText.literal("[https://example.org docs](https://destination.example)").linkifyUrls();
+        var sliced = original.slice(1, 20).mapStyles(style -> style.withBold(true));
+        assertTrue(sliced.runs().stream().anyMatch(RichText.RichRun::autoLink));
+        var joined = RichText.concat(sliced, RichText.literal("+")).splice(0, 0, RichText.literal("prefix "));
+        assertTrue(joined.runs().stream().anyMatch(RichText.RichRun::autoLink));
+        assertTrue(joined.withoutAutoLinks().runs().stream().noneMatch(RichText.RichRun::autoLink));
+
+        var legacy = RichText.of(original.toText()).linkifyUrls();
+        assertFalse(legacy.runs().stream().anyMatch(RichText.RichRun::autoLink));
+        assertSame(legacy, MarkdownPresentation.project(legacy));
+    }
+
+    @Test
+    void compactUrlLabelSurvivesRawIngress() {
+        String raw = "[https://example.org](https://destination.example)";
+        var wire = RichText.literal(raw).toText();
+        var body = ChatPipeline.preserveRichBody(wire, raw);
+        var message = new ChatMessage(wire, false, false, null, null, null, "Player", "Player",
+                raw, RichText.literal("Player"), body);
+        var projected = MarkdownPresentation.project(message.getContentRich());
+        var expected = MarkdownPresentation.project(RichText.literal("[target](https://destination.example)"))
+                .runs().get(0).style().getClickEvent();
+        assertEquals("https://example.org", projected.getString());
+        assertEquals(expected, projected.runs().get(0).style().getClickEvent());
+        assertEquals(raw, message.getComponent().getString());
+        assertEquals(raw, message.getContentRich().getString());
+    }
+
+    @Test
+    void aMalformedCandidateRemainsLiteralAndDoesNotPreventLaterValidLinks() {
+        String raw = "bad https://example.org] now https://destination.example";
+        var body = ChatPipeline.preserveRichBody(RichText.literal(raw).toText(), raw);
+        assertEquals(raw, body.getString());
+        var valid = body.runs().get(body.runs().size() - 1);
+        assertEquals("https://destination.example", valid.text());
+        assertNotNull(valid.style().getClickEvent());
     }
 
     @Test

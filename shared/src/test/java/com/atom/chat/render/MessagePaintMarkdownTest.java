@@ -1,13 +1,17 @@
 package com.atom.chat.render;
 
 import com.atom.chat.chat.ChatMessage;
+import com.atom.chat.chat.ChatPipeline;
 import com.atom.chat.config.AtomChatConfig;
 import com.atom.chat.font.FontManager;
+import com.atom.chat.platform.Platform;
 import com.atom.chat.text.RichText;
 import io.github.humbleui.skija.Bitmap;
 import io.github.humbleui.skija.Surface;
+import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -29,6 +33,22 @@ class MessagePaintMarkdownTest {
     }
 
     @Test
+    void markdownOffKeepsTheVerbatimBodyAndBareUrl() {
+        String raw = "read [docs](https://destination.example) or https://plain.example";
+        var wire = RichText.literal(raw).toText();
+        var body = ChatPipeline.preserveRichBody(wire, raw);
+        var message = new ChatMessage(wire, false, false, null, null, null, "Player", "Player",
+                raw, RichText.literal("Player"), body);
+        var visible = MessagePaint.markdownBody(message, false);
+        assertSame(body, visible);
+        assertEquals(raw, visible.getString());
+        var bare = visible.runs().get(visible.runs().size() - 1);
+        assertEquals("https://plain.example", bare.text());
+        assertTrue(bare.autoLink());
+        assertNotNull(bare.style().getClickEvent());
+    }
+
+    @Test
     void hudWrapsTheSameBlocksAndClipsAtTheAvailableHeight() {
         var message = new ChatMessage(RichText.literal("# Title\n- One\n> Two").toText(), false, true);
         var font = FontManager.font(12F);
@@ -43,7 +63,12 @@ class MessagePaintMarkdownTest {
     }
 
     @Test
-    void theSameHudRepaintsTheSecondLineOnlyWhileMarkdownIsEnabled() {
+    void theSameHudRepaintsTheSecondLineOnlyWhileMarkdownIsEnabled(@TempDir Path root) {
+        Platform.install(new Platform.Provider() {
+            public Path configDir() { return root.resolve("config"); }
+            public Path gameDir() { return root.resolve("game"); }
+            public boolean isModLoaded(String id) { return false; }
+        });
         var first = RichText.literal("# First").mapStyles(style -> style.withColor(0xFF3311));
         var second = RichText.literal("\n*Second*").mapStyles(style -> style.withColor(0x1133FF));
         var body = RichText.concat(first, second);
