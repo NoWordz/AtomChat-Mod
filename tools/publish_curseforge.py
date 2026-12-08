@@ -136,7 +136,8 @@ def version_ids(names, types, versions):
 
 def release_plans(args, directory):
     matrix = json.loads(TARGETS.read_text(encoding="utf-8"))
-    expected = {key for key, row in matrix.items() if isinstance(row, dict) and row.get("buildable")}
+    expected = {key for key, row in matrix.items()
+                if isinstance(row, dict) and (row.get("buildable") or row.get("local_candidate"))}
     if args.target != "all":
         expected = {args.target}
     plans = []

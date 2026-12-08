@@ -97,7 +97,7 @@ class PublishCurseForgeTest(unittest.TestCase):
         with (TemporaryDirectory() as directory,
               patch.object(cf.subprocess, "check_output", return_value=json.dumps(release)),
               patch.object(cf.subprocess, "run") as download):
-            with self.assertRaisesRegex(ValueError, "1.21.1-neoforge"):
+            with self.assertRaisesRegex(ValueError, "1.20.1-fabric"):
                 cf.release_plans(args, Path(directory))
             download.assert_not_called()
 

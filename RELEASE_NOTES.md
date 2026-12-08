@@ -10,7 +10,7 @@
 - 自定义壁纸在背景不透明度为 100% 时显示原图色彩，降低数值时逐渐变暗。
 - 点击面板空白收起指令补全后，可以继续输入。
 - 优化 Vulkan 和 OpenGL 的面板模糊处理。
-- 客户端需安装同 Minecraft 版本、同加载器的 AtomLib 0.8.0 或更新版本。
+- 客户端需安装同 Minecraft 版本、同加载器的 AtomLib 0.8.0 或更新版本。 Forge 和 NeoForge 建议使用 AtomLib 0.8.3，以获得专用服务端的 Yoga 模块加载修复。
 
 ----
 
@@ -22,7 +22,7 @@
 - Custom wallpapers show their original colors at 100% background opacity and darken as the setting is lowered.
 - Keep typing after clicking blank space to dismiss slash command suggestions.
 - Streamlined panel blur rendering on Vulkan and OpenGL.
-- Clients require AtomLib 0.8.0 or later for the matching Minecraft version and loader.
+- Clients require AtomLib 0.8.0 or later for the matching Minecraft version and loader. Use AtomLib 0.8.3 on Forge and NeoForge for the dedicated-server Yoga module loading fix.
 
 ## v1.0.0-Preview.r2
 

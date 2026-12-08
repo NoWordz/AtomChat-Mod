@@ -164,7 +164,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: 取回 AC/Lib 配套
+      - name: 取回分发构建产物
         uses: actions/download-artifact@v8
         with:
           pattern: jar-pair-*
@@ -177,11 +177,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-out
-          find artifacts -name "*.jar" ! -name "*sources*" ! -name "*-slim*" -exec cp {} release-out/ \;
+          find artifacts -iname "atomchat-*.jar" ! -name "*sources*" ! -name "*-slim*" -exec cp {} release-out/ \;
           ls -la release-out
           count=$(find release-out -name "*.jar" | wc -l)
           echo "Release 将挂上 ${count} 个 jar"
-          expected=$((2 * PAIR_COUNT))
+          expected=$PAIR_COUNT
           if [ "$count" -ne "$expected" ]; then
             echo "::error::Release 期望 ${expected} 个 JAR，实际 ${count} 个"
             exit 1
@@ -212,6 +212,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: release-out/*.jar
+          name: ${{ github.ref_name }}
           body_path: release-notes.md
           draft: false
           # 带后缀的标签（-rc1 / -beta / -alpha）就是预发布
