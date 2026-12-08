@@ -40,7 +40,7 @@ def pixel_diff(left, right, width):
     return {"different_bytes": count, "first": first, "first_delta": first_delta, "maximum_delta": maximum}
 
 
-def compare(run, width, height, gpu_ink=False):
+def compare(run, width, height, gpu_ink=False, shared_atlas=False):
     stages, expected_passes, pairs = STAGES, EXPECTED_PASSES, PAIRS
     if gpu_ink:
         stages = STAGES[:3] + ("reposition-publish-b", "reposition-warm-b", "reposition-a",
@@ -48,7 +48,8 @@ def compare(run, width, height, gpu_ink=False):
         expected_passes = (1, 0, 1, 1, 0, 1, 1, 1, 0, 1)
         pairs = PAIRS + (("reposition-a", "reposition-publish-b"), ("reposition-a", "reposition-warm-b"),
                          ("repaint-a", "repaint-publish-b"))
-    report = {"viewport": [width, height], "gpu_ink": gpu_ink, "passes": {}, "pixels": {}, "coverage_failures": []}
+    report = {"viewport": [width, height], "gpu_ink": gpu_ink, "shared_atlas": shared_atlas,
+              "passes": {}, "pixels": {}, "coverage_failures": []}
     log = (run / "launcher.log").read_text(encoding="utf-8", errors="replace")
     if COMPLETE not in log:
         raise ValueError("The isolated client did not complete the HUD route")
@@ -64,19 +65,24 @@ def compare(run, width, height, gpu_ink=False):
     passed = True
     if gpu_ink:
         totals = re.findall(r"ATOMCHAT_NATIVE_HUD_GPU_TOTAL gpu=(\w+) read_pixels=(\d+)", log)
-        gpu_frames = re.findall(r"ATOMCHAT_NATIVE_HUD_GPU stage=(\S+) written=(\d+) reused=(\d+) read_pixels=(\d+)", log)
+        gpu_frames = re.findall(
+            r"ATOMCHAT_NATIVE_HUD_GPU stage=(\S+) written=(\d+) reused=(\d+) (?:submits=(\d+) )?read_pixels=(\d+)", log
+        )
         if tuple(frame[0] for frame in gpu_frames) != stages or len(totals) != 1:
             raise ValueError("Missing GPU ink producer or readback witness")
         report["gpu_totals"] = {"enabled": totals[0][0] == "true", "read_pixels": int(totals[0][1])}
         report["gpu_frames"] = {
-            name: {"written": int(written), "reused": int(reused), "read_pixels": int(reads)}
-            for name, written, reused, reads in gpu_frames
+            name: {"written": int(written), "reused": int(reused), "submits": int(submits) if submits else None,
+                   "read_pixels": int(reads)}
+            for name, written, reused, submits, reads in gpu_frames
         }
-        if (totals != [("true", "0")] or any(int(frame[3]) for frame in gpu_frames)
+        if (totals != [("true", "0")] or any(int(frame[-1]) for frame in gpu_frames)
                 or report["gpu_frames"]["repaint-publish-b"]["written"] <= 0
                 or report["gpu_frames"]["reposition-publish-b"]["written"] != 0
                 or report["gpu_frames"]["reposition-publish-b"]["reused"] <= 0):
             report["coverage_failures"].append("GPU-only writes or unchanged-row reuse were not observed")
+        if shared_atlas and any(frame["submits"] != int(frame["written"] > 0) for frame in report["gpu_frames"].values()):
+            report["coverage_failures"].append("Expected exactly one atlas submit for a write and none for reuse")
     for marker, wanted in zip(markers, expected_passes):
         label, rows, hud, expected = marker
         report["passes"][label] = {"rows": int(rows), "full_hud": int(hud), "expected": wanted}
@@ -128,7 +134,9 @@ def build_probe(options, runner, profile, reference, library, java, api, *, timi
     if timing:
         sources = [HERE / name for name in ("NativeHudTiming.java", "NativeHudTimingHooks.java")]
         hooks = "NativeHudTimingHooks"
-        roles = ("Driver", "Hud", "Rows", "Motion", "Native", "Skija")
+        roles = ("Driver", "Hud", "Rows", "Motion", "Native", "ReadPixels", "Skija")
+        if options.gpu_ink:
+            sources.append(HERE / "NativeHudTimingGpuHook.java")
     else:
         sources = [HERE / name for name in ("NativeHudHooks.java", "NativeHudPixels.java")]
         hooks = "NativeHudHooks"
@@ -145,9 +153,11 @@ def build_probe(options, runner, profile, reference, library, java, api, *, timi
             archive.writestr(zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_DEFLATED)
         add("fabric.mod.json", json.dumps({"schemaVersion": 1, "id": "atomchat_native_hud_probe", "version": "1.0",
                                          "environment": "client", "mixins": ["native-hud-probe.mixins.json"]}))
+        clients = [hooks + "$" + role for role in roles]
+        if timing and options.gpu_ink:
+            clients.append("NativeHudTimingGpuHook")
         add("native-hud-probe.mixins.json", json.dumps({"required": True, "package": "atomchatreplay.mixin",
-             "compatibilityLevel": "JAVA_21", "injectors": {"defaultRequire": 1},
-             "client": [hooks + "$" + role for role in roles]}))
+             "compatibilityLevel": "JAVA_21", "injectors": {"defaultRequire": 1}, "client": clients}))
         for path in sorted(classes.rglob("*.class")):
             add(path.relative_to(classes).as_posix(), path.read_bytes())
     print(f"Probe SHA-256 {digest(jar)} {jar}")
@@ -163,10 +173,13 @@ def main():
     parser.add_argument("--width", type=int, default=1279)
     parser.add_argument("--height", type=int, default=719)
     parser.add_argument("--gpu-ink", action="store_true", help="require GPU-only ink, zero readbacks and real row reuse")
+    parser.add_argument("--shared-atlas", action="store_true", help="require one submit per atlas publication")
     parser.add_argument("--prepared-probe", type=Path, help="reuse the exact offline-compiled probe JAR")
     parser.add_argument("--probe-sha256", help="expected SHA-256 of --prepared-probe")
     parser.add_argument("--launch", action="store_true", help="start the isolated client after GPU allocation")
     options = parser.parse_args()
+    if options.shared_atlas and not options.gpu_ink:
+        parser.error("--shared-atlas requires --gpu-ink")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", options.tag) or min(options.width, options.height) <= 0:
         parser.error("Expected a simple tag and a positive physical viewport")
     parent = options.parent.resolve(strict=True)
@@ -224,7 +237,7 @@ def main():
         if digest(run / "mods" / name) != sha256:
             raise ValueError(f"Unexpected installed bytes for {name}")
     (run / "native-chat-hud-inputs.json").write_text(json.dumps(expected, indent=2) + "\n", encoding="utf-8")
-    compare(run, options.width, options.height, options.gpu_ink)
+    compare(run, options.width, options.height, options.gpu_ink, options.shared_atlas)
 
 
 if __name__ == "__main__":

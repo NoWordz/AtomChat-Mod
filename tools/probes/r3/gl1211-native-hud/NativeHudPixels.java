@@ -43,7 +43,7 @@ public final class NativeHudPixels {
     private static class_310 client;
     private static long worldReady;
     private static int next, waited, rowPasses, hudPasses, supported, prepared, presented;
-    private static int readPixels, totalReadPixels, written, reused;
+    private static int readPixels, totalReadPixels, written, reused, submits;
     private static boolean seeded, configured, armed, inHud, inRows, watchingRows, capturedRows, done;
 
     private NativeHudPixels() {}
@@ -96,7 +96,7 @@ public final class NativeHudPixels {
         inHud = true;
         hudPasses = rowPasses = 0;
         supported = prepared = presented = -1;
-        readPixels = written = reused = 0;
+        readPixels = written = reused = submits = 0;
         capturedRows = false;
     }
 
@@ -157,6 +157,11 @@ public final class NativeHudPixels {
         try {
             written += (int) counts.getClass().getMethod("written").invoke(counts);
             reused += (int) counts.getClass().getMethod("reused").invoke(counts);
+            try {
+                submits += (int) counts.getClass().getMethod("submits").invoke(counts);
+            } catch (NoSuchMethodException perRowPrototype) {
+                // Older exact-pixel receipts used independently flushed row targets.
+            }
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("Could not attest GPU ink publication", failure);
         }
@@ -171,8 +176,8 @@ public final class NativeHudPixels {
                 stage.label(), rowPasses, hudPasses, stage.passes());
         System.out.printf("ATOMCHAT_NATIVE_HUD_TRACE stage=%s supported=%d prepared=%d presented=%d%n",
                 stage.label(), supported, prepared, presented);
-        System.out.printf("ATOMCHAT_NATIVE_HUD_GPU stage=%s written=%d reused=%d read_pixels=%d%n",
-                stage.label(), written, reused, readPixels);
+        System.out.printf("ATOMCHAT_NATIVE_HUD_GPU stage=%s written=%d reused=%d submits=%d read_pixels=%d%n",
+                stage.label(), written, reused, submits, readPixels);
         inHud = armed = configured = false;
         next++;
     }

@@ -97,3 +97,31 @@ Run the correctness probe at the proven odd size with --gpu-ink using the new pa
 Any later extended timing can set inactivityFpsLimit:minimized in the replay's copied options.txt to keep one-minute periods of injected input from lowering the frame cap. Apply it to every arm and leave the player's options untouched.
 
 The 1279×719 production correctness run at build/r3-native-chat-hud/runs/gpu-ink-hud-odd-1796657430885 passed seven A/B comparisons over the host, chat layer, and final framebuffer. All 77,246,484 bytes agreed. The production route reported zero Image.readPixels calls, including warm-up. The one-pixel reposition published five reused tiles and wrote none. The message replacement wrote five tiles and reused none for that specific changed row set. Its first legacy frame filled the original cache and its next eligible legacy frame published the GPU tiles. The subsequent stable frame used no full-HUD Skija pass. The exact installer SHA and released AtomLib SHA are in native-chat-hud-inputs.json. This correctness fixture disables decorative motion to compare identical frames. Entry-animation timings and a minimum-version native launch remain separate checks. The package still declares AtomLib 0.8.0 as its minimum.
+
+### Arrival phase check and shared GPU atlas candidate
+
+The per-row GPU-only timing is recorded in build/r3-native-chat-hud/timing/gpu-ink-timing-1796657787289-first and the matching -reverse directory. Both enabled runs recorded zero readPixels, seven GPU publications and 35 source writes. Their complete HUD p95 changed 0.9203 → 0.9635 ms and 1.2013 → 0.9546 ms. Publication-frame p95 was 2.4582 and 2.4934 ms across the seven samples in each enabled run.
+
+Ordinary appends retain earlier entries and their measured layouts. NativeMessageSync.revision tracks deletion and session changes. The old messages are still arranged newest first, so an arrival moves surviving rows by the new system row's height and gap. The raw settled host/layer planes show consecutive row bands starting at framebuffer rows 45, 71, 96, 122 and 147. The alternating 26/25-pixel pitch is consistent with changed physical Y phase. ChatHudRasterCache only reuses the same raster when both phases match. Every captured arrival also actually entered the animation controller with compatible layout and nonempty preceding rows. The one-integer-pixel horizontal move retained all five images. The evidence supports phase-sensitive rebakes on this arrival fixture. The trace does not expose the exact floating phase of each row.
+
+The shared atlas keeps the same source Image identity and phase contract. It uses one owner-context RGBA8 texture and FBO bounded by the existing pixel budget. Each hit keeps its Y slot. Misses fit into free vertical spans and write with strict 1:1 SRC on one BOTTOM_LEFT Skija surface. One flush and checked submit publish all of that frame's writes. The presenter uses the same ordered quad offsets, flipping Y only for the GPU atlas. It draws the original Skija rows if the requested set does not fit or a source cannot use the atlas. It does not move a live hit to recover space.
+
+For the atlas candidate use --gpu-ink --shared-atlas on the same raw HUD replay. This requires one actual submit for each batch with writes and none for the position-only reuse case. The previously verified examples and timings apply to the per-row GPU targets. The shared atlas must pass its own raw replay and subsequent independently coordinated timing.
+
+### Shared atlas native qualification and animated timing
+
+The exact candidate (SHA-256 0c33cfe997b773d452c36ff53d0b5ade833b58e4203e123e457d5ce5345c92d9) passed the odd raw capture at build/r3-native-chat-hud/runs/gpu-shared-atlas-odd-1796658981505. Seven comparisons over the host, row layer and complete HUD covered 77,246,484 RGBA bytes with zero differences. A new message wrote five rows in one submit. Repositioning reused five rows with no writes or submit. The entire row route recorded zero readPixels.
+
+The matched devices, JVM arguments and artifacts for the subsequent animated ten-second pairs are recorded in build/r3-native-chat-hud/timing/shared-atlas-timing-clean-1796705252676-first and -reverse. All four independent clients received seven real messages through the original animated HUD route.
+
+| p95 in ms, off to on | Off then on | On then off |
+| --- | ---: | ---: |
+| Full HUD, all frames | 0.9146 → 0.9528 | 1.1348 → 0.9685 |
+| Full HUD, settled | 0.5606 → 0.2309 | 0.6325 → 0.2436 |
+| Full HUD, first 250 ms after arrival | 1.1272 → 1.1591 | 1.4225 → 1.2276 |
+| Full HUD, in motion | 1.1541 → 1.1736 | 1.4357 → 1.2526 |
+| All frame intervals | 2.9193 → 2.8694 | 3.0397 → 2.9350 |
+
+The enabled runs bypassed the full HUD pass on 3,371 of 3,380 and 3,360 of 3,368 eligible frames. Both recorded 35 row writes in seven submissions and zero readbacks, including warm-up. The seven publication frames per arm peaked at 0.8266 and 0.6818 ms for the full HUD. In the earlier independent per-row GPU runs, that cohort peaked at 2.4582 and 2.4934 ms. This comparison across versions is observational. The exact same-package atlas pairs show that the all-frame HUD gain is still order-dependent.
+
+In the retained local candidate directory, run-animated-timing.ps1 validates both arms by default. With an assigned GPU slot, pass -Launch. It uses the frozen candidate and existing probe without compiling either.

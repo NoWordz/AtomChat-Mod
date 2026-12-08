@@ -88,6 +88,15 @@ public final class NativeHudTimingHooks {
         }
     }
 
+    @Mixin(targets = "io.github.humbleui.skija.Image", remap = false)
+    public static class ReadPixels {
+        @Inject(method = {"readPixels(Lio/github/humbleui/skija/DirectContext;Lio/github/humbleui/skija/Bitmap;IIZ)Z",
+                "readPixels(Lio/github/humbleui/skija/Pixmap;IIZ)Z"}, at = @At("HEAD"), require = 2)
+        private void readPixels(CallbackInfoReturnable<Boolean> ci) {
+            NativeHudTiming.imageReadPixels();
+        }
+    }
+
     @Mixin(targets = "com.atom.lib.client.render.SkijaRenderBridge", remap = false)
     public static class Skija {
         @Inject(method = "drawFrame(Lcom/atom/lib/client/render/FramebufferTarget;Lcom/atom/lib/client/render/BorrowedFramePainter;ZZ)V",

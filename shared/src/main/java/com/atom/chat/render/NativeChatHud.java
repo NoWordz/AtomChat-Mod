@@ -56,18 +56,20 @@ public final class NativeChatHud {
             #version 150
             uniform ivec2 framebufferSize;
             uniform ivec4 bounds;
+            uniform int atlasY;
+            uniform int atlasHeight;
             uniform sampler2D ink;
             out vec4 color;
             void main() {
                 ivec2 pixel = ivec2(gl_FragCoord.xy);
                 pixel.y = framebufferSize.y - 1 - pixel.y;
-                ivec2 local = pixel - bounds.xy;
-                color = texelFetch(ink, ivec2(local.x, bounds.w - 1 - local.y), 0);
+                ivec2 source = pixel - bounds.xy + ivec2(0, atlasY);
+                color = texelFetch(ink, ivec2(source.x, atlasHeight - 1 - source.y), 0);
             }
             """;
 
     public record Target(int framebuffer, int colorTexture, int width, int height) {}
-    public record GpuInkCounts(int written, int reused) {}
+    public record GpuInkCounts(int written, int reused, int submits) {}
     record Quad(Image image, PixelRect rectangle) {}
     record PixelRect(int left, int top, int width, int height) {
         static PixelRect aligned(Rect bounds, float density, int width, int height) {
@@ -83,7 +85,7 @@ public final class NativeChatHud {
     }
 
     private record Packet(Target target, List<Quad> quads, Rect logicalClip, IRect clip, int atlasWidth, int atlasHeight,
-                          byte[] rgba, int[] offsets, int[] tileNames) {
+                          byte[] rgba, int[] offsets, int gpuTexture) {
         boolean matches(Target target, List<Quad> quads, Rect logicalClip) {
             return this.target.equals(target) && this.logicalClip.equals(logicalClip) && sameQuads(this.quads, quads);
         }
@@ -114,7 +116,7 @@ public final class NativeChatHud {
     private final NativeChatHudGpuRows gpuRows = GPU_INK ? new NativeChatHudGpuRows() : null;
     private Packet packet;
     private long ownerContext;
-    private int program, vao, texture, framebufferUniform, boundsUniform, atlasUniform;
+    private int program, vao, texture, framebufferUniform, boundsUniform, atlasUniform, atlasHeightUniform;
     private boolean textureReady, unavailable;
 
     static boolean enabled() {
@@ -170,12 +172,12 @@ public final class NativeChatHud {
         }
     }
 
-    NativeChatHudGpuRows.Plan planGpuInk(List<Quad> quads) {
+    NativeChatHudGpuRows.Plan planGpuInk(Target target, List<Quad> quads) {
         long current = GLFW.glfwGetCurrentContext();
         if (gpuRows == null || unavailable || current == 0 || ownerContext != 0 && ownerContext != current) return null;
         // Planning can retire old texture names even when the next Skija paint changes the row set.
         packet = null;
-        return gpuRows.plan(quads);
+        return gpuRows.plan(target, quads);
     }
 
     GpuInkCounts publishGpuInk(Target target, List<Quad> quads, Rect logicalClip, IRect clip,
@@ -184,7 +186,7 @@ public final class NativeChatHud {
         var counts = gpuRows.publish(plan, quads, context);
         if (counts == null) return null;
         ownerContext = GLFW.glfwGetCurrentContext();
-        packet = new Packet(target, List.copyOf(quads), logicalClip, clip, 0, 0, null, null, gpuRows.names(plan));
+        packet = new Packet(target, List.copyOf(quads), logicalClip, clip, 0, plan.atlasHeight(), null, plan.offsets(), plan.texture());
         return counts;
     }
 
@@ -233,7 +235,7 @@ public final class NativeChatHud {
                 y += h;
             }
         }
-        packet = new Packet(target, List.copyOf(quads), logicalClip, clip, width, height, bytes, offsets, null);
+        packet = new Packet(target, List.copyOf(quads), logicalClip, clip, width, height, bytes, offsets, 0);
     }
 
     boolean present(Target target, List<Quad> quads, Rect logicalClip, Runnable beginPaint) {
@@ -260,10 +262,8 @@ public final class NativeChatHud {
             glGetIntegerv(GL_SCISSOR_BOX, oldScissor);
             try {
                 if (program == 0) initialize();
-                if (frame.tileNames() == null) {
-                    glBindTexture(GL_TEXTURE_2D, texture);
-                    if (!textureReady) upload(frame);
-                }
+                glBindTexture(GL_TEXTURE_2D, frame.gpuTexture() == 0 ? texture : frame.gpuTexture());
+                if (frame.gpuTexture() == 0 && !textureReady) upload(frame);
                 glBindSampler(0, 0);
                 glUseProgram(program);
                 glBindVertexArray(vao);
@@ -277,13 +277,13 @@ public final class NativeChatHud {
                 glScissor(clip._left, target.height() - clip._bottom, clip._right - clip._left, clip._bottom - clip._top);
                 glEnable(GL_SCISSOR_TEST);
                 glUniform2i(framebufferUniform, target.width(), target.height());
+                if (GPU_INK) glUniform1i(atlasHeightUniform, frame.atlasHeight());
                 beginPaint.run();
                 writing = true;
                 for (int i = 0; i < quads.size(); i++) {
                     var rect = quads.get(i).rectangle();
                     glUniform4i(boundsUniform, rect.left(), rect.top(), rect.width(), rect.height());
-                    if (frame.tileNames() == null) glUniform1i(atlasUniform, frame.offsets()[i]);
-                    else glBindTexture(GL_TEXTURE_2D, frame.tileNames()[i]);
+                    glUniform1i(atlasUniform, frame.offsets()[i]);
                     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
                 }
                 return true;
@@ -373,6 +373,7 @@ public final class NativeChatHud {
             framebufferUniform = glGetUniformLocation(program, "framebufferSize");
             boundsUniform = glGetUniformLocation(program, "bounds");
             atlasUniform = glGetUniformLocation(program, "atlasY");
+            atlasHeightUniform = glGetUniformLocation(program, "atlasHeight");
             vao = glGenVertexArrays();
             if (!GPU_INK) {
                 texture = glGenTextures();

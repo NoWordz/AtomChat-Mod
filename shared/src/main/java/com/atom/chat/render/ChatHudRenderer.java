@@ -338,7 +338,7 @@ public final class ChatHudRenderer {
                         NativeFontRenderer.endFrame();
                         return true;
                     }
-                    if (quads != null && NativeChatHud.gpuInkEnabled()) gpuPlan = nativeHud.planGpuInk(quads);
+                    if (quads != null && NativeChatHud.gpuInkEnabled()) gpuPlan = nativeHud.planGpuInk(target, quads);
                 }
             }
             var captureTarget = target;
