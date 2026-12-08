@@ -13,7 +13,7 @@
 分组是编译期事实：甲组少一个类型，那个目标当场编不过。判据用简单名的词边界匹配
 （覆盖 import 全限定名与同包简单名两种写法），偏保守 —— 注释里的提及也算，宁可多列。
 
-当前：甲组 **573** 个，乙组 **396** 个。
+当前：甲组 **573** 个，乙组 **401** 个。
 
 ## 甲：共用代码引用了的（接缝）
 
@@ -281,12 +281,16 @@
 | 1.21.1-fabric | `com.atom.chat.net.AvatarCompanionServerTest` |
 | 1.21.1-fabric | `com.atom.chat.page.MessageListViewSelectionCopyTest` |
 | 1.21.1-fabric | `com.atom.chat.render.GlHudHintTest` |
+| 1.21.1-fabric | `com.atom.chat.render.NativeChatHudGeometryTest` |
+| 1.21.1-fabric | `com.atom.chat.render.NativeChatHudOwnedInkTest` |
+| 1.21.1-fabric | `com.atom.chat.render.NativeChatHudStateTest` |
 | 1.21.1-fabric | `com.atom.chat.render.NativeFontProviderTest` |
 | 1.21.1-fabric | `com.atom.chat.render.NativeFontReloadTargetTest` |
 | 1.21.1-fabric | `com.atom.chat.render.PanelBlurReloadTest` |
 | 1.21.1-fabric | `com.atom.chat.settings.SettingsHomeReplicationTest` |
 | 1.21.1-fabric | `com.atom.chat.testing.FabricPackageAccessAgent` |
 | 1.21.1-fabric | `com.atom.chat.text.RichTextSectionCodeTest` |
+| 1.21.1-fabric | `com.atom.chat.ui.ComposerPanelWheelTest` |
 | 1.21.1-fabric | `com.atom.chat.ui.QuickPhrasePanelHitZoneTest` |
 | 1.21.1-fabric | `net.minecraft.client.gui.screen.AtomChatScreenMessageLookupTest` |
 | 1.21.1-fabric | `net.minecraft.client.gui.screen.NativeScreenRedactionTest` |
@@ -497,6 +501,7 @@
 | 26.2-fabric | `com.atom.chat.screen.CompletionVersionPolicy` |
 | 26.2-fabric | `com.atom.chat.chat.SenderAvatarPresentationTest` |
 | 26.2-fabric | `com.atom.chat.net.SignedShareTest` |
+| 26.2-fabric | `com.atom.chat.render.ChatHudRetainedStampTest` |
 | 26.3-fabric | `com.atom.chat.api.card.AtomChatCards` |
 | 26.3-fabric | `com.atom.chat.channel.ChannelNetwork` |
 | 26.3-fabric | `com.atom.chat.compat.FabricAtomLibVersion` |
