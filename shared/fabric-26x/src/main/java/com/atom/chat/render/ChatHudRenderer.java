@@ -330,13 +330,13 @@ public final class ChatHudRenderer {
                           java.util.function.BooleanSupplier onMainTarget, Runnable flush, Consumer<SkiaGraphics> prepareIcons,
                           int limit, int opacity, float visibility, boolean animationEnabled, long now) {
         return render(viewport, ownUuid, ownName, unknownName, imageLabel, onMainTarget, flush, prepareIcons,
-                limit, opacity, visibility, animationEnabled, now, null);
+                limit, opacity, visibility, animationEnabled, now, false, null);
     }
 
     public boolean render(Viewport viewport, UUID ownUuid, String ownName, String unknownName, String imageLabel,
                           java.util.function.BooleanSupplier onMainTarget, Runnable flush, Consumer<SkiaGraphics> prepareIcons,
                           int limit, int opacity, float visibility, boolean animationEnabled, long now,
-                          RetainedInkAccess retention) {
+                          boolean vulkan, RetainedInkAccess retention) {
         var lastPaint = lastTextPaint;
         lastTextPaint = null;
         lastEligibleStoreGeneration = -1L;
@@ -359,7 +359,7 @@ public final class ChatHudRenderer {
             prepareRows(recent, fittedViewport, ownName, unknownName, imageLabel, config, limit, animationEnabled, now);
             if (visibleRows.isEmpty() && !departingRows) return recent.isEmpty();
             boolean eligibleText = (selectedStoreGeneration != -1L || OBSERVE_RETAINED_TEXT || retention != null)
-                    && com.atom.lib.client.render.MinecraftRenderBridge.usesVulkan()
+                    && vulkan
                     && !departingRows && acceptsTextPose(viewport, config, opacity, visibility) && onlySettledSystemInk(now);
             boolean observeText = eligibleText && (OBSERVE_RETAINED_TEXT || retention != null);
             boolean flushed = false;

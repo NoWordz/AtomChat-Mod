@@ -178,7 +178,8 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
                             == com.atom.chat.render.PanelBlurRenderer.framebuffer(client.gameRenderer.mainRenderTarget())
                         && !org.lwjgl.opengl.GL11C.glIsEnabled(org.lwjgl.opengl.GL11C.GL_SCISSOR_TEST),
                 () -> {}, graphics -> ItemIconRenderer.prepare(),
-                limit, opacity, visibility, animate, now / 1_000_000L, com.atom.chat.render.FrameTail.chatInkAccess()));
+                limit, opacity, visibility, animate, now / 1_000_000L,
+                com.atom.lib.client.render.MinecraftRenderBridge.usesVulkan(), com.atom.chat.render.FrameTail.chatInkAccess()));
         return true;
     }
 
