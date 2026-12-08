@@ -1,5 +1,13 @@
 # AtomChat 当前状态
 
+## 2026-12-08 · Preview.r3 八端已发布
+
+- GitHub 已发布 `v1.0.0-Preview.r3`，发布提交为 `52f005ab`。共八个安装包：Fabric 1.20.1、1.21.1、1.21.11、26.1.2、26.2、26.3，Forge 1.20.1，NeoForge 1.21.1。SHA-256 与发布工作流产物一致。Release 的 NeoForge Linux 隐藏窗口项重跑通过。 [发行页](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.0.0-Preview.r3) · [Build](https://github.com/NoWordz/AtomChat-Mod/actions/runs/48009818945) · [Release](https://github.com/NoWordz/AtomChat-Mod/actions/runs/48009818954)
+- 新建外观预设可命名，预览显示已保存的壁纸。壁纸的横竖构图独立保存，裁切可调整选区宽高。头像和壁纸支持右侧连续缩放。表情与常用语每格滚轮滚动一行，各滚动区域采用聊天页动画。
+- 自定义壁纸 100% 不透明度显示原图，降低时变暗。点击空白关闭指令补全后可继续输入。「聊天与通知 → 高级」的 Markdown 模式默认关闭，开启后覆盖面板、历史和 HUD。
+- Vulkan 模糊在尺寸稳定时复用临时渲染目标。OpenGL 模糊减少重复恢复帧缓冲和视口。局部性能和像素对照以各自受测场景为准，未完成八端全场景整帧复测。 [版本日志](../CHANGELOG.md#v100-previewr3)
+- 客户端最低前置仍为同加载器和游戏版本的 AtomLib 0.8.0。Forge 和 NeoForge 配装 AtomLib 时推荐 0.8.3，以获得专服 Yoga 加载修复。本机八端安装属于较早的候选批次，最终 GitHub 包未在这一轮覆盖本机实例。本轮发布范围为 GitHub。 [AtomLib 0.8.3](https://github.com/NoWordz/AtomLib-Mod/releases/tag/v0.8.3)
+
 ## 2026-12-05 · Preview.r2 八端已发布
 
 - `1.0.0-Preview.r2` 已接入八个构建目标。聊天框与横幅共用 HUD 布局编辑器，聊天 HUD 进入右半屏时自动镜像。同步更新账号表单、会话卡片高亮、跳转与传送图标、面板动效和外部释放行为。
