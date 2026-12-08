@@ -269,3 +269,5 @@ AtomChat 与 AtomLib 都使用各自的 `codex/r3-render-integrated` 分支。�
 此前分支验证了 26.2 和 26.3 各七个原生场景，合计 115,953,712 个 RGBA 字节一致。在正常双层绘制中，两次宿主拷贝和两次显式 Skija 提交分别降至一次。此为合并前实验包的记录，组合验证时关闭了额外的模糊源 Surface 复用。合并版未重跑原生验证。
 
 如需回到原面板捕获与提交路径，可显式传入 `-Datomchat.experimental.vulkanBorrowedBackdrop=false -Datomchat.experimental.vulkanSubmissionBatch=false`。额外的模糊源 Surface 复用可用 `-Datomlib.experimental.vulkanBackdropSurfaceReuse=true` 手动开启。它尚未与合并提交一起做原生像素对照。
+
+2026-12-08 整合版只执行编译和静态检查。AtomChat 针对发布版 AtomLib 0.8.0 离线执行八端 Gradle `compileJava`，全部通过，最后一次生产源码为 `ed927d8a`。26.3 首轮因 GLFW 平台依赖失败，隔离 OpenGL HUD 源码后通过。26.1.2 首轮缺少 Vulkan 后端 API，改由 26.2/26.3 调用方提供能力标记后，三个 26.x 目标均重编通过。日志在 `build/r3-integrated-compile/`。AtomLib 整合源码 `bc7ce8e` 的 1.21.1 Fabric、26.2 和 26.3 编译通过。未重跑实机或替换已安装实例。
