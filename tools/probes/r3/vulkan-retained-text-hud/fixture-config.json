@@ -1,0 +1,11 @@
+{
+  "enabled": true,
+  "animationEnabled": false,
+  "wallpaperFirstUsePending": false,
+  "hudIconEnabled": true,
+  "chatHudEnabled": true,
+  "chatHudTimedExit": false,
+  "chatHistoryEnabled": false,
+  "cardBlurStrength": 0,
+  "blurEnabled": false
+}

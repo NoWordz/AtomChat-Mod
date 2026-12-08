@@ -169,14 +169,16 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
                 metrics.offhandOnLeft());
         var positionedViewport = viewport == null ? null : viewport.withPlacement(ChatHudPlacement.configured(metrics, config));
         int opacity = (int) (255D * (client.options.chatOpacity().get() * 0.9D + 0.1D));
-        com.atom.chat.render.FrameTail.enqueue(context, () -> atomchat$hudRenderer.render(positionedViewport, client.player.getUUID(), OwnIdentity.bareName(),
+        var retainedOwner = atomchat$hudRenderer.mayReserveRetainedText(positionedViewport, config, limit, opacity, visibility, animate)
+                ? atomchat$hudRenderer : null;
+        com.atom.chat.render.FrameTail.enqueueChatHud(context, retainedOwner, () -> atomchat$hudRenderer.render(positionedViewport, client.player.getUUID(), OwnIdentity.bareName(),
                 net.minecraft.client.resources.language.I18n.get("atomchat.sender.player"), net.minecraft.client.resources.language.I18n.get("atomchat.hud.image"),
                 () -> com.atom.lib.client.render.MinecraftRenderBridge.usesVulkan()
                         || org.lwjgl.opengl.GL11C.glGetInteger(org.lwjgl.opengl.GL30C.GL_DRAW_FRAMEBUFFER_BINDING)
                             == com.atom.chat.render.PanelBlurRenderer.framebuffer(client.gameRenderer.mainRenderTarget())
                         && !org.lwjgl.opengl.GL11C.glIsEnabled(org.lwjgl.opengl.GL11C.GL_SCISSOR_TEST),
                 () -> {}, graphics -> ItemIconRenderer.prepare(),
-                limit, opacity, visibility, animate, now / 1_000_000L));
+                limit, opacity, visibility, animate, now / 1_000_000L, com.atom.chat.render.FrameTail.chatInkAccess()));
         return true;
     }
 

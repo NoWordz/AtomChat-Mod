@@ -26,17 +26,19 @@ public final class FrameTail {
     private static boolean activeLayerPainted;
     private static boolean ordinaryPanelBackdrop;
     private static boolean sharedBackdropCaptured;
+    private static boolean activeChatInk;
     private static boolean logged;
 
     private FrameTail() {}
 
-    private record Layer(GuiTextureLayer texture, Runnable paint, boolean batchVulkan) {}
+    private record Layer(GuiTextureLayer texture, Runnable paint, boolean batchVulkan, RegionReservation region, boolean chatInk) {}
+    private record RegionReservation(ShortcutVulkanRegion sprite, int width, int height, int guiScale, boolean retained) {}
 
     public static void begin() {
         HotbarBlurClip.beginFrame();
         ItemIconRenderer.beginFrame();
         TAIL.clear();
-        LAYERS.clear();
+        discardUnpaintedLayers();
         if (!logged) {
             logged = true;
             com.atom.chat.AtomChat.LOGGER.info("AtomChat rendering comparison mode {}", MODE);
@@ -48,18 +50,74 @@ public final class FrameTail {
     }
 
     public static void enqueue(GuiGraphicsExtractor gui, Runnable paint, boolean batchVulkan) {
+        enqueue(gui, paint, batchVulkan, null);
+    }
+
+    public static void enqueueChatHud(GuiGraphicsExtractor gui, Object owner, Runnable paint) {
+        enqueue(gui, paint, false, owner);
+    }
+
+    private static void enqueue(GuiGraphicsExtractor gui, Runnable paint, boolean batchVulkan, Object chatOwner) {
         RenderSystem.assertOnRenderThread();
         if (MODE == Mode.TAIL && !MinecraftRenderBridge.usesVulkan()) {
             TAIL.add(paint);
             return;
         }
-        int index = LAYERS.size();
+        var layer = fullLayer(LAYERS.size());
+        gui.nextStratum();
+        boolean retained = chatOwner != null && VulkanRetainedTextHud.available() && MinecraftRenderBridge.usesVulkan();
+        var view = retained ? (GpuTextureView) VulkanRetainedTextHud.reserve(layer, gui.guiRenderState, chatOwner) : null;
+        if (view == null) {
+            retained = false;
+            view = layer.reserveReplacement(gui.guiRenderState);
+        }
+        gui.nextStratum();
+        if (view != null) LAYERS.put(view, new Layer(layer, paint, batchVulkan, null, retained));
+    }
+
+    public static boolean supportsShortcutRegion() {
+        return VulkanRegionReplacement.available() && MinecraftRenderBridge.usesVulkan();
+    }
+
+    public static boolean supportsRetainedShortcutInk() {
+        return VulkanRetainedShortcutInk.available() && MinecraftRenderBridge.usesVulkan();
+    }
+
+    public static void enqueueShortcutRegion(GuiGraphicsExtractor gui, ShortcutVulkanRegion sprite,
+                                              Runnable paint, Runnable fallback) {
+        RenderSystem.assertOnRenderThread();
+        boolean queued = false;
+        try {
+            int index = LAYERS.size();
+            gui.nextStratum();
+            var layer = fullLayer(index);
+            var minecraft = Minecraft.getInstance();
+            var main = minecraft.gameRenderer.mainRenderTarget();
+            var key = sprite.inkKey();
+            boolean retained = key != null && VulkanRetainedShortcutInk.available();
+            var bounds = VulkanRegionReplacement.available() ? sprite.bounds() : null;
+            var reservation = new RegionReservation(sprite, main.width, main.height,
+                    minecraft.getWindow().getGuiScale(), retained);
+            var view = (GpuTextureView) (retained
+                    ? VulkanRetainedShortcutInk.reserve(layer, gui.guiRenderState, key, bounds)
+                    : bounds == null ? null : VulkanRegionReplacement.reserve(layer, gui.guiRenderState, bounds));
+            if (view == null) {
+                view = layer.reserveReplacement(gui.guiRenderState);
+                gui.nextStratum();
+                if (view != null) LAYERS.put(view, new Layer(layer, fallback, false, null, false));
+            } else {
+                gui.nextStratum();
+                LAYERS.put(view, new Layer(layer, paint, false, reservation, false));
+                queued = true;
+            }
+        } finally {
+            if (!queued) sprite.close();
+        }
+    }
+
+    private static GuiTextureLayer fullLayer(int index) {
         if (index == TEXTURES.size()) TEXTURES.add(new GuiTextureLayer("AtomChat layer " + index));
-        var layer = TEXTURES.get(index);
-        gui.nextStratum();
-        var view = layer.reserveReplacement(gui.guiRenderState);
-        gui.nextStratum();
-        if (view != null) LAYERS.put(view, new Layer(layer, paint, batchVulkan));
+        return TEXTURES.get(index);
     }
 
     public static boolean waitsFor(GpuTextureView view) {
@@ -71,25 +129,62 @@ public final class FrameTail {
     public static boolean paintLayer(GpuTextureView view) {
         var layer = LAYERS.remove(view);
         if (layer == null) return false;
-        boolean vulkan = MinecraftRenderBridge.usesVulkan();
-        if (vulkan) {
-            var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-            // The swapchain can resize the main target after GUI extraction.
-            // The next extraction will reserve the layer at the new size.
-            if (view.getWidth(0) != target.width || view.getHeight(0) != target.height) return false;
-        }
-        activeLayer = layer.texture();
-        activeLayerPainted = false;
-        ordinaryPanelBackdrop = vulkan && layer.batchVulkan();
+        var region = layer.region();
         try {
-            if (vulkan && layer.batchVulkan()) VulkanSubmissionBatch.paint(layer.texture(), layer.paint());
-            else paintOnHost(layer.paint());
-            return activeLayerPainted;
+            boolean vulkan = MinecraftRenderBridge.usesVulkan();
+            if (!vulkan && region != null) return false;
+            if (vulkan) {
+                var client = Minecraft.getInstance();
+                var target = client.gameRenderer.mainRenderTarget();
+                // Extraction can precede swapchain resize. A bounded view does
+                // not encode the dimensions or scale of its original host.
+                if (region != null) {
+                    if (region.width() != target.width || region.height() != target.height
+                            || region.guiScale() != client.getWindow().getGuiScale()) return false;
+                } else if (view.getWidth(0) != target.width || view.getHeight(0) != target.height) return false;
+            }
+            if (region != null && region.retained()) {
+                try {
+                    if (VulkanRetainedShortcutInk.reuse(layer.texture())) return true;
+                } catch (RuntimeException | LinkageError failure) {
+                    VulkanRetainedShortcutInk.setRequested(false);
+                    com.atom.chat.AtomChat.LOGGER.warn("Vulkan retained shortcut playback failed", failure);
+                    return false;
+                }
+            }
+            activeLayer = layer.texture();
+            activeLayerPainted = false;
+            activeChatInk = layer.chatInk();
+            ordinaryPanelBackdrop = vulkan && layer.batchVulkan();
+            try {
+                if (vulkan && layer.batchVulkan()) VulkanSubmissionBatch.paint(layer.texture(), layer.paint());
+                else paintOnHost(layer.paint());
+                return activeLayerPainted;
+            } finally {
+                activeLayer = null;
+                activeChatInk = false;
+                ordinaryPanelBackdrop = false;
+                sharedBackdropCaptured = false;
+            }
         } finally {
-            activeLayer = null;
-            ordinaryPanelBackdrop = false;
-            sharedBackdropCaptured = false;
+            if (region != null) region.sprite().close();
         }
+    }
+
+    private static final ChatHudRenderer.RetainedInkAccess CHAT_INK_ACCESS = new ChatHudRenderer.RetainedInkAccess() {
+        @Override public boolean reuse(Object expectedStamp) {
+            if (!VulkanRetainedTextHud.reuse(activeLayer, expectedStamp)) return false;
+            activeLayerPainted = true;
+            return true;
+        }
+
+        @Override public void record(Object paintedStamp) {
+            VulkanRetainedTextHud.record(activeLayer, paintedStamp);
+        }
+    };
+
+    public static ChatHudRenderer.RetainedInkAccess chatInkAccess() {
+        return activeChatInk ? CHAT_INK_ACCESS : null;
     }
 
     public static void drawSkija(BorrowedFramePainter painter) {
@@ -166,11 +261,18 @@ public final class FrameTail {
         }
     }
 
+    private static void discardUnpaintedLayers() {
+        for (Layer layer : LAYERS.values()) {
+            if (layer.region() != null) layer.region().sprite().close();
+        }
+        LAYERS.clear();
+    }
+
     public static void close() {
+        discardUnpaintedLayers();
         VulkanPanelBlur.close();
         for (var texture : TEXTURES) texture.close();
         TEXTURES.clear();
-        LAYERS.clear();
         TAIL.clear();
     }
 }

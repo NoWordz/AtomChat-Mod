@@ -1,0 +1,12 @@
+{
+  "enabled": true,
+  "animationEnabled": true,
+  "messageEntryAnimation": true,
+  "chatHudEnabled": true,
+  "chatHudTimedExit": false,
+  "chatHudMaxMessages": 5,
+  "chatHistoryEnabled": false,
+  "hudIconEnabled": true,
+  "wallpaperFirstUsePending": false,
+  "markdownMode": false
+}

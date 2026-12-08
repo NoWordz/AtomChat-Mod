@@ -78,6 +78,23 @@ public final class ChatShortcutHint {
                                     ChatHudPlacement placement) {
         Raster raster = raster(height, density, key, visibility, placement);
         if (raster == null) return;
+        paintRaster(canvas, raster);
+    }
+
+    /** Paint the reserved immutable sprite in the same HUD coordinate system. */
+    public static void renderRasterOnHud(Canvas canvas, float canvasUnitsPerGui, HudTransform transform,
+                                         boolean positioned, Raster raster) {
+        int save = canvas.save();
+        try {
+            canvas.scale(canvasUnitsPerGui, canvasUnitsPerGui);
+            if (!positioned) transform.apply(canvas, 1F);
+            paintRaster(canvas, raster);
+        } finally {
+            canvas.restoreToCount(save);
+        }
+    }
+
+    private static void paintRaster(Canvas canvas, Raster raster) {
         Image image = raster.image();
         Rect src = Rect.makeWH(image.getWidth(), image.getHeight());
         try (Paint alpha = raster.alpha() < 1F ? new Paint().setAlphaf(raster.alpha()) : null) {
