@@ -6,6 +6,8 @@ import io.github.humbleui.skija.Canvas;
 
 /** Shared appearance for settings sliders and the vertical crop zoom control. */
 public final class SliderControlPaint {
+    private static final float KNOB_OUTLINE_WIDTH = 1.8F;
+
     private SliderControlPaint() {}
 
     public static void draw(Canvas canvas, UiLayout.Rect track, float position, boolean vertical,
@@ -31,7 +33,7 @@ public final class SliderControlPaint {
             CornerGeometry.drawRoundedRect(canvas, track.x(), track.y(), fill, thickness, radius, active);
         }
         CornerGeometry.drawRoundedRect(canvas, knobX, knobY, size, size, knobRadius, fade(knobColor, opacity));
-        CornerGeometry.drawEdgeHighlight(canvas, knobX, knobY, size, size, knobRadius, UiTokens.s(1.8F), active);
+        CornerGeometry.drawEdgeHighlight(canvas, knobX, knobY, size, size, knobRadius, UiTokens.s(KNOB_OUTLINE_WIDTH), active);
     }
 
     private static int fade(int color, float opacity) {
