@@ -2601,6 +2601,8 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         // No super.render: ChatScreen/Screen would draw the vanilla input box and
         // widget chrome; our UI is fully Skia-drawn, the suggestor renders explicitly.
         Runnable blurPreUi = preUi;
+        boolean batchVulkanBackdrop = blurPreUi != null && !closing
+                && !AtomChatConfig.get().needsSeparateCardBlur(true);
         // Truth3: C 档整帧不调用 drawPanel（只留 MC 本体）；A / B 档照常调用。
         if (com.atom.chat.diagnostics.Truth3Probe.get().drawPanel()) {
             com.atom.chat.render.FrameTail.enqueue(context, () -> graphics.drawPanel(() -> {
@@ -2632,7 +2634,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
                 com.atom.chat.fun.NewYearFireworks.INSTANCE.draw(canvas,
                         ScreenMetrics.vw(minecraft.getWindow()), ScreenMetrics.vh(minecraft.getWindow()),
                         com.atom.chat.fun.ChatEffectPresentation.nowMs());
-            }, blurPreUi != null, () -> blurDrawnThisFrame), blurPreUi != null);
+            }, blurPreUi != null, () -> blurDrawnThisFrame), batchVulkanBackdrop);
         }
         // Keep third-party chat additions in their original GUI coordinates.
         // The inherited input field remains only an IME carrier, never painted.
