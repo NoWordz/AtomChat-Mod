@@ -36,7 +36,7 @@ public final class RetainedTextHudHooks {
         private static final String RENDER =
                 "render(Lcom/atom/chat/render/ChatHudRenderer$Viewport;Ljava/util/UUID;Ljava/lang/String;"
                 + "Ljava/lang/String;Ljava/lang/String;Ljava/util/function/BooleanSupplier;Ljava/lang/Runnable;"
-                + "Ljava/util/function/Consumer;IIFZJLcom/atom/chat/render/ChatHudRenderer$RetainedInkAccess;)Z";
+                + "Ljava/util/function/Consumer;IIFZJZLcom/atom/chat/render/ChatHudRenderer$RetainedInkAccess;)Z";
 
         @Inject(method = RENDER, at = @At("HEAD"))
         private void before(CallbackInfoReturnable<Boolean> ci) {

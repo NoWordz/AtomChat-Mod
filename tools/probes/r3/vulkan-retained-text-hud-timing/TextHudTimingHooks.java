@@ -61,7 +61,7 @@ public final class TextHudTimingHooks {
         private static final String RENDER =
                 "render(Lcom/atom/chat/render/ChatHudRenderer$Viewport;Ljava/util/UUID;Ljava/lang/String;"
                 + "Ljava/lang/String;Ljava/lang/String;Ljava/util/function/BooleanSupplier;Ljava/lang/Runnable;"
-                + "Ljava/util/function/Consumer;IIFZJLcom/atom/chat/render/ChatHudRenderer$RetainedInkAccess;)Z";
+                + "Ljava/util/function/Consumer;IIFZJZLcom/atom/chat/render/ChatHudRenderer$RetainedInkAccess;)Z";
 
         @Invoker("onlySettledSystemInk")
         public abstract boolean settledSystemInk(long now);
@@ -75,7 +75,8 @@ public final class TextHudTimingHooks {
         @Inject(method = RENDER, at = @At("HEAD"))
         private void begin(ChatHudRenderer.Viewport viewport, UUID self, String name, String unknown, String label,
                            BooleanSupplier onTarget, Runnable flush, Consumer<?> icons, int limit, int opacity,
-                           float visibility, boolean animate, long now, ChatHudRenderer.RetainedInkAccess retention,
+                           float visibility, boolean animate, long now, boolean vulkan,
+                           ChatHudRenderer.RetainedInkAccess retention,
                            CallbackInfoReturnable<Boolean> ci) {
             TextHudTiming.beginRows(this, viewport, opacity, visibility, animate, now);
         }
