@@ -26,7 +26,7 @@ final class VulkanSubmissionBatch {
     }
 
     private static MethodHandle findBatch() {
-        if (!Boolean.getBoolean("atomchat.experimental.vulkanSubmissionBatch")) return null;
+        if (!VulkanBackdropSource.enabledByFusedCapability("atomchat.experimental.vulkanSubmissionBatch")) return null;
         try {
             return MethodHandles.publicLookup().findVirtual(GuiTextureLayer.class,
                     "paintWithVulkanBatch", MethodType.methodType(void.class, Runnable.class));
