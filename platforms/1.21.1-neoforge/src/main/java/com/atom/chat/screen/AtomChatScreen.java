@@ -4124,7 +4124,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         float replyH = replyBarVisible() ? s(34) : 0.0F;
         float width = panelWidth();
         return UiLayout.of(panelX(), panelY(), width, panelHeight(), composer.extraH(), replyH,
-                AtomChatConfig.get().halfScreenMode, composerTools.searching(), ScreenMetrics.contentWidth(client.getWindow(), width));
+                AtomChatConfig.get().halfScreenMode, composerTools.searching());
     }
 
     // ---------------------------------------------------------------- input box

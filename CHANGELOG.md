@@ -6,13 +6,13 @@
 
 - 新建外观预设时可以命名，主题卡片会显示该预设保存的壁纸。
 - 自定义壁纸支持横屏和竖屏独立构图，并可用八向触点调整选区后预览铺满效果。
-- 「外观 → 布局」新增内容宽度选项，默认跟随面板，也可将内容列限制为手机面板的默认宽度。
 - 「聊天与通知 → 高级 → 实验性内容」新增默认关闭的 Markdown 模式，开启后可渲染聊天面板、历史消息和聊天 HUD 中的 Markdown。
 
 **更改**
 
-- 头像、公屏头像和壁纸裁切界面在右侧增加连续缩放拖动块，保留原滚轮档位。
-- 表情、常用语及其他 AtomChat 滚动区域使用和聊天页相同的滚动动画，各区域保留原来的滚动距离。
+- 头像、公屏头像和壁纸裁切界面在右侧连续缩放滑条沿用设置样式，滚轮保留原档位。
+- 壁纸裁切的横屏和竖屏按钮居中，使用弹窗统一的悬停和按压动效。
+- 表情和常用语每格滚轮滚动一行，各滚动区域沿用聊天页动画。
 - 「聊天与通知」的「特效」页签更名为「高级」。
 
 **修复**
@@ -35,13 +35,13 @@
 
 - New appearance presets can be named, and their theme cards display the wallpaper saved with each preset.
 - Custom wallpapers support independent portrait and landscape crops, with eight resize handles and a preview of how the crop fills the panel.
-- Appearance → Layout has a content width setting that follows the panel by default and can narrow the content to the default phone width.
 - The optional Markdown Mode in Chat & Notifications → Advanced → Experimental Content formats messages in the chat panel, chat history, and the chat HUD.
 
 **Changed**
 
-- Profile avatar, public chat avatar, and wallpaper croppers have a continuous zoom control on the right and retain their original wheel steps.
-- Emoji, quick phrases, and other AtomChat scroll areas use the chat page's scroll animation and keep their original scroll distances.
+- Profile avatar, public chat avatar, and wallpaper croppers use the settings slider style for continuous zoom and keep their original wheel zoom steps.
+- The portrait and landscape buttons are centered and use the standard dialog hover and press animations.
+- Emoji and quick phrases scroll one row per wheel step, with the same animation as the chat page.
 - Renamed the Effects tab in Chat & Notifications to Advanced.
 
 **Fixed**

@@ -105,12 +105,14 @@ final class AppearanceSmoke {
         screen = (AtomChatScreen) client.gui.screen();
         var layout = layout();
         var panel = layout.rect();
-        var content = layout.contentRect();
-        require(panel.w() > panel.h() && content.w() < panel.w(), "the wide panel has a narrower content column"
-                + " (panel=" + panel + ", content=" + content
-                + ", configured content width=" + AtomChatConfig.get().contentWidthFraction + ")");
-        require(Math.abs(content.x() + content.w() / 2 - panel.x() - panel.w() / 2) < .01F, "the column is centered");
-        capture(client, "01-limited-content.png");
+        float inset = com.atom.lib.design.atomchat.UiTokens.LIST_PAD_X;
+        require(panel.w() > panel.h(), "the fixture opens a wide panel");
+        require(Math.abs(layout.header.x() - (panel.x() + inset)) < .01F
+                && Math.abs(layout.header.right() - (panel.right() - inset)) < .01F,
+                "the header keeps its original insets across the full panel");
+        require(layout.list.x() == layout.header.x() && layout.list.w() == layout.header.w(),
+                "the list and header share the same full-width column");
+        capture(client, "01-full-width-content.png");
         screen.switchRoot(AppPage.SETTINGS);
         screen.openSettingsSection(SettingsSection.APPEARANCE);
         var file = OUTPUT.resolve("wallpaper.png");
@@ -122,10 +124,9 @@ final class AppearanceSmoke {
         }
         if (!ImageIO.write(fixture, "png", file.toFile())) throw new IOException("PNG encoder unavailable");
         var actions = field(screen, "settingsActions", SettingsActions.class);
-        var method = SettingsActions.class.getDeclaredMethod("openWallpaperCrop", Path.class,
-                com.atom.chat.wallpaper.WallpaperComposition.class);
+        var method = SettingsActions.class.getDeclaredMethod("openWallpaperCrop", Path.class);
         method.setAccessible(true);
-        method.invoke(actions, file, null);
+        method.invoke(actions, file);
     }
 
     private static void composeWallpaper(Minecraft client) throws ReflectiveOperationException {

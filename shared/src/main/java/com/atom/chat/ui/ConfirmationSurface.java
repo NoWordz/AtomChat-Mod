@@ -28,7 +28,7 @@ public final class ConfirmationSurface {
                          boolean focused,boolean hovered,float dt,float opacity) {
             draw(canvas, rect, label, primary, dangerous, focused, hovered, dt, opacity, false);
         }
-        void drawModal(Canvas canvas, UiLayout.Rect rect, String label, boolean primary, boolean dangerous,
+        public void drawModal(Canvas canvas, UiLayout.Rect rect, String label, boolean primary, boolean dangerous,
                        boolean focused, boolean hovered, float dt, float opacity) {
             draw(canvas, rect, label, primary, dangerous, focused, hovered, dt, opacity, true);
         }

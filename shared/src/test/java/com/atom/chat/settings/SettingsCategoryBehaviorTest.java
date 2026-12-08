@@ -50,35 +50,14 @@ class SettingsCategoryBehaviorTest {
                 .anyMatch(row -> row.item() != null && "server_packs".equals(row.item().id())));
     }
 
-    @Test void contentWidthKeepsItsValueIfTheRailMovesUnderAStationaryPointer() {
+    @Test void adjustKeepsPanelSizeAndScalingSliders() {
         var page = new SettingsSectionPage();
-        var section = SettingsSection.APPEARANCE;
-        var rows = select(page, section, "adjust");
-        int index = java.util.stream.IntStream.range(0, rows.size())
-                .filter(i -> rows.get(i).slider() != null && rows.get(i).slider().id().equals("contentwidth"))
-                .findFirst().orElseThrow();
-        var panel = UiLayout.ofDetail(20, 20, 1300, 1200, false, 1300);
-        var row = page.rowRect(section, rows, index, 0, panel);
-        float pointer = row.x() + row.w() * .25F;
-        var config = AtomChatConfig.get();
-        float original = config.contentWidthFraction;
-        try {
-            page.beginSliderDrag(index, rows.get(index).slider(), row, pointer);
-            float value = config.contentWidthFraction;
-            var narrowed = UiLayout.ofDetail(20, 20, 1300, 1200, false, 720);
-            page.dragSlider(narrowed, section, 0, pointer);
-            assertEquals(value, config.contentWidthFraction);
-            page.dragSlider(narrowed, section, 0, pointer + 60F);
-            assertTrue(config.contentWidthFraction > value);
-            float oneEvent = config.contentWidthFraction;
-            page.beginSliderDrag(index, rows.get(index).slider(), row, pointer);
-            page.dragSlider(narrowed, section, 0, pointer + 30F);
-            var intermediate = UiLayout.ofDetail(20, 20, 1300, 1200, false, 760);
-            page.dragSlider(intermediate, section, 0, pointer + 60F);
-            assertEquals(oneEvent, config.contentWidthFraction);
-        } finally {
-            config.contentWidthFraction = original;
-        }
+        var sliders = select(page, SettingsSection.APPEARANCE, "adjust").stream()
+                .map(SettingsSectionPage.Row::slider)
+                .filter(java.util.Objects::nonNull)
+                .map(SettingsSlider::id)
+                .toList();
+        assertEquals(List.of("width", "height", "scale", "contentscale"), sliders);
     }
 
     @Test void restoringMaterialRestoresBothOpacitiesAndKeepsAnimationAndColors() {

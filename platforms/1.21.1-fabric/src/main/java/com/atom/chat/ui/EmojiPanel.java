@@ -239,7 +239,8 @@ public final class EmojiPanel {
     /** Wheel scroll while the pointer is over the panel. */
     public void scroll(UiLayout layout, double verticalAmount) {
         scroll.setContent(maxScroll(), 0F);
-        scroll.wheelBy(-(int) (verticalAmount * s(18)));
+        float rowHeight = tab == 2 ? UiTokens.EMOTE_CELL : textRowHeight(tab);
+        scroll.wheelBy((float) (-verticalAmount * rowHeight), UiStagger.frameTimeMillis());
     }
 
     public float paintedRadius(UiLayout layout){return UiTokens.radius(UiTokens.COMPOSER_POPUP_RADIUS, AtomChatAppearance.theme())*ComposerPopupTransform.of(bounds(layout),anim).scale();}
@@ -530,10 +531,14 @@ public final class EmojiPanel {
         }
         String[] items = tab == 1 ? KAOMOJI : EMOJIS;
         int cols = tab == 1 ? 2 : UiTokens.EMOJI_COLS;
-        float itemH = tab == 1 ? UiTokens.EMOJI_KAOMOJI_ROW_H : UiTokens.EMOJI_CELL;
+        float itemH = textRowHeight(tab);
         int rows = (items.length + cols - 1) / cols;
         float totalH = rows * itemH;
         return Math.max(0, (int) Math.ceil(totalH - contentH()));
+    }
+
+    private static float textRowHeight(int tab) {
+        return tab == 1 ? UiTokens.EMOJI_KAOMOJI_ROW_H : UiTokens.EMOJI_CELL;
     }
 
     private int gridHoverKey(int tab, int index) {
@@ -578,7 +583,7 @@ public final class EmojiPanel {
             return -1;
         }
         int cols = tab == 1 ? 2 : UiTokens.EMOJI_COLS;
-        float itemH = tab == 1 ? UiTokens.EMOJI_KAOMOJI_ROW_H : UiTokens.EMOJI_CELL;
+        float itemH = textRowHeight(tab);
         int col = (int) ((mx - contentX) / (contentW / cols));
         int row = (int) ((my - contentY + paintedScroll) / itemH);
         if (col < 0 || col >= cols) {
@@ -757,7 +762,7 @@ public final class EmojiPanel {
                               float dx, float gridScroll, boolean interactive) {
         String[] items = tab == 1 ? KAOMOJI : EMOJIS;
         Font itemFont = FontManager.font(tab == 1 ? UiTokens.FONT_KAOMOJI : UiTokens.FONT_EMOJI);
-        float itemH = tab == 1 ? UiTokens.EMOJI_KAOMOJI_ROW_H : UiTokens.EMOJI_CELL;
+        float itemH = textRowHeight(tab);
         int cols = tab == 1 ? 2 : UiTokens.EMOJI_COLS;
         float cellW = contentW / cols;
         int firstCol = Math.max(0, (int) Math.floor(-dx / cellW));

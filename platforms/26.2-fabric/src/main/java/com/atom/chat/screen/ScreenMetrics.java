@@ -103,21 +103,17 @@ public final class ScreenMetrics {
     // ---------------------------------------------------------- the layouts
 
     /** A root tab page: tab bar, no composer. */
-    public static float contentWidth(Window window, float panelWidth) {
-        return PanelSizing.contentWidth(window.getWidth(), window.getHeight(), panelWidth, AtomChatConfig.get());
-    }
-
     public static UiLayout rootLayout(Window window) {
         float width = panelWidth(window);
         return UiLayout.ofRoot(panelX(window), panelY(window), width, panelHeight(window),
-                AtomChatConfig.get().halfScreenMode, contentWidth(window, width));
+                AtomChatConfig.get().halfScreenMode);
     }
 
     /** A pushed settings sub-page: no composer, no tab bar, tallest possible list. */
     public static UiLayout detailLayout(Window window) {
         float width = panelWidth(window);
         return UiLayout.ofDetail(panelX(window), panelY(window), width, panelHeight(window),
-                AtomChatConfig.get().halfScreenMode, contentWidth(window, width));
+                AtomChatConfig.get().halfScreenMode);
     }
 
     /** Layout of whatever list the top page is showing (D24 supplies the page). */

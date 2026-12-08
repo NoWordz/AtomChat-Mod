@@ -43,21 +43,22 @@ class AdaptivePanelDefaultsTest {
         assertTrue(SettingsTabDefaults.reset(cfg,SettingsSection.APPEARANCE,"adjust",()->true));
         assertEquals(600F/1048F,ScreenMetrics.panelWidth(1280,720)/ScreenMetrics.panelHeight(720),.001F);
     }
-    @Test void contentWidthDefaultsToTheFullShellAndHasAnAdaptivePhoneMinimum() throws Exception {
-        Path path=root.resolve("config/atomchat/atomchat-client.json");
+    @Test void aLegacyContentWidthSettingIsIgnoredAndDropsOutOnSave() throws Exception {
+        Path path = root.resolve("config/atomchat/atomchat-client.json");
         Files.createDirectories(path.getParent());
-        Files.writeString(path,"{\"panelWidth\":980,\"panelHeight\":550,\"panelPositionCustom\":true,\"pixelRadiusMigrated\":true}");
-        var config=AtomChatConfig.get();
-        assertEquals(1200F,PanelSizing.contentWidth(1920,1080,1200,config),.001F);
-        config.contentWidthFraction=0;
-        assertEquals(600F,PanelSizing.contentWidth(1920,1080,1200,config),.001F);
-        assertEquals(350F,PanelSizing.contentWidth(1920,1080,350,config),.001F);
-        config.contentWidthFraction=.5F;
-        assertEquals(900F,PanelSizing.contentWidth(1920,1080,1200,config),.001F);
-        com.atom.chat.theme.AppearancePresetStore.Snapshot.capture(new AtomChatConfig()).applyTo(config);
-        assertEquals(.5F,config.contentWidthFraction);
-        assertTrue(SettingsTabDefaults.reset(config,SettingsSection.APPEARANCE,"adjust",()->true));
-        assertEquals(1F,config.effectiveContentWidthFraction());
+        Files.writeString(path, """
+                {"panelWidth":720,"panelHeight":700,"pixelRadiusMigrated":true,"contentWidthFraction":0.2}
+                """);
+
+        var config = AtomChatConfig.get();
+        assertEquals(720F, config.panelWidth);
+        assertEquals(700F, config.panelHeight);
+
+        AtomChatConfig.save(config);
+        var persisted = com.google.gson.JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+        assertFalse(persisted.has("contentWidthFraction"));
+        assertEquals(720F, persisted.get("panelWidth").getAsFloat());
+        assertEquals(700F, persisted.get("panelHeight").getAsFloat());
     }
     @Test void heightSliderStopsAtTheActuallyVisibleHeight() {
         AtomChatConfig.get();

@@ -438,7 +438,7 @@ public final class QuickPhrasePanel {
     public void scroll(UiLayout layout, double amount) {
         if (!open || amount == 0) return;
         updateScrollBounds();
-        scroll.wheelBy(amount > 0 ? -rowH() : rowH(), UiStagger.frameTimeMillis());
+        scroll.wheelBy((float) (-amount * rowH()), UiStagger.frameTimeMillis());
     }
 
     private void updateScrollBounds() {

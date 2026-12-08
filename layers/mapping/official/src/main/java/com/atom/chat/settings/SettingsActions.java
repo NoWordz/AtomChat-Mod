@@ -18,7 +18,6 @@ import com.atom.chat.mixin.MouseHandlerAccessor;
 import com.atom.chat.ui.UiLayout;
 import com.atom.lib.design.atomchat.UiTokens;
 import com.atom.chat.util.FilePicker;
-import com.atom.chat.wallpaper.WallpaperComposition;
 import com.atom.chat.wallpaper.WallpaperImage;
 import com.atom.chat.wallpaper.WallpaperStore;
 import net.minecraft.client.KeyMapping;
@@ -217,11 +216,6 @@ public final class SettingsActions {
                     () -> AppearanceSettings.commitStaticWallpaperFor(selectedDynamic));
         } else if ("wallpaper_pick".equals(actionId)) {
             pickWallpaperFile();
-        } else if ("wallpaper_adjust_crop".equals(actionId)) {
-            WallpaperStore.Source source = WallpaperStore.currentSource();
-            if (source.path() != null && !WallpaperStore.isGeneratedImage()) {
-                openWallpaperCrop(source.path(), source.composition());
-            }
         } else if ("wallpaper_clear".equals(actionId)) {
             boolean removed = WallpaperStore.clear();
             WallpaperImage.release();
@@ -331,16 +325,16 @@ public final class SettingsActions {
             if (file == null) {
                 return;
             }
-            host.client().execute(() -> openWallpaperCrop(file, null));
+            host.client().execute(() -> openWallpaperCrop(file));
         }, "AtomChat-WallpaperPicker");
         worker.setDaemon(true);
         worker.start();
     }
 
-    private void openWallpaperCrop(Path file, WallpaperComposition composition) {
+    private void openWallpaperCrop(Path file) {
         var viewport = host.appearanceViewport();
         var direction = WallpaperImage.observeViewport(viewport.w(), viewport.h());
-        host.imageCropper().openWallpaper(file, direction, composition, (bytes, name, crops) -> {
+        host.imageCropper().openWallpaper(file, direction, null, (bytes, name, crops) -> {
             String dynamic = AtomChatConfig.get().dynamicWallpaperAppearanceId;
             boolean saved = WallpaperStore.replaceCrop(bytes, name, crops,
                     () -> AppearanceSettings.commitStaticWallpaperFor(dynamic));

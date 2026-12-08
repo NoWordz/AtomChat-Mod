@@ -5,7 +5,7 @@ import com.atom.chat.font.FontManager;
 import com.atom.chat.render.CardBackdrop;
 import com.atom.chat.render.CornerGeometry;
 import com.atom.chat.render.SkiaFontRenderer;
-import com.atom.chat.ui.AtomChatAppearance;
+import com.atom.chat.ui.SliderControlPaint;
 import com.atom.chat.ui.PanelEditorGeometry;
 import com.atom.chat.ui.UiLayout;
 import com.atom.chat.wallpaper.WallpaperComposition.Direction;
@@ -28,9 +28,6 @@ public final class CropControls {
     private static final float DIRECTION_BUTTON_WIDTH = 80;
     private static final float DIRECTION_BUTTON_HEIGHT = 24;
     private static final float DIRECTION_BUTTON_GAP = 4;
-    private static final float DIRECTION_TOP_PAD = 8;
-    private static final float DIRECTION_CORNER = 6;
-    private static final float DIRECTION_TEXT_PAD = 6;
     private static final float GUIDE_DASH = 4;
     private static final float GUIDE_GAP = 3;
     private static final float GUIDE_STROKE = 1;
@@ -51,7 +48,7 @@ public final class CropControls {
             float width = Math.min(panel.w(), Math.max(1, clearance / AVATAR_RADIUS_FRACTION));
             return new UiLayout.Rect(center - width / 2, panel.y(), width, panel.h());
         }
-        float top = Math.min(s(DIRECTION_ROW_HEIGHT), panel.h() * .17F);
+        float top = wallpaperHeaderHeight(panel);
         float right = railWidth(panel);
         float bottom = Math.min(s(ACTION_AREA_HEIGHT), panel.h() * .26F);
         float pad = Math.min(s(CANVAS_EDGE_PAD), panel.w() * .05F);
@@ -85,42 +82,27 @@ public final class CropControls {
 
     public static void drawZoom(Canvas canvas, UiLayout.Rect panel, boolean wallpaper, float zoom, int alpha) {
         var track = zoomTrack(panel, wallpaper);
-        int accent = UiTokens.withAlpha(AtomChatConfig.get().accentColor, alpha);
-        float radius = track.w() / 2;
-        float y = track.bottom() - track.h() * CropMath.positionForScale(zoom, 1F);
-        CornerGeometry.drawRoundedRect(canvas, track.x(), track.y(), track.w(), track.h(), radius,
-                UiTokens.withAlpha(UiTokens.trackRest(AtomChatAppearance.theme()), .75F * alpha));
-        CornerGeometry.drawRoundedRect(canvas, track.x(), y, track.w(), Math.max(track.w(), track.bottom() - y),
-                radius, accent);
+        SliderControlPaint.draw(canvas, track, CropMath.positionForScale(zoom, 1F), true,
+                AtomChatConfig.get().accentColor, 0xFFFFFFFF, alpha / 255F);
         float size = UiTokens.SLIDER_KNOB;
         float center = track.x() + track.w() / 2;
-        CornerGeometry.drawRoundedRect(canvas, center - size / 2, y - size / 2, size, size,
-                UiTokens.handleRadius(size, AtomChatAppearance.theme()), UiTokens.withAlpha(0xFFFFFFFF, alpha));
         var font = FontManager.font(UiTokens.SETTINGS_TILE_SUB);
         SkiaFontRenderer.drawTextCentered(canvas, font, String.format(Locale.ROOT, "%.2f×", zoom),
                 center, track.bottom() + size / 2 + s(ZOOM_LABEL_GAP), UiTokens.withAlpha(0xFFFFFFFF, alpha));
     }
 
-    public static UiLayout.Rect directionButton(UiLayout.Rect panel, Direction direction) {
-        var area = workArea(panel, true);
-        float width = Math.min(s(DIRECTION_BUTTON_WIDTH), Math.max(1, area.w() / 2 - s(DIRECTION_BUTTON_GAP)));
-        float height = Math.min(s(DIRECTION_BUTTON_HEIGHT), panel.h() * .12F);
-        float split = area.x() + area.w() / 2;
-        float x = direction == Direction.PORTRAIT ? split - width - s(DIRECTION_BUTTON_GAP) / 2 : split + s(DIRECTION_BUTTON_GAP) / 2;
-        return new UiLayout.Rect(x, panel.y() + Math.min(s(DIRECTION_TOP_PAD), panel.h() * .02F), width, height);
+    private static float wallpaperHeaderHeight(UiLayout.Rect panel) {
+        return Math.min(s(DIRECTION_ROW_HEIGHT), panel.h() * .17F);
     }
 
-    public static void drawDirection(Canvas canvas, UiLayout.Rect panel, Direction direction,
-                                     String label, boolean selected, int alpha) {
-        var rect = directionButton(panel, direction);
-        int accent = AtomChatConfig.get().accentColor;
-        int fill = selected ? accent : UiTokens.trackRest(AtomChatAppearance.theme());
-        CornerGeometry.drawRoundedRect(canvas, rect.x(), rect.y(), rect.w(), rect.h(), s(DIRECTION_CORNER),
-                UiTokens.withAlpha(fill, alpha));
-        var font = FontManager.font(UiTokens.SETTINGS_TILE_SUB);
-        SkiaFontRenderer.drawTextCentered(canvas, font,
-                SkiaFontRenderer.truncate(font, label, Math.max(0, rect.w() - s(DIRECTION_TEXT_PAD))), rect.x() + rect.w() / 2,
-                rect.y() + rect.h() / 2, UiTokens.withAlpha(UiTokens.onAccent(fill), alpha));
+    public static UiLayout.Rect directionButton(UiLayout.Rect panel, Direction direction) {
+        float gap = s(DIRECTION_BUTTON_GAP);
+        float width = Math.min(s(DIRECTION_BUTTON_WIDTH), Math.max(1, (panel.w() - gap) / 2F));
+        float height = Math.min(s(DIRECTION_BUTTON_HEIGHT), panel.h() * .12F);
+        float center = panel.x() + panel.w() / 2F;
+        float x = direction == Direction.PORTRAIT ? center - width - gap / 2F : center + gap / 2F;
+        float y = panel.y() + (wallpaperHeaderHeight(panel) - height) / 2F;
+        return new UiLayout.Rect(x, y, width, height);
     }
 
     public static void drawWallpaperGuides(Canvas canvas, Image image, WallpaperCropEdit edit,

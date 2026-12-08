@@ -146,7 +146,7 @@ public final class NotificationJumpService {
         if (modalOpen) {
             return;
         }
-        UiLayout.Rect panel = layout.contentRect();
+        UiLayout.Rect panel = layout.rect();
         if (NotificationBanner.INSTANCE.hasActive()) {
             int probeBefore = canvas.getSaveCount();
             NotificationBanner.INSTANCE.renderInPanel(canvas, panel.x(), panel.y(), panel.w(), panel.h(),
@@ -164,7 +164,7 @@ public final class NotificationJumpService {
 
     /** Read-only acknowledgements may sit above a tools page while interactive banners stay hidden. */
     public void drawActionFeedback(Canvas canvas, UiLayout layout) {
-        UiLayout.Rect panel = layout.contentRect();
+        UiLayout.Rect panel = layout.rect();
         UiLayout toastLayout = layout;
         float toastAnchor = toastLayout.inputBar.w() > 0.0F
                 ? toastLayout.inputBar.y() : toastLayout.list.bottom();

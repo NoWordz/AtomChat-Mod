@@ -6,6 +6,7 @@ import com.atom.chat.font.FontManager;
 import com.atom.chat.render.SkiaFontRenderer;
 import com.atom.chat.ui.Animations;
 import com.atom.lib.design.atomchat.AppIcons;
+import com.atom.chat.ui.ConfirmationSurface;
 import com.atom.chat.ui.PressScale;
 import com.atom.chat.ui.UiLayout;
 import com.atom.chat.ui.UiMotion;
@@ -93,9 +94,12 @@ public final class ImageCropper {
 
     private float btnHoverCheck;
     private float btnHoverClose;
-    /** One bounce per round key. The cropper holds no press state to feed them. */
+    /** One bounce per round key. Each key follows its captured press. */
     private final PressScale cancelScale = PressScale.bounce();
     private final PressScale confirmScale = PressScale.bounce();
+    private final ConfirmationSurface.Button portraitButton = new ConfirmationSurface.Button();
+    private final ConfirmationSurface.Button landscapeButton = new ConfirmationSurface.Button();
+    private Direction heldDirection;
 
     public ImageCropper(Callback callback) {
         this.callback = callback;
@@ -139,6 +143,7 @@ public final class ImageCropper {
         }
         opening = new Object();
         heldAction = null;
+        heldDirection = null;
         active = true;
         this.circle = circle;
         this.targetId = targetId != null ? targetId : "";
@@ -373,6 +378,7 @@ public final class ImageCropper {
             for (Direction direction : Direction.values()) {
                 if (CropControls.directionButton(panel, direction).contains(vmx, vmy)) {
                     endDrag();
+                    heldDirection = direction;
                     wallpaper.select(direction, CropControls.aspectFor(panel, direction));
                     return;
                 }
@@ -418,6 +424,7 @@ public final class ImageCropper {
     }
 
     public void endDrag() {
+        heldDirection = null;
         heldGrip = null;
         draggingZoom = false;
         dragging = false;
@@ -426,7 +433,7 @@ public final class ImageCropper {
     }
 
     public void releasePointer(UiLayout.Rect panel) {
-        if (draggingZoom || heldGrip != null) {
+        if (draggingZoom || heldGrip != null || heldDirection != null) {
             endDrag();
             return;
         }
@@ -606,7 +613,11 @@ public final class ImageCropper {
                     CropControls.drawWallpaperGuides(canvas, image, wallpaper, panel, alpha);
                     for (Direction direction : Direction.values()) {
                         String key = direction == Direction.PORTRAIT ? "atomchat.crop.portrait" : "atomchat.crop.landscape";
-                        CropControls.drawDirection(canvas, panel, direction, Text.translatable(key).getString(), wallpaper.direction() == direction, alpha);
+                        var button = direction == Direction.PORTRAIT ? portraitButton : landscapeButton;
+                        var bounds = CropControls.directionButton(panel, direction);
+                        button.hold(heldDirection == direction);
+                        button.drawModal(canvas, bounds, Text.translatable(key).getString(), wallpaper.direction() == direction,
+                                false, false, bounds.contains(vmx, vmy), dt, anim);
                     }
                 }
             }

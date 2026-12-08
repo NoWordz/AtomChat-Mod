@@ -285,14 +285,6 @@ public final class SettingsCatalog {
                             () -> AtomChatConfig.get().contentScale,
                             v -> AtomChatConfig.get().contentScale = v,
                             v -> Math.round(v * 100.0F) + "%"),
-                    new SettingsSlider("contentwidth",
-                            "atomchat.settings.appearance.contentwidth",
-                            0F, 1F, 0.01F,
-                            () -> AtomChatConfig.get().effectiveContentWidthFraction(),
-                            v -> AtomChatConfig.get().contentWidthFraction = v,
-                            v -> v <= 0F ? Component.translatable("atomchat.settings.appearance.contentwidth.default").getString()
-                                    : v >= 1F ? Component.translatable("atomchat.settings.appearance.contentwidth.full").getString()
-                                    : Math.round(v * 100F) + "%"),
                     new SettingsSlider("cardtint",
                             "atomchat.settings.appearance.cardtint",
                             0.00F, 1.00F, 0.05F,

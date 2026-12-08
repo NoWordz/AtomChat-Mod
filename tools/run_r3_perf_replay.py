@@ -359,7 +359,7 @@ def main():
         configuration.update(animationEnabled=False, halfScreenMode=False, panelWidthAutomatic=False,
                              panelHeightAutomatic=False, panelWidth=660, panelHeight=390,
                              panelPositionCustom=True, panelPositionX=.5, panelPositionY=.5,
-                             uiScale=1, contentScale=1, contentWidthFraction=.2)
+                             uiScale=1, contentScale=1)
     if args.markdown_smoke:
         configuration.update(animationEnabled=False, halfScreenMode=False, panelWidthAutomatic=False,
                              panelHeightAutomatic=False, panelWidth=520, panelHeight=470,

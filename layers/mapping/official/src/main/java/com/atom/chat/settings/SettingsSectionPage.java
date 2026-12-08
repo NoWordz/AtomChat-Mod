@@ -230,7 +230,6 @@ public final class SettingsSectionPage {
     private static final String LABEL_APPEARANCE_ADVANCED = "atomchat.settings.group.advancedcolors";
     private static final String ACTION_WALLPAPER_PICK = "wallpaper_pick";
     private static final String ACTION_WALLPAPER_CLEAR = "wallpaper_clear";
-    private static final String ACTION_WALLPAPER_ADJUST_CROP = "wallpaper_adjust_crop";
     private static final String ACTION_TELEPORT_MODE = "teleport_mode";
     private static final String ACTION_PAGE_NAV_STYLE = "page_nav_style";
     private static final String ACTION_HUD_EDIT = "hud_edit";
@@ -251,12 +250,6 @@ public final class SettingsSectionPage {
                 "atomchat.settings.appearance.wallpaper.desc",
                 () -> true, v -> {
         });
-    }
-
-    private SettingsItem wallpaperAdjustCropItem() {
-        return new SettingsItem(ACTION_WALLPAPER_ADJUST_CROP,
-                "atomchat.settings.appearance.wallpaper.adjustCrop",
-                "atomchat.settings.appearance.wallpaper.adjustCrop.desc", () -> true, v -> {});
     }
 
     /** "Clear wallpaper" card: only offered while a wallpaper is actually set. */
@@ -644,7 +637,6 @@ public final class SettingsSectionPage {
     private float pointerY;
     private String draggingSliderId;
     private int activeSliderIndex = -1;
-    private UiLayout.Rect sliderCaptureTrack;
     private float dragValue;
     /** Inline numeric editor state. */
     private ContractRegistry settingsContract = SettingsContractResources.approved();
@@ -1202,7 +1194,7 @@ public final class SettingsSectionPage {
                 });
                 addGroup(rows, "atomchat.settings.group.appearance.layout", () -> {
                     addSwitches(rows, SettingsSection.APPEARANCE, "half_screen");
-                    addSliders(rows, SettingsSection.APPEARANCE, "width", "height", "scale", "contentscale", "contentwidth");
+                    addSliders(rows, SettingsSection.APPEARANCE, "width", "height", "scale", "contentscale");
                 });
             }
             case "interaction" -> {
@@ -1233,9 +1225,6 @@ public final class SettingsSectionPage {
                     rows.add(new Row(RowKind.WALLPAPERS, null, null, null, null, null, null, null, null, null));
                     rows.add(Row.ofAction(ACTION_WALLPAPER_PICK, wallpaperPickItem()));
                     if (WallpaperStore.isSet()) {
-                        if (!WallpaperStore.isGeneratedImage() && AtomChatConfig.get().dynamicWallpaperAppearanceId == null) {
-                            rows.add(Row.ofAction(ACTION_WALLPAPER_ADJUST_CROP, wallpaperAdjustCropItem()));
-                        }
                         rows.add(Row.ofAction(ACTION_WALLPAPER_CLEAR, wallpaperClearItem()));
                     }
                 });
@@ -3336,24 +3325,8 @@ public final class SettingsSectionPage {
         }
 
         UiLayout.Rect track = sliderTrackRect(rect);
-        float t = knobPosition(slider, dragging);
-        float radius = UiTokens.radius(UiTokens.SLIDER_TRACK_H / (2.0F * UiTokens.SCALE), AtomChatAppearance.theme());
-        CornerGeometry.drawRoundedRect(canvas, track.x(), track.y(), track.w(), track.h(), radius,
-                UiTokens.trackRest(AtomChatAppearance.theme()));
-        float fillW = Math.max(track.h(), track.w() * t);
-        CornerGeometry.drawRoundedRect(canvas, track.x(), track.y(), fillW, track.h(), radius, accent);
-
-        float knobX = track.x() + track.w() * t - UiTokens.SLIDER_KNOB / 2.0F;
-        float knobY = track.y() + track.h() / 2.0F - UiTokens.SLIDER_KNOB / 2.0F;
-        CornerGeometry.drawRoundedRect(canvas, knobX, knobY, UiTokens.SLIDER_KNOB, UiTokens.SLIDER_KNOB,
-                UiTokens.handleRadius(UiTokens.SLIDER_KNOB, AtomChatAppearance.theme()),
-                slider.available() ? 0xFFFFFFFF : sec(125)); // knob: mechanical white
-        // The accent trace follows the same radius as the head. A circular
-        // ring here would preserve the old circle after the fill itself had
-        // gone square, which is exactly the leak this audit is closing.
-        CornerGeometry.drawEdgeHighlight(canvas, knobX, knobY,
-                UiTokens.SLIDER_KNOB, UiTokens.SLIDER_KNOB,
-                UiTokens.handleRadius(UiTokens.SLIDER_KNOB, AtomChatAppearance.theme()), s(1.8F), accent);
+        com.atom.chat.ui.SliderControlPaint.draw(canvas, track, knobPosition(slider, dragging), false,
+                accent, slider.available() ? 0xFFFFFFFF : sec(125), 1F);
     }
 
     /** Sliders rendered as a right-side input field instead of a drag track. */
@@ -3588,18 +3561,13 @@ public final class SettingsSectionPage {
         return null;
     }
 
-    /**
-     * Starts dragging with the knob at the pointer. Content width keeps the
-     * rail from pointer down because changing the value moves that rail. Other
-     * sliders continue to resolve the visible row geometry during the gesture.
-     */
+    /** Starts dragging with the knob at the pointer. */
     public void beginSliderDrag(int rowIndex, SettingsSlider slider, UiLayout.Rect rowRect, float vmx) {
         if (!slider.available()) return;
         activeSliderIndex = rowIndex;
         draggingSliderId = slider.id();
         settleId = null;
         UiLayout.Rect track = sliderTrackRect(rowRect);
-        sliderCaptureTrack = "contentwidth".equals(slider.id()) ? track : null;
         float t = track.w() <= 0.0F ? 0.0F : (vmx - track.x()) / track.w();
         dragValue = slider.denormalizeContinuous(t);
         slider.apply(dragValue);
@@ -3622,10 +3590,7 @@ public final class SettingsSectionPage {
         if (row.kind() != RowKind.SLIDER) {
             return;
         }
-        // The content slider moves its own rail as the layout changes. A single
-        // gesture keeps the track coordinates that were visible at pointer down.
-        UiLayout.Rect track = sliderCaptureTrack != null ? sliderCaptureTrack
-                : sliderTrackRect(rowRect(section, rows, activeSliderIndex, scrollY, layout));
+        UiLayout.Rect track = sliderTrackRect(rowRect(section, rows, activeSliderIndex, scrollY, layout));
         SettingsSlider slider = row.slider();
         float t = track.w() <= 0.0F ? 0.0F : (vmx - track.x()) / track.w();
         dragValue = slider.denormalizeContinuous(t);
@@ -3655,7 +3620,6 @@ public final class SettingsSectionPage {
             settleStart = System.currentTimeMillis();
         }
         activeSliderIndex = -1;
-        sliderCaptureTrack = null;
         draggingSliderId = null;
     }
 
