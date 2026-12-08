@@ -1,7 +1,6 @@
 package com.atom.chat.render;
 
 import com.atom.chat.config.AtomChatConfig;
-import com.atom.lib.client.render.MinecraftRenderBridge;
 import io.github.humbleui.skija.BlendMode;
 import io.github.humbleui.skija.ColorAlphaType;
 import io.github.humbleui.skija.ColorType;
@@ -119,40 +118,45 @@ final class VulkanPanelBlur {
         int divisor = deviceHeight < fullHeight ? 1 : KawaseBlur.panelSampleDivisor(strength, AtomChatConfig.activeGraphicsQuality());
         int sampleWidth = KawaseBlur.sampleSize(deviceWidth, divisor);
         int sampleHeight = KawaseBlur.sampleSize(deviceHeight, divisor);
-        var bridge = MinecraftRenderBridge.get();
-        try (var world = bridge.captureFrame();
-             var atlas = closing ? HotbarBlurClip.captureVulkanAtlas() : null) {
-            return FrameTail.drawVulkanBackdrop((canvas, frame) -> {
-                if (resizing) SCRATCH.close();
-                boolean reuse = REUSE_SCRATCH && !resizing && left >= 0 && top >= 0
-                        && left + deviceWidth <= target.width && top + deviceHeight <= target.height;
-                // A source rectangle that extends beyond the world image can
-                // leave part of the first target unwritten.
-                try (var fresh = reuse ? null : new VulkanBlurScratch()) {
-                    var scratch = reuse ? SCRATCH : fresh;
-                    scratch.prepare(frame.context(), sampleWidth, sampleHeight);
-                    try (var paint = new Paint().setBlendMode(BlendMode.SRC);
-                         var hotbar = atlas == null ? null : createHotbarMask(frame.context(), target.width, target.height, atlas, scale);
-                         var hotbarShader = hotbar == null ? null : hotbar.makeShader()) {
-                        var protection = hotbar == null ? transparentHotbarMask() : hotbarShader;
-                        var input = scratch.input();
-                        var sampleBounds = Rect.makeWH(sampleWidth, sampleHeight);
-                        input.getCanvas().drawImageRect(world, bounds, sampleBounds, SamplingMode.LINEAR, paint, true);
-                        try (var blurred = KawaseBlur.blur(input, scratch.temporary(), bounds, strength)) {
-                            if (masks == null) {
-                                draw(canvas, blurred, protection, null, (float) deviceHeight / fullHeight,
-                                        pose, x, y, width, height, radius, alpha, scale);
-                            } else {
-                                for (var region : masks) {
-                                    var rect = region.rect();
-                                    draw(canvas, blurred, protection, bounds, 1F, pose, rect.x(), rect.y(), rect.w(), rect.h(),
-                                            region.radius(), region.alpha(), scale);
-                                }
+        boolean ordinaryPanel = !closing && masks == null && !AtomChatConfig.get().needsSeparateCardBlur(true);
+        java.util.function.BiFunction<Image, Image, com.atom.lib.client.render.BorrowedFramePainter> paintBlur =
+                (world, atlas) -> (canvas, frame) -> {
+            if (resizing) SCRATCH.close();
+            boolean reuse = REUSE_SCRATCH && !resizing && left >= 0 && top >= 0
+                    && left + deviceWidth <= target.width && top + deviceHeight <= target.height;
+            // A source rectangle that extends beyond the world image can
+            // leave part of the first target unwritten.
+            try (var fresh = reuse ? null : new VulkanBlurScratch()) {
+                var scratch = reuse ? SCRATCH : fresh;
+                scratch.prepare(frame.context(), sampleWidth, sampleHeight);
+                try (var paint = new Paint().setBlendMode(BlendMode.SRC);
+                     var hotbar = atlas == null ? null : createHotbarMask(frame.context(), target.width, target.height, atlas, scale);
+                     var hotbarShader = hotbar == null ? null : hotbar.makeShader()) {
+                    var protection = hotbar == null ? transparentHotbarMask() : hotbarShader;
+                    var input = scratch.input();
+                    var sampleBounds = Rect.makeWH(sampleWidth, sampleHeight);
+                    input.getCanvas().drawImageRect(world, bounds, sampleBounds, SamplingMode.LINEAR, paint, true);
+                    try (var blurred = KawaseBlur.blur(input, scratch.temporary(), bounds, strength)) {
+                        if (masks == null) {
+                            draw(canvas, blurred, protection, null, (float) deviceHeight / fullHeight,
+                                    pose, x, y, width, height, radius, alpha, scale);
+                        } else {
+                            for (var region : masks) {
+                                var rect = region.rect();
+                                draw(canvas, blurred, protection, bounds, 1F, pose, rect.x(), rect.y(), rect.w(), rect.h(),
+                                        region.radius(), region.alpha(), scale);
                             }
                         }
                     }
                 }
-            });
+            }
+        };
+        if (ordinaryPanel && FrameTail.drawBorrowedVulkanBackdrop(bounds, world -> paintBlur.apply(world, null))) {
+            return true;
+        }
+        try (var world = FrameTail.captureVulkanBlurSource(ordinaryPanel);
+             var atlas = closing ? HotbarBlurClip.captureVulkanAtlas() : null) {
+            return FrameTail.drawVulkanBackdrop(paintBlur.apply(world, atlas));
         }
     }
 

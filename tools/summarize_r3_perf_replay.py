@@ -19,18 +19,77 @@ PRIMARY_PATHS = (
 )
 
 
-def compare_pair(before, after, library_only=False, submission_only=False, shortcut_region_only=False):
-    a, b = ({"vulkan_submission_batch": False, "vulkan_shortcut_region": False, **run["metadata"]}
-            for run in (before, after))
+ATTRIBUTION_TRIALS = (
+    ("off-1", False, False), ("shared-1", False, True), ("combined-1", True, True), ("batch-1", True, False),
+    ("batch-2", True, False), ("combined-2", True, True), ("shared-2", False, True), ("off-2", False, False),
+)
+
+
+def compare_vulkan_attribution(runs):
+    """Report the five p95 contrasts and interaction for each mirrored block."""
+    if len(runs) != len(ATTRIBUTION_TRIALS):
+        raise ValueError("Vulkan attribution requires the eight runs in launch order")
+    reference = runs[0]["metadata"]
+    if (reference.get("requested_backend") != "vulkan" or reference.get("component_timing_only") is not True
+            or any(reference.get(field) is not False for field in ("debug", "gpu_timestamps", "submission_events"))):
+        raise ValueError("Vulkan attribution requires Vulkan component-only recording")
+    for field in ("chat_sha256", "atomlib_sha256", "fixture_sha256", "mods"):
+        if not reference.get(field):
+            raise ValueError(f"Vulkan attribution requires a recorded {field}")
+    switches = ("vulkan_submission_batch", "vulkan_shared_backdrop")
+    for run, (label, batch, shared) in zip(runs, ATTRIBUTION_TRIALS):
+        metadata = run["metadata"]
+        if run["run"] != label or metadata.get(switches[0]) is not batch or metadata.get(switches[1]) is not shared:
+            raise ValueError(f"{label}: expected submission batch {batch}, shared capture {shared}")
+        changed = sorted(key for key in (reference.keys() | metadata.keys()) - set(switches)
+                         if key not in reference or key not in metadata or reference[key] != metadata[key])
+        if changed:
+            raise ValueError(f"{label}: changed experiment inputs: {', '.join(changed)}")
+
+    def reduction(old, new):
+        return {"p95_reduction_ms": round(old - new, 3),
+                "p95_reduction_pct": None if not old else round((old - new) * 100 / old, 2)}
+
+    blocks = []
+    for block in (runs[:4], runs[4:]):
+        phases = {}
+        for scope in PRIMARY_PATHS:
+            missing = [run["run"] for run in block if scope not in run["metrics"]]
+            if missing:
+                phases[scope] = {"missing": missing}
+                continue
+            arms = {run["run"].rsplit("-", 1)[0]: run["metrics"][scope] for run in block}
+            off, shared, batch, combined = (arms[mode]["p95"] for mode in ("off", "shared", "batch", "combined"))
+            phases[scope] = {
+                "arms": arms,
+                "shared_off_batch": reduction(off, shared),
+                "shared_on_batch": reduction(batch, combined),
+                "batch_off_shared": reduction(off, batch),
+                "batch_on_shared": reduction(shared, combined),
+                "combined_vs_off": reduction(off, combined),
+                "interaction_ms": round((batch - combined) - (off - shared), 3),
+            }
+        blocks.append(phases)
+    return blocks
+
+
+def compare_pair(before, after, library_only=False, submission_only=False, shared_backdrop_only=False,
+                 borrowed_backdrop_only=False, shortcut_region_only=False):
+    defaults = {"vulkan_submission_batch": False, "vulkan_shared_backdrop": False,
+                "vulkan_borrowed_backdrop": False, "vulkan_shortcut_region": False, "component_timing_only": False}
+    a, b = ({**defaults, **run["metadata"]} for run in (before, after))
     changing = "chat_sha256"
     if library_only:
         changing = "atomlib_sha256"
-    elif submission_only:
+    if submission_only:
         changing = "vulkan_submission_batch"
-    elif shortcut_region_only:
+    if shared_backdrop_only:
+        changing = "vulkan_shared_backdrop"
+    if borrowed_backdrop_only:
+        changing = "vulkan_borrowed_backdrop"
+    if shortcut_region_only:
         changing = "vulkan_shortcut_region"
-    fixed = tuple(key for key in (*PAIR_KEYS, "chat_sha256", "vulkan_submission_batch", "vulkan_shortcut_region")
-                  if key != changing)
+    fixed = tuple(key for key in (*PAIR_KEYS, "chat_sha256", *defaults) if key != changing)
     differ = [key for key in fixed if a.get(key) is None or b.get(key) is None or a[key] != b[key]]
     if a.get("editor_only", False) != b.get("editor_only", False):
         differ.append("editor_only")
@@ -40,7 +99,7 @@ def compare_pair(before, after, library_only=False, submission_only=False, short
         differ.append("submission_events")
 
     def matched_inputs(run):
-        if submission_only or shortcut_region_only:
+        if submission_only or shared_backdrop_only or borrowed_backdrop_only or shortcut_region_only:
             return run["mods"]
         return {name: value for name, value in run["mods"].items() if value != run[changing]}
 
@@ -52,6 +111,10 @@ def compare_pair(before, after, library_only=False, submission_only=False, short
         raise ValueError("A submission comparison requires disabled then enabled")
     if shortcut_region_only and (a[changing] is not False or b[changing] is not True):
         raise ValueError("A shortcut region comparison requires disabled then enabled")
+    if shared_backdrop_only and (before["metadata"].get(changing) is not False or b[changing] is not True):
+        raise ValueError("A shared backdrop comparison requires explicitly recorded disabled then enabled")
+    if borrowed_backdrop_only and (before["metadata"].get(changing) is not False or b[changing] is not True):
+        raise ValueError("A borrowed backdrop comparison requires explicitly recorded disabled then enabled")
     if matched_inputs(a) != matched_inputs(b):
         differ.append("mods other than the selected comparison variable")
     if differ:
@@ -122,7 +185,15 @@ def main():
     comparison.add_argument("--compare-submission", action="store_true", help="compare batching off and on with both jars fixed")
     comparison.add_argument("--compare-shortcut-region", action="store_true",
                             help="compare shortcut bounds off and on with both jars fixed")
+    comparison.add_argument("--compare-shared-backdrop", action="store_true",
+                            help="compare shared capture off and on with both jars and submission batching fixed")
+    comparison.add_argument("--compare-borrowed-backdrop", action="store_true",
+                            help="compare the fused blur capture with all other inputs fixed")
+    comparison.add_argument("--compare-vulkan-attribution", action="store_true",
+                            help="compare the shared capture and batching switches in a mirrored 2x2 run")
     args = parser.parse_args()
+    if args.compare_vulkan_attribution and len(args.runs) != len(ATTRIBUTION_TRIALS):
+        parser.error("Vulkan attribution requires the eight runs in launch order")
     results = []
     for run in args.runs:
         raw = subprocess.check_output([
@@ -132,15 +203,32 @@ def main():
         ])
         (run / "replay-events.json").write_bytes(raw)
         results.append(summarize(run, raw))
-    if args.compare_pair or args.compare_library or args.compare_submission or args.compare_shortcut_region:
+    if args.compare_vulkan_attribution:
+        try:
+            blocks = compare_vulkan_attribution(results)
+        except ValueError as failure:
+            parser.error(str(failure))
+        results = {"runs": results, "attribution_p95": blocks}
+    if (args.compare_pair or args.compare_library or args.compare_submission or args.compare_shared_backdrop
+            or args.compare_borrowed_backdrop or args.compare_shortcut_region):
         if len(results) != 2:
             parser.error("Comparison requires two runs in baseline/candidate order")
         try:
             paired = compare_pair(*results, library_only=args.compare_library, submission_only=args.compare_submission,
-                                  shortcut_region_only=args.compare_shortcut_region)
+                                  shared_backdrop_only=args.compare_shared_backdrop,
+                                  borrowed_backdrop_only=args.compare_borrowed_backdrop,
+                                   shortcut_region_only=args.compare_shortcut_region)
         except ValueError as failure:
             parser.error(str(failure))
-        variable = "vulkan_submission_batch" if args.compare_submission else "atomlib" if args.compare_library else "atomchat"
+        variable = "atomchat"
+        if args.compare_library:
+            variable = "atomlib"
+        if args.compare_submission:
+            variable = "vulkan_submission_batch"
+        if args.compare_shared_backdrop:
+            variable = "vulkan_shared_backdrop"
+        if args.compare_borrowed_backdrop:
+            variable = "vulkan_borrowed_backdrop"
         if args.compare_shortcut_region:
             variable = "vulkan_shortcut_region"
         results = {"runs": results, "comparison_variable": variable,

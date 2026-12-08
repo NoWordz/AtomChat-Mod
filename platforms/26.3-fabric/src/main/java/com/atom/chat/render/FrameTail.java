@@ -5,6 +5,8 @@ import com.atom.lib.client.render.GuiTextureLayer;
 import com.atom.lib.client.render.MinecraftRenderBridge;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
+import io.github.humbleui.skija.Image;
+import io.github.humbleui.types.Rect;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import net.minecraft.client.Minecraft;
@@ -22,6 +24,8 @@ public final class FrameTail {
     private static final IdentityHashMap<GpuTextureView, Layer> LAYERS = new IdentityHashMap<>();
     private static GuiTextureLayer activeLayer;
     private static boolean activeLayerPainted;
+    private static boolean ordinaryPanelBackdrop;
+    private static boolean sharedBackdropCaptured;
     private static boolean logged;
 
     private FrameTail() {}
@@ -76,12 +80,15 @@ public final class FrameTail {
         }
         activeLayer = layer.texture();
         activeLayerPainted = false;
+        ordinaryPanelBackdrop = vulkan && layer.batchVulkan();
         try {
             if (vulkan && layer.batchVulkan()) VulkanSubmissionBatch.paint(layer.texture(), layer.paint());
             else paintOnHost(layer.paint());
             return activeLayerPainted;
         } finally {
             activeLayer = null;
+            ordinaryPanelBackdrop = false;
+            sharedBackdropCaptured = false;
         }
     }
 
@@ -89,12 +96,33 @@ public final class FrameTail {
         if (activeLayer == null) {
             MinecraftRenderBridge.get().drawFrame(painter);
         } else {
-            // The raw backdrop pass may have changed the game color since the
-            // layer was reserved. Blend once, onto those exact host pixels.
-            activeLayer.copyMainColor();
+            if (sharedBackdropCaptured) VulkanBackdropSource.prepareColor(activeLayer);
+            else activeLayer.copyMainColor();
+            sharedBackdropCaptured = false;
             activeLayer.draw(painter);
             activeLayerPainted = true;
         }
+    }
+
+    static boolean drawBorrowedVulkanBackdrop(Rect sourceBounds,
+                                              java.util.function.Function<Image, BorrowedFramePainter> painter) {
+        if (activeLayer == null || !ordinaryPanelBackdrop || activeLayerPainted
+                || sharedBackdropCaptured || !VulkanBackdropSource.drawBorrowed(activeLayer, sourceBounds, painter)) {
+            return false;
+        }
+        sharedBackdropCaptured = true;
+        return true;
+    }
+
+    static Image captureVulkanBlurSource(boolean ordinaryPanel) {
+        if (ordinaryPanel && ordinaryPanelBackdrop && !activeLayerPainted) {
+            Image captured = VulkanBackdropSource.capture(activeLayer);
+            if (captured != null) {
+                sharedBackdropCaptured = true;
+                return captured;
+            }
+        }
+        return MinecraftRenderBridge.get().captureFrame();
     }
 
     static boolean drawVulkanBackdrop(BorrowedFramePainter painter) {
