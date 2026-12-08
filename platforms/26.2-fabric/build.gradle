@@ -48,6 +48,8 @@ tasks.named('compileJava', JavaCompile) {
                 exclude { entry -> new File(platformJava, entry.path).isFile() }
             },
             fileTree(sharedJava) {
+                // This OpenGL HUD experiment is wired only in 1.21.1 Fabric.
+                exclude '**/NativeChatHud.java', '**/NativeChatHudGpuRows.java'
                 exclude { entry -> new File(platformJava, entry.path).isFile()
                         || new File(fabric26Java, entry.path).isFile() }
             }
