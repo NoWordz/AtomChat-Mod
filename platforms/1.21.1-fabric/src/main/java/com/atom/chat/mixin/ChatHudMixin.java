@@ -76,7 +76,11 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
     }
 
     @Unique private final ChatHudHistory<ChatHudLine, Text, ChatMessage> atomchat$hudHistory = new ChatHudHistory<>();
-    @Unique private final ChatHudRenderer atomchat$hudRenderer = new ChatHudRenderer();
+    @Unique private final ChatHudRenderer atomchat$hudRenderer = ChatHudRenderer.withExperimentalNativeText(() -> {
+        var target = MinecraftClient.getInstance().getFramebuffer();
+        return new com.atom.chat.render.NativeChatHud.Target(target.fbo, target.getColorAttachment(),
+                target.textureWidth, target.textureHeight);
+    });
     @Unique private final java.util.function.Consumer<String> atomchat$deletionListener=signature->{
         atomchat$hudHistory.invalidate(message->signature.equals(message.nativeMeta().signature()));
         atomchat$hudRenderer.clear();
