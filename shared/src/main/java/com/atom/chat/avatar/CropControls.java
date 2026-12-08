@@ -25,7 +25,7 @@ public final class CropControls {
     private static final float CANVAS_EDGE_PAD = 12;
     private static final float RAIL_WIDTH = 84;
     private static final float ZOOM_LABEL_GAP = 12;
-    private static final float DIRECTION_BUTTON_WIDTH = 80;
+    private static final float DIRECTION_BUTTON_WIDTH = 108;
     private static final float DIRECTION_BUTTON_HEIGHT = 24;
     private static final float DIRECTION_BUTTON_GAP = 4;
     private static final float GUIDE_DASH = 4;
