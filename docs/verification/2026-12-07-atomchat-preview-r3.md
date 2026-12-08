@@ -260,3 +260,12 @@ Fabric 1.21.1 另通过同一游戏进程里的 250 ms 交错档位测试，以�
 同进程关闭／开启／关闭复测保存了 1279×719、GUI 2 的原始宿主颜色和回写整帧。四个场景位置各核对两组，累计 58,854,464 个字节完全一致。开组四帧的实际 Skija 提交计数依次为 1、0、1、0，纹理取得和归还次数相同。改变提示位置后的失效帧重新绘制。两次关闭组每帧均一次提交。第一轮虽无像素差异，但开启组没有实际触发留存，保留作反例。第二轮证据在 AtomChat 限区实验工作树 `build/r3-vulkan-retained-ink/runs/vk263-odd-candidate-native-proof2/`。当前结论覆盖静态快捷提示，整组聊天 HUD 和性能仍待验证。
 
 首次未命中的根因是普通绘制在首次提交前清除了留存预约。AtomLib `05cad13` 将失效限制到显式清理，成功提交和归还后才发布留存输出。复测使用的实际 JAR SHA-256、探针及设备输入记录在同一目录。
+## 渲染实验整合候选
+
+AtomChat 与 AtomLib 都使用各自的 `codex/r3-render-integrated` 分支。原生 OpenGL HUD、索引式 GL 状态读取、Vulkan 提交合并、宿主拷贝共享、模糊源限区、Surface 复用、快捷提示限区与聊天墨迹留存已纳入。另有一条把快捷提示改作普通覆盖层的早期实验，在已存的 RGBA 对照中有 211 个差异字节，故继续使用保留宿主 Alpha 的 replacement 合成。
+
+默认路线在 26.2 和 26.3 的 Vulkan 普通面板启用限区模糊源、共享宿主输入、Surface 复用与合并提交。仍生成原格式中间图，保留各输出纹理和原版 GUI 层顺序。无可选入口的正式 AtomLib 0.8.0 和 0.8.2 会走 r3 原路径。关闭动画、热栏遮罩和独立卡片模糊仍使用原采样入口。使用原版渲染边界改写主颜色后，会结束前批并重拷贝。实验库的 OpenGL 索引状态读取、原生 GL 聊天 HUD、Vulkan 快捷提示限区及墨迹留存均继续手动开启。
+
+此前分支验证了 26.2 和 26.3 各七个原生场景，合计 115,953,712 个 RGBA 字节一致。在正常双层绘制中，两次宿主拷贝和两次显式 Skija 提交分别降至一次。此为合并前实验包的记录，合并版未重跑原生验证。
+
+如需回到原面板捕获与提交路径，可显式传入 `-Datomchat.experimental.vulkanBorrowedBackdrop=false -Datomchat.experimental.vulkanSubmissionBatch=false`。如需单独关闭模糊源复用，可传入 `-Datomlib.experimental.vulkanBackdropSurfaceReuse=false`。
