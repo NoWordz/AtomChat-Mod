@@ -263,8 +263,7 @@ public final class NotificationJumpService {
         }
         if (banner.type() == NotificationBanner.Type.WHISPER) {
             PlayerRef target = PlayerRef.of(msg.getSenderUuid(), msg.getProfileName());
-            // PlayerRef.key() is name-based, so a ref without a profile name
-            // has no conversation to open.
+            // The notification needs a known recipient name before it can open a private page.
             if (target.realName() == null) {
                 return false;
             }

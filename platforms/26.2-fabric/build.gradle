@@ -113,8 +113,22 @@ tasks.named('processResources', ProcessResources) {
 }
 
 sourceSets.test {
+    java.srcDir '../../shared/fabric-26x/src/test/java'
+    java.srcDir '../../shared/src/test/java'
     java.srcDir '../../layers/mapping/official/src/test/java/com/atom/chat/chat'
     java.include(
+        '**/IMBlockerCompatTest.java',
+        'io/github/reserveword/imblocker/**',
+        '**/MessageCaptureTest.java',
+        '**/OutgoingMessagesTest.java',
+        '**/RecognitionMemoryTest.java',
+        '**/HistoryPartnerTest.java',
+        '**/HistoryPrependStoreTest.java',
+        '**/PlayerRefTest.java',
+        '**/ContextMenuActionsTest.java',
+        '**/TemplateParserTest.java',
+        '**/ConfiguredChatRolesTest.java',
+        '**/ChatTemplatesTest.java',
         '**/MessageMergeTest.java',
         '**/WireTest.java',
         '**/PlayerCardPairingTest.java',

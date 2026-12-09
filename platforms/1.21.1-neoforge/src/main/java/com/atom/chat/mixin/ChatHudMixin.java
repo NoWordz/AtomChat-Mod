@@ -23,6 +23,7 @@ import com.atom.chat.chat.QuoteParser;
 import com.atom.chat.chat.PrivateChatStore;
 import com.atom.chat.chat.SeenPlayers;
 import com.atom.chat.chat.SenderMeta;
+import com.atom.chat.chat.SystemChatDelivery;
 import com.atom.chat.chat.TeleportCommands;
 import com.atom.chat.chat.TellClickDetector;
 import com.atom.chat.chat.WhisperTextParser;
@@ -53,6 +54,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import com.atom.chat.chat.NativeMessageMeta;
 import com.atom.chat.chat.NativeMessageBridge;
@@ -66,9 +68,6 @@ import java.util.function.Function;
 
 @Mixin(value = ChatComponent.class, priority = 500)
 public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
-    @Unique
-    private boolean atomchat$reposting;
-
     @Shadow @Final private List<GuiMessage> allMessages;
 
     @Shadow private boolean isChatHidden() {
@@ -217,66 +216,59 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
         }
     }
 
-    @Inject(method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/GuiMessageTag;)V", at = @At("HEAD"), cancellable = true)
-    private void atomchat$captureMessage(Component message, MessageSignature signatureData, GuiMessageTag indicator, CallbackInfo ci) {
-        if (atomchat$reposting) {
-            return;
-        }
+    @ModifyVariable(method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/GuiMessageTag;)V",
+            at = @At("STORE"), ordinal = 0)
+    private GuiMessage atomchat$prepareMessage(GuiMessage entry) {
+        Component content = atomchat$acceptedContent(entry.content(), entry.signature(), entry.tag());
+        return content == entry.content() ? entry : new GuiMessage(entry.addedTime(), content, entry.signature(), entry.tag());
+    }
+
+    @Unique
+    private Component atomchat$acceptedContent(Component inserted, MessageSignature signatureData, GuiMessageTag indicator) {
         if (!AtomChatConfig.get().enabled) {
             atomchat$hudHistory.stage(null, null);
             MessageCapture.consume();
-            return;
+            return inserted;
         }
+        if (indicator != null && indicator.text() != null && indicator.text().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents restored
+                && "text.chatpatches.restored".equals(restored.getKey())) return inserted;
 
         ChatMessage staged = com.atom.chat.card.CardHudBridge.consumeStaged();
         if (staged != null) {
-            atomchat$hudHistory.stage(message, staged);
-            return;
+            atomchat$hudHistory.stage(inserted, staged);
+            return inserted;
         }
 
-        // Store the original message first; the vanilla HUD copy is rewritten
-        // below only after capture has already decided what belongs in ChatStore.
         long receipt = AtomChatConfig.get().debug ? com.atom.chat.diagnostics.AtomChatLog.nextReceipt() : 0;
-        ChatMessage presentation = atomchat$captureAndStore(message, NativeMessageBridge.capture(signatureData,indicator), receipt);
+        var accepted = SystemChatDelivery.consume();
+        ChatMessage presentation = atomchat$captureAndStore(accepted == null ? inserted : accepted.semantic(),
+                accepted == null ? inserted : accepted.deliveryIdentity(), accepted != null,
+                NativeMessageBridge.capture(signatureData, indicator), receipt);
         if (receipt != 0) {
             com.atom.chat.diagnostics.AtomChatLog.diagnostic("chat.route", "receipt=" + receipt
                     + (presentation == null ? " filtered=true" : " message=" + presentation.getId()
                     + " system=" + presentation.isSystem() + " card=" + presentation.hasCard()));
         }
-
         Minecraft client = Minecraft.getInstance();
         String ownName = client.player != null ? client.player.getName().getString() : null;
         boolean protectedRedPacket = presentation != null && presentation.hasCard()
                 && presentation.getCard().hasPrivateRedPacketPassword();
-        Component rewritten = protectedRedPacket ? presentation.getComponent() : ChatTextRewriter.rewritePrivate(message, ownName);
+        Component rewritten = protectedRedPacket ? presentation.getComponent() : ChatTextRewriter.rewritePrivate(inserted, ownName);
         if (rewritten != null) {
-            // Keep compacting image codes / quote prefixes inside the rewritten
-            // private line (e.g. "<name>[Whisper] [Quote] body").
             Component compacted = ChatTextRewriter.rewrite(rewritten);
-            if (compacted != null) {
-                rewritten = compacted;
-            }
+            if (compacted != null) rewritten = compacted;
         } else {
-            rewritten = ChatTextRewriter.rewrite(message);
+            rewritten = ChatTextRewriter.rewrite(inserted);
         }
-        // Bind the presentation to the component vanilla actually queues, after rewriting.
-        atomchat$hudHistory.stage(rewritten != null ? rewritten : message, presentation);
-        if (rewritten != null) {
-            ci.cancel();
-            atomchat$reposting = true;
-            try {
-                ((ChatComponent) (Object) this).addMessage(rewritten, signatureData, indicator);
-            } finally {
-                atomchat$reposting = false;
-                atomchat$hudHistory.stage(null, null);
-            }
-        }
+        Component queued = rewritten == null ? inserted : rewritten;
+        atomchat$hudHistory.stage(queued, presentation);
+        return queued;
     }
 
     @Unique
-    private ChatMessage atomchat$captureAndStore(Component message, NativeMessageMeta nativeMeta, long receipt) {
+    private ChatMessage atomchat$captureAndStore(Component message, Component deliveryIdentity, boolean systemDelivery, NativeMessageMeta nativeMeta, long receipt) {
         ChatMessage deleted=NativeMessageSync.knownDeleted(nativeMeta.signature());
-        if(deleted!=null){MessageCapture.consume();return deleted;}
+        if(deleted!=null){if (!systemDelivery) MessageCapture.consume();return deleted;}
         String raw = message.getString();
         Minecraft client = Minecraft.getInstance();
         // Teleport failure watch: a "unknown command/no permission" reply right
@@ -284,8 +276,9 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
         TeleportCommands.checkFailure(raw);
 
         boolean configured = false;
-        SenderMeta meta = MessageCapture.consume();
-        var convertedShare = com.atom.chat.net.CardCompanionClient.takeConvertedShare(message, receipt);
+        boolean authorOnly = false;
+        SenderMeta meta = systemDelivery ? null : MessageCapture.consume();
+        var convertedShare = com.atom.chat.net.CardCompanionClient.takeConvertedShare(deliveryIdentity, receipt);
         if (receipt != 0) {
             com.atom.chat.diagnostics.AtomChatLog.diagnostic("capture", "receipt=" + receipt + " meta=" + (meta != null)
                     + " converted=" + (convertedShare != null) + " length=" + raw.length());
@@ -298,7 +291,9 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
         if (convertedShare != null) {
             return atomchat$storeConvertedShare(message, nativeMeta, client, convertedShare);
         }
-        if (meta == null) meta = ChatPipeline.structuredPlayerLine(message);
+        if (meta == null) {
+            meta = ChatPipeline.structuredPlayerLine(message);
+        }
         // Machine-to-machine chat protocols must never be claimed as player chat
         // or suppressed as an own echo. e33chat routes them to the system channel
         // ("宁可不杀不可错杀"): when in doubt, let the line through.
@@ -313,7 +308,7 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
         }
         if (meta != null && meta.system()) { return addSystemMessage(message,nativeMeta); }
         if (meta != null && meta.evidence() == IdentityEvidence.TRANSLATION
-                && (meta.senderUuid() == null || meta.whisper() && meta.whisperPartner() == null)
+                && !meta.whisper() && meta.senderUuid() == null
                 && meta.senderComponent() != null && meta.contentComponent() != null) {
             meta = ServerTemplateRecognition.unknown(meta.senderComponent(), meta.contentComponent());
         }
@@ -324,13 +319,11 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
             meta = PrivateChatParser.tryParse(message);
             if (meta != null) {
                 if (meta.system()) { return addSystemMessage(message,nativeMeta); }
-                if (meta.senderUuid() != null && meta.whisperPartner() != null) { return atomchat$routePrivate(message, meta, client, nativeMeta); }
-                meta = ServerTemplateRecognition.unknown(meta.senderComponent(), meta.contentComponent());
+                return atomchat$routePrivate(message, meta, client, nativeMeta);
             }
             if (meta == null) {
                 String ownName = client.player == null ? null : client.player.getName().getString();
-                if (ChatClassifier.classifyByKey(message) == ChatClassifier.Route.SYSTEM
-                        || WhisperTextParser.isSpyEnvelope(raw)) {
+                if (ChatClassifier.classifyByKey(message) == ChatClassifier.Route.SYSTEM) {
                     return addSystemMessage(message,nativeMeta);
                 }
                 var inspected = com.atom.chat.chat.ComponentIdentity.inspect(message);
@@ -338,10 +331,10 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
                 meta = ServerTemplateRecognition.parseConfigured(message, inspected);
                 if (meta != null && meta.system()) { return addSystemMessage(message,nativeMeta); }
                 configured = meta != null;
-                if (meta == null && WhisperTextParser.isThirdPartyEnvelope(raw, ownName)) {
-                    return addSystemMessage(message,nativeMeta);
+                if (meta == null) {
+                    meta = inspected.meta();
+                    authorOnly = inspected.authorOnly();
                 }
-                if (meta == null) meta = inspected.meta();
                 if (meta == null) {
                     var learned = ChatPipeline.learnedPlayerLine(message);
                     if (learned != null && !learned.whisper()) {
@@ -349,9 +342,15 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
                     }
                 }
                 if (meta == null && ChatPipeline.hasUnmappedTranslation(message)) { return addSystemMessage(message,nativeMeta); }
-                if (meta == null) {
-                    SenderMeta whisper = atomchat$parseTextWhisper(message, client, null);
-                    if (whisper != null) return atomchat$storeTextWhisper(message, whisper, client, nativeMeta);
+                if (!configured && (meta == null || authorOnly || !meta.evidence().confirmsIdentity())) {
+                    // A click, a learned layout or an author-only span still leaves the channel unresolved.
+                    boolean thirdParty = authorOnly ? WhisperTextParser.isExplicitPrivateEnvelope(raw)
+                            : WhisperTextParser.isThirdPartyEnvelope(raw, ownName);
+                    if (thirdParty) return addSystemMessage(message, nativeMeta);
+                    if (!authorOnly) {
+                        SenderMeta whisper = atomchat$parseTextWhisper(message, client, meta);
+                        if (whisper != null) return atomchat$storeTextWhisper(message, whisper, client, nativeMeta);
+                    }
                 }
                 if (meta == null) meta = TellClickDetector.detectByTellClick(message, raw);
                 if (meta == null) meta = ChatPipeline.tryParsePlayerLine(raw);
@@ -361,12 +360,6 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
         }
 
         if (meta.whisper()) { return atomchat$routePrivate(message, meta, client, configured, nativeMeta); }
-        // A click/hover attributes a name, but does not declare a public channel.
-        if (!configured && (meta.evidence() == IdentityEvidence.ENTITY
-                || meta.evidence() == IdentityEvidence.CLICK)) {
-            SenderMeta whisper = atomchat$parseTextWhisper(message, client, meta);
-            if (whisper != null) return atomchat$storeTextWhisper(message, whisper, client, nativeMeta);
-        }
         String content = ChatPipeline.extractContent(raw, meta);
         boolean own = isOwn(meta, raw, client);
         if (meta.evidence().confirmsIdentity() && meta.senderUuid() != null) {
@@ -418,7 +411,7 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
         presentation = pairedCard == null ? atomchat$attachCard(presentation, message, displayName, meta.system())
                 : presentation.withCard(pairedCard);
         atomchat$addPublic(presentation, body, meta.system() || unknown,
-                meta.evidence().confirmsIdentity(), meta.originalContent());
+                meta.evidence().confirmsIdentity(), meta.publicEchoEligible(), meta.originalContent());
         return presentation;
     }
 
@@ -436,14 +429,14 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
         var row = new ChatMessage(message, own, false, null, null, share.author(), share.name(), share.name(),
                 share.body(), RichText.literal(share.name()), RichText.literal(share.body()))
                 .withNativeMeta(nativeMeta).withCard(share.card());
-        atomchat$addPublic(row, share.body(), false, true, share.body());
+        atomchat$addPublic(row, share.body(), false, true, true, share.body());
         return row;
     }
 
     @Unique
-    private static void atomchat$addPublic(ChatMessage message, String body, boolean system, boolean provenSender, String originalBody) {
+    private static void atomchat$addPublic(ChatMessage message, String body, boolean system, boolean provenSender, boolean echoEligible, String originalBody) {
         if (message.isOwn() && provenSender) OwnIdentity.cache(ChatPipeline.senderPresentation(message.getSenderRich()));
-        if (com.atom.chat.chat.OutgoingMessages.reconcile(message, null, provenSender, originalBody)) return;
+        if (echoEligible && com.atom.chat.chat.OutgoingMessages.reconcile(message, null, provenSender, originalBody)) return;
         boolean merged = ChatStore.get().add(message);
         if (system || merged || message.isOwn()) {
             return;
@@ -567,7 +560,7 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
     private static void atomchat$logParseMiss(long receipt) {
         if (receipt == 0) return;
         var cfg = AtomChatConfig.get();
-        boolean hasTemplates = !cfg.chatTemplates.isEmpty() || !cfg.whisperTemplates.isEmpty();
+        boolean hasTemplates = !cfg.chatTemplates.isEmpty() || !cfg.whisperTemplates.isEmpty() || !cfg.outgoingWhisperTemplates.isEmpty();
         com.atom.chat.diagnostics.AtomChatLog.diagnostic("capture",
                 "receipt=" + receipt + " parse_miss templates=" + hasTemplates);
     }
@@ -589,10 +582,18 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
             return null;
         }
         String partnerName = meta.whisperPartner();
-        if (partnerName == null) {
-            return null;
+        if (partnerName == null || meta.senderUuid() == null) {
+            Component marked = Component.translatable("atomchat.chat.recipient_unknown").append(Component.literal(" · "))
+                    .append(message);
+            ChatMessage unresolved = new ChatMessage(message, false, true, null, null,
+                    null, null, null, message.getString(), RichText.empty(), RichText.of(marked).linkifyUrls())
+                    .retainPresentation(true).withNativeMeta(nativeMeta);
+            ChatStore.get().add(unresolved);
+            return unresolved;
         }
-        boolean own = isOwn(meta, message.getString(), client);
+        boolean own = meta.whisperDirection() == SenderMeta.WhisperDirection.OUTGOING
+                || meta.whisperDirection() == SenderMeta.WhisperDirection.UNKNOWN
+                    && isOwn(meta, message.getString(), client);
         UUID partnerUuid = own ? meta.whisperPartnerUuid() : meta.senderUuid();
         if (own && partnerUuid == null) partnerUuid = ChatClassifier.resolveAccountUuid(partnerName);
         PlayerRef partner = PlayerRef.of(partnerUuid, partnerName);
@@ -626,7 +627,8 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
                 meta.senderUuid(), displayName, meta.profileName(), body, senderRich, contentRich).retainPresentation(configured).withNativeMeta(nativeMeta);
         if (own) {
             if (!com.atom.chat.chat.OutgoingMessages.reconcile(privateMessage, partner,
-                    meta.whisperPartnerUuid() != null && meta.evidence().confirmsIdentity(),
+                    meta.whisperDirection() == SenderMeta.WhisperDirection.OUTGOING
+                            && meta.whisperPartnerUuid() != null && meta.evidence().confirmsIdentity(),
                     meta.originalContent()))
                 PrivateChatStore.addOutgoing(partner, privateMessage);
         } else {

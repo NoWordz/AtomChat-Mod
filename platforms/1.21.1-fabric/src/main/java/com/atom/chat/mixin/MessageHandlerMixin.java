@@ -5,9 +5,11 @@ import com.atom.chat.chat.ChatPipeline;
 import com.atom.chat.chat.MessageCapture;
 import com.atom.chat.chat.PrivateChatParser;
 import com.atom.chat.chat.SenderMeta;
+import com.atom.chat.chat.SystemChatDelivery;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.client.network.message.MessageHandler;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.hud.ChatHud;
 import net.minecraft.network.message.MessageType;
 import net.minecraft.network.message.SignedMessage;
 import net.minecraft.text.Text;
@@ -67,20 +69,21 @@ public class MessageHandlerMixin {
         if (privateMeta != null) {
             if (privateMeta.system()) { MessageCapture.set(privateMeta); return; }
             var local = MinecraftClient.getInstance().player;
-            boolean outgoing = local != null && uuid.equals(local.getUuid());
-            boolean outgoingKey = privateMeta.whisperPartnerUuid() != null;
-            if (outgoingKey != outgoing) {
+            boolean outgoing = privateMeta.whisperDirection() == SenderMeta.WhisperDirection.OUTGOING;
+            if (outgoing && (local == null || !uuid.equals(local.getUuid()))) {
                 MessageCapture.set(SenderMeta.systemMeta().withEvidence(com.atom.chat.chat.IdentityEvidence.CONFLICT));
                 return;
             }
-            // Incoming identity comes from the native message, not the nickname lookup.
             String partner = outgoing ? privateMeta.whisperPartner() : profile;
-            MessageCapture.set(new SenderMeta(uuid, privateMeta.senderName(), profile, content, false, true,
-                    partner, privateMeta.senderComponent(), contentComponent, com.atom.chat.chat.IdentityEvidence.NATIVE,
-                    message.getSignedContent(), outgoing ? privateMeta.whisperPartnerUuid() : uuid));
+            MessageCapture.set(new SenderMeta(uuid, outgoing ? profile : privateMeta.senderName(), profile,
+                    content, false, true, partner, outgoing ? senderComponent : privateMeta.senderComponent(),
+                    contentComponent, com.atom.chat.chat.IdentityEvidence.NATIVE,
+                    message.getSignedContent(), outgoing ? privateMeta.whisperPartnerUuid() : uuid)
+                    .withWhisperDirection(privateMeta.whisperDirection()));
             return;
         }
-        MessageCapture.set(ChatPipeline.nativePublicLine(visible, senderComponent, contentComponent, uuid, profile).withOriginalContent(message.getSignedContent()));
+        MessageCapture.set(ChatPipeline.nativePublicLine(visible, senderComponent, contentComponent, uuid, profile).withOriginalContent(message.getSignedContent())
+                .withPublicEchoEligible(ChatPipeline.isNativePublicEcho(bound)));
     }
 
     /**
@@ -109,4 +112,15 @@ public class MessageHandlerMixin {
 
 
 
+    @Inject(method = "method_45745", at = @At("RETURN"))
+    private void atomchat$clearDisguisedDelivery(CallbackInfoReturnable<Boolean> ci) {
+        MessageCapture.consume();
+    }
+
+    @Redirect(method = "onGameMessage", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/hud/ChatHud;addMessage(Lnet/minecraft/text/Text;)V"))
+    private void atomchat$acceptedSystem(ChatHud hud, Text visible) {
+        com.atom.chat.net.CardCompanionClient.bindConvertedShare(visible);
+        SystemChatDelivery.addToHud(visible, () -> hud.addMessage(visible));
+    }
 }

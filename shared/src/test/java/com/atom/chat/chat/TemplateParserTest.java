@@ -28,6 +28,22 @@ class TemplateParserTest {
         assertNull(out.validate());assertEquals("Bob",TemplateParser.preview(out,"我 -> Bob: hi").match().fields().get("target"));
         assertEquals(TemplateParser.State.NO_MATCH,TemplateParser.match(List.of(new MessageTemplate("x","x",MessageTemplate.Kind.PUBLIC,"{sender}: {message}",false)),"Alice: hi").state());
     }
+    @Test void trChatPrivateTemplatesCaptureDecoratedRecipientsInBothDirections() {
+        for (var kind : List.of(MessageTemplate.Kind.INCOMING, MessageTemplate.Kind.OUTGOING)) {
+            String arrow = kind == MessageTemplate.Kind.INCOMING ? "➥" : "➦";
+            String format = "[{display} " + arrow + " {target}] {message}";
+            String sample = "[Red Fox " + arrow + " Blue　Fox] a: b";
+            var template = new MessageTemplate("private", "Private", kind, format, true);
+
+            var preview = TemplateParser.preview(template, sample);
+
+            assertEquals(TemplateParser.State.MATCH, preview.state(), kind.toString());
+            assertEquals("Red Fox", preview.match().fields().get("display"));
+            assertEquals("Blue　Fox", preview.match().fields().get("target"));
+            assertEquals("a: b", preview.match().fields().get("message"));
+        }
+    }
+
     @Test void suffixBodiesPreserveTheirExactRegion(){var p=TemplateParser.preview(rule("{message} < {sender}"),"hi < Alice");assertEquals(TemplateParser.State.MATCH,p.state());assertEquals(new TemplateParser.Span(0,2),p.match().spans().get("message"));}
 
     @Test void clientAndServerReportTheSameSplitAndConflictsForCanonicalRules(){
@@ -45,5 +61,62 @@ class TemplateParserTest {
         assertTrue(WhisperTextParser.isThirdPartyEnvelope("[Alice -> Bob] hello","Self"));
         assertFalse(WhisperTextParser.isThirdPartyEnvelope("[Alice -> Bob] hello","Bob"));
         assertFalse(WhisperTextParser.isThirdPartyEnvelope("[Hub] Alice: [Alice -> Bob] hello","Self"));
+    }
+
+    @Test void explicitPrivateEnvelopeIsStrongerThanAnUnwrappedArrowLine() {
+        assertTrue(WhisperTextParser.isExplicitPrivateEnvelope("[Red Fox ➥ Blue　Fox] hello"));
+        assertTrue(WhisperTextParser.isExplicitPrivateEnvelope("[Alice ➦ Bob] hello"));
+        assertTrue(WhisperTextParser.isExplicitPrivateEnvelope("[监听] Alice -> Bob: hello"));
+        assertFalse(WhisperTextParser.isExplicitPrivateEnvelope("Alice → Bob: public chat"));
+        assertFalse(WhisperTextParser.isExplicitPrivateEnvelope("Alice: [Bob ➥ Carol] in the body"));
+        assertFalse(WhisperTextParser.isExplicitPrivateEnvelope("[Alice]: [Bob ➥ Carol] in the body"));
+        assertTrue(WhisperTextParser.isExplicitPrivateEnvelope("[Red Fox ➥ [VIP] Blue Fox] hello"));
+        assertFalse(WhisperTextParser.isExplicitPrivateEnvelope("[[East → West] Alice]: hello"));
+    }
+
+    @Test void publicSampleUsesMarkedOffsetsAndKeepsLiteralPunctuation() {
+        String sample = "⌈Blue  Fox⌋ ➡️ Blue  Fox: hello😀";
+        int body = sample.lastIndexOf("Blue  Fox");
+        var draft = TemplateParser.fromSample(MessageTemplate.Kind.PUBLIC, sample, Map.of(
+                "display", new TemplateParser.Span(1, 10),
+                "message", new TemplateParser.Span(body, sample.length())));
+        assertEquals("", draft.error());
+        assertEquals("⌈{display}⌋ ➡️ {message}", draft.format());
+        assertEquals("Blue  Fox: hello😀", TemplateParser.preview(rule(draft.format()), sample).match().fields().get("message"));
+    }
+
+    @Test void bothPrivateDirectionsRequireMarkedRecipientAndPreserveSpaces() {
+        for (var kind : List.of(MessageTemplate.Kind.INCOMING, MessageTemplate.Kind.OUTGOING)) {
+            String arrow = kind == MessageTemplate.Kind.INCOMING ? "➥" : "➦";
+            String sample = "[Blue Fox " + arrow + " Red　Fox] Hi: 再见";
+            var fields = Map.of("display", new TemplateParser.Span(1, 9),
+                    "target", new TemplateParser.Span(12, 19),
+                    "message", new TemplateParser.Span(21, sample.length()));
+            var draft = TemplateParser.fromSample(kind, sample, fields);
+            assertEquals("", draft.error(), kind.toString());
+            assertEquals("[{display} " + arrow + " {target}] {message}", draft.format());
+            assertEquals("sample_missing", TemplateParser.fromSample(kind, sample,
+                    Map.of("display", fields.get("display"), "message", fields.get("message"))).error());
+        }
+    }
+
+    @Test void legacyColorsAreIgnoredWithoutShiftingFieldSelections() {
+        String sample = "§aAli§bce: §fhello";
+        for (int first : List.of(0, 2)) {
+            var draft = TemplateParser.fromSample(MessageTemplate.Kind.PUBLIC, sample, Map.of(
+                    "display", new TemplateParser.Span(first, sample.indexOf(':')),
+                    "message", new TemplateParser.Span(sample.indexOf("hello"), sample.length())));
+            assertEquals("", draft.error());
+            assertEquals("{display}: {message}", draft.format());
+        }
+    }
+
+    @Test void sampleCannotGenerateOverlappingOrAmbiguousRules() {
+        assertEquals("sample_selection", TemplateParser.fromSample(MessageTemplate.Kind.PUBLIC, "Alice: hi",
+                Map.of("display", new TemplateParser.Span(0, 6), "message", new TemplateParser.Span(5, 9))).error());
+        String repeated = "Alice: quoted: hello";
+        assertEquals("split_conflict", TemplateParser.fromSample(MessageTemplate.Kind.PUBLIC, repeated,
+                Map.of("display", new TemplateParser.Span(0, 5),
+                       "message", new TemplateParser.Span(7, repeated.length()))).error());
     }
 }

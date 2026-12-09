@@ -133,7 +133,7 @@ class ContextMenuActionsTest {
     // ------------------------------------------------------- 1. the identity test
 
     @Test
-    void theIdentityTestMatchesByUuidThenByNameCaseInsensitively() {
+    void theIdentityTestUsesNamesOnlyWhenUuidIsUnavailable() {
         setUp();
         host.online = List.of(entry(ALICE_ID, "Alice"));
 
@@ -142,8 +142,8 @@ class ContextMenuActionsTest {
                 "the uuid wins even when the name drifted");
         assertTrue(actions.isOnlinePlayer(PlayerRef.of(null, "aLiCe")),
                 "a name-only reference matches case-insensitively");
-        assertTrue(actions.isOnlinePlayer(PlayerRef.of(new UUID(0x99L, 0x99L), "ALICE")),
-                "a stale uuid still matches by name");
+        assertFalse(actions.isOnlinePlayer(PlayerRef.of(new UUID(0x99L, 0x99L), "ALICE")),
+                "a different UUID cannot inherit the online player's name match");
         assertFalse(actions.isOnlinePlayer(BOB), "nobody else is online");
         assertFalse(actions.isOnlinePlayer(PlayerRef.of(null, "Alice Smith")),
                 "the match is the whole name, not a prefix");

@@ -2654,6 +2654,8 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         if (!closing && !settingsSectionPage.confirmation().isActive() && input != null
                 && (isWorldChatPage() || profilePage.isSignatureEditing())) {
             composerPointer.positionField(layout());
+            // IMBlocker uses vanilla's render-time focus query to keep the field in its IME focus candidates.
+            input.isFocused();
             suggestorWiring.setSuppressed(composerTools.searching());
             suggestorWiring.render(context, mouseX, mouseY, canUseCompletions());
         }

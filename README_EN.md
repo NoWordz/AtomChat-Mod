@@ -8,7 +8,8 @@
 <p align="center"><em>A phone-app style chat experience for Minecraft, powered by Skija.</em></p>
 
 <p align="center">
-  <a href="https://github.com/NoWordz/AtomChat-Mod/releases"><strong>Download</strong></a> ·
+  <a href="https://github.com/NoWordz/AtomChat-Mod/releases"><strong>Download on GitHub</strong></a> ·
+  <a href="https://www.curseforge.com/minecraft/mc-mods/atomchat/files/all">CurseForge</a> ·
   <a href="https://github.com/NoWordz/AtomChat-Mod/wiki/Getting-Started">Getting started</a> ·
   <a href="https://github.com/NoWordz/AtomChat-Mod/wiki/English">Documentation</a> ·
   <a href="CHANGELOG.md">Changelog</a>
@@ -40,16 +41,16 @@ AtomChat adds a phone-style chat panel and a customizable chat HUD to Minecraft.
 
 The table lists dependency minimums for main-branch builds. Existing GitHub Releases files retain their original dependency requirements.
 
-1. Download the JARs for your Minecraft version and loader from the [AtomChat preview](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.0.0-Preview.r1) and the [matching AtomLib release](https://github.com/NoWordz/AtomLib-Mod/releases/tag/v0.8.0). If you use a [stable AtomChat release](https://github.com/NoWordz/AtomChat-Mod/releases/latest), use the AtomLib JAR listed on that release page.
+1. Choose JARs for your Minecraft version and loader from [AtomChat Releases](https://github.com/NoWordz/AtomChat-Mod/releases) and [AtomLib Releases](https://github.com/NoWordz/AtomLib-Mod/releases). Check the AtomChat release notes for dependency requirements.
 2. Put both JARs in your client instance's `mods/` folder. On Fabric, also install Fabric API for your Minecraft version.
 3. To enable server features, add the matching AtomChat JAR to the server's `mods/` folder and restart. Fabric servers also need Fabric API. [Server owner guide](docs/wiki/Server-Owner-Guide.md)
 
 ### Optional integrations
 
-- **TrChat 2.5.2** can show read-only channels in AtomChat through a server bridge. Players use the server's existing commands to talk and switch channels. [TrChat](https://github.com/TrPlugins/TrChat/releases/tag/v2.5.2) · [Channel bridge](docs/TRCHAT_CHANNEL_BRIDGE.md)
+- **TrChat 2.5.2** can show read-only channels in AtomChat through a server bridge. Players use the server's existing commands to talk and switch channels. [TrChat](https://github.com/TrPlugins/TrChat/releases) · [Channel bridge](docs/TRCHAT_CHANNEL_BRIDGE.md)
 - [E33Chat](https://github.com/NoWordz/Chat-Mod-E) and [ChatImage](https://github.com/kitUIN/ChatImage) use the same `[[CICode]]` image message protocol as AtomChat.
 
-Chat screen replacements and some server chat formats may need extra configuration. No Chat Reports paired with third-party chat plugins still needs integration testing on Fabric 1.21.11 and 26.x. [Troubleshooting](docs/wiki/Troubleshooting.md)
+Admins can configure custom chat formats in AtomChat’s server settings. Paste a sample message and mark the display name and message body, plus the recipient for private messages, to generate an editable template. For mods that replace the chat screen, see the compatibility guidance. [Troubleshooting](docs/wiki/Troubleshooting.md)
 
 ## Development
 
@@ -66,12 +67,13 @@ The JAR goes to `build/atomlib-consumer/libs/` under the selected target. See th
 
 | Project or contributor | Use or contribution |
 | --- | --- |
+| [Chat Upgrade](https://github.com/LoosePrince/chat-upgrade) | Inspiration for AtomChat |
 | [AtomLib](https://github.com/NoWordz/AtomLib-Mod) | UI rendering, layout, and native library loading |
 | [Skija](https://github.com/HumbleUI/Skija), [HumbleUI Types](https://github.com/HumbleUI/Types) | Skia drawing and geometry types provided by AtomLib |
 | [Yoga](https://www.yogalayout.dev/) and [LWJGL](https://www.lwjgl.org/) | Layout engine and Java bindings provided by AtomLib |
 | [FlatLaf](https://github.com/JFormDesigner/FlatLaf), [Native File Dialog Extended](https://github.com/btzy/nativefiledialog-extended) | File picker styling and native Windows file dialogs |
 | [Tabler Icons](https://tabler.io/icons), [Lucide](https://lucide.dev/), [Feather](https://feathericons.com/) | Icons in chat and settings |
-| [Android Open Source Project Rhea](https://android.googlesource.com/platform/frameworks/base/+/25e0813/data/sounds/notifications/material/ogg/Rhea_48k.ogg), [GallerShades](https://freesound.org/people/GallerShades/sounds/83704/) | Audio sources for notifications and vibration |
+| Rhea from the Android Open Source Project, GallerShades | Audio sources for notifications and vibration |
 | [ChatMiaoPT-Meow](https://github.com/ChatMiaoPT-Meow) | Share Card API and the first implementations of location, item, red packet, and interactive cards for Fabric, NeoForge, and Forge. [PR #3](https://github.com/NoWordz/AtomChat-Mod/pull/3) |
 
 See the [third-party notices](THIRD_PARTY_NOTICES.md) for full attribution and licenses.

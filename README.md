@@ -8,7 +8,8 @@
 <p align="center"><em>基于 Skija，为 Minecraft 带来手机应用风格的聊天体验。</em></p>
 
 <p align="center">
-  <a href="https://github.com/NoWordz/AtomChat-Mod/releases"><strong>下载</strong></a> ·
+  <a href="https://github.com/NoWordz/AtomChat-Mod/releases"><strong>GitHub 下载</strong></a> ·
+  <a href="https://www.curseforge.com/minecraft/mc-mods/atomchat/files/all">CurseForge</a> ·
   <a href="https://github.com/NoWordz/AtomChat-Mod/wiki/快速上手">快速上手</a> ·
   <a href="https://github.com/NoWordz/AtomChat-Mod/wiki">使用文档</a> ·
   <a href="CHANGELOG.md">更新日志</a>
@@ -40,16 +41,16 @@ AtomChat 为 Minecraft 加入手机风格的聊天面板和可自定义的聊天
 
 表中依赖下限适用于主线构建。现有 GitHub Releases 附件仍使用打包时的依赖要求。
 
-1. 从 [AtomChat 预览版](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.0.0-Preview.r1) 和 [配套 AtomLib](https://github.com/NoWordz/AtomLib-Mod/releases/tag/v0.8.0) 下载与游戏版本、加载器匹配的 JAR。若使用 [AtomChat 稳定版](https://github.com/NoWordz/AtomChat-Mod/releases/latest)，请使用该发行页提供的 AtomLib。
+1. 在 [AtomChat Releases](https://github.com/NoWordz/AtomChat-Mod/releases) 和 [AtomLib Releases](https://github.com/NoWordz/AtomLib-Mod/releases) 中选择与 Minecraft 版本、加载器匹配的 JAR，并核对 AtomChat 发行说明中的前置要求。
 2. 把两份 JAR 放进客户端实例的 `mods/`。Fabric 还需要安装对应 Minecraft 版本的 Fabric API。
 3. 如需启用服务器功能，在服务器的 `mods/` 里放入匹配的 AtomChat JAR 并重启。Fabric 服务端也需要 Fabric API。 [服主手册](docs/wiki/服主手册.md)
 
 ### 可选联动
 
-- **TrChat 2.5.2** 可通过服务端桥接在 AtomChat 中显示只读频道，发言和切换频道继续使用服务器原有命令。 [TrChat](https://github.com/TrPlugins/TrChat/releases/tag/v2.5.2) · [频道桥接](docs/TRCHAT_CHANNEL_BRIDGE.md)
+- **TrChat 2.5.2** 可通过服务端桥接在 AtomChat 中显示只读频道，发言和切换频道继续使用服务器原有命令。 [TrChat](https://github.com/TrPlugins/TrChat/releases) · [频道桥接](docs/TRCHAT_CHANNEL_BRIDGE.md)
 - [E33Chat](https://github.com/NoWordz/Chat-Mod-E) 和 [ChatImage](https://github.com/kitUIN/ChatImage) 与 AtomChat 使用相同的 `[[CICode]]` 图片消息协议。
 
-替换聊天界面的模组或部分服务器聊天格式可能需要额外配置。Fabric 1.21.11 和 26.x 上，No Chat Reports 与第三方聊天插件同时使用的场景仍待联测。 [常见问题排查](docs/wiki/常见问题排查.md)
+服务器自定义聊天格式可由管理员在 AtomChat 服务端设置里配置。粘贴一条样例消息，标出装饰名和正文，私聊再标出收件人，即可生成可编辑的模板。使用替换聊天界面的模组时，请查看兼容指引。 [常见问题排查](docs/wiki/常见问题排查.md)
 
 ## 开发与构建
 
@@ -66,12 +67,13 @@ JAR 位于所选目标的 `build/atomlib-consumer/libs/`。Fabric 1.21.1、NeoFo
 
 | 项目或贡献者 | 用途或贡献 |
 | --- | --- |
+| [Chat Upgrade](https://github.com/LoosePrince/chat-upgrade) | AtomChat 的灵感来源 |
 | [AtomLib](https://github.com/NoWordz/AtomLib-Mod) | 界面渲染、布局和原生库加载 |
 | [Skija](https://github.com/HumbleUI/Skija)、[HumbleUI Types](https://github.com/HumbleUI/Types) | 通过 AtomLib 提供 Skia 绘制与几何类型 |
 | [Yoga](https://www.yogalayout.dev/) 与 [LWJGL](https://www.lwjgl.org/) | 通过 AtomLib 提供布局引擎和 Java 绑定 |
 | [FlatLaf](https://github.com/JFormDesigner/FlatLaf)、[Native File Dialog Extended](https://github.com/btzy/nativefiledialog-extended) | 文件选择界面与 Windows 原生文件对话框 |
 | [Tabler Icons](https://tabler.io/icons)、[Lucide](https://lucide.dev/)、[Feather](https://feathericons.com/) | 聊天与设置界面的图标 |
-| [Android 开源项目 Rhea](https://android.googlesource.com/platform/frameworks/base/+/25e0813/data/sounds/notifications/material/ogg/Rhea_48k.ogg)、[GallerShades](https://freesound.org/people/GallerShades/sounds/83704/) | 通知音与振动音效素材 |
+| Android 开源项目的 Rhea、GallerShades | 通知音与振动音效素材 |
 | [ChatMiaoPT-Meow](https://github.com/ChatMiaoPT-Meow) | 分享卡片 API，以及位置、物品、红包和互动卡片在 Fabric、NeoForge、Forge 三端的初版实现。 [PR #3](https://github.com/NoWordz/AtomChat-Mod/pull/3) |
 
 完整出处与许可见 [第三方声明](THIRD_PARTY_NOTICES.md)。

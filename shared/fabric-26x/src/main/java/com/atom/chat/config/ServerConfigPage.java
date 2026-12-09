@@ -53,7 +53,7 @@ public final class ServerConfigPage {
             "tutorial", "Tutorial", MessageTemplate.Kind.PUBLIC, "[{channel}] {sender}: {message}", true);
 
     private enum View { ROOT, PHRASES, PHRASE, TEMPLATE, EMOTES, IMAGE, TEMPLATE_GUIDE }
-    private enum Kind { TOGGLE, NUMBER, TEXT, MULTILINE, ACTION, PHRASE, TEMPLATE, ASSET, TYPES, FIELDS, PREVIEW, IMAGE, MEDIA, INFO }
+    private enum Kind { TOGGLE, NUMBER, TEXT, MULTILINE, ACTION, PHRASE, TEMPLATE, ASSET, TYPES, FIELDS, SAMPLE_FIELDS, PREVIEW, IMAGE, MEDIA, INFO }
     private record Row(String id,String title,String description,Kind kind,String unit,int index){}
     private record Group(String id,String title,io.github.humbleui.skija.Path icon,List<Row> rows){}
     private record Motion(float cx,float cy,float scale,float dx,float dy){
@@ -88,6 +88,8 @@ public final class ServerConfigPage {
     private View view=View.ROOT,imageReturn=View.EMOTES;
     private int editIndex=-1;
     private String focused,pressed,feedback="",sample="",drawingGroup="",previewSample;
+    private final Map<String, TemplateParser.Span> sampleMarks = new LinkedHashMap<>();
+    private String sampleFeedback = "";
     private List<MessageTemplate> previewRules;
     private AtomChatConfig previewConfig;
     private MessageTemplate previewRule;
@@ -270,12 +272,19 @@ public final class ServerConfigPage {
         blur();
         if(next==View.TEMPLATE||next==View.PHRASE){
             fields.keySet().removeIf(id->id.startsWith("template.")||id.equals("phrase.value"));
+            sampleMarks.clear();
+            sampleFeedback = "";
             var editorScroll=scrolls.get(next+":"+chip());if(editorScroll!=null)editorScroll.reset();
         }
         if (hostingMount != null) hostingMount.embedded().clear();
         view=next;pressed=null;entrance.markEntered();hits.clear();
     }
-    private void blur() {
+    private void blur() { blur(false); }
+    private void blur(boolean keepSampleSelection) {
+        if (!keepSampleSelection && "template.sample".equals(focused)) {
+            var field = fields.get(focused);
+            if (field != null) field.edit.select(field.edit.cursor(), false);
+        }
         if (focused != null) {
             if (hostingMountActive()) hostingMount.embedded().focus(focused, false);
             else if (fields.containsKey(focused)) fields.get(focused).focus(false);
@@ -369,7 +378,8 @@ public final class ServerConfigPage {
                 group("template",t("template_settings"),SettingsGroupGlyphs.MESSAGE_LIST,
                         row("template.name",Kind.TEXT,""),row("template.kind",Kind.TYPES,""),
                         row("template.format",Kind.MULTILINE,""),row("template.fields",Kind.FIELDS,"")),
-                group("sample",t("sample_preview"),DrawPrimitives.ICON_IMAGE_PATH,row("template.sample",Kind.MULTILINE,"")),
+                group("sample",t("sample_preview"),DrawPrimitives.ICON_IMAGE_PATH,
+                        row("template.sample",Kind.MULTILINE,""),row("template.sample_fields",Kind.SAMPLE_FIELDS,"")),
                 group("result","",DrawPrimitives.ICON_IMAGE_PATH,row("template.preview",Kind.PREVIEW,"")));
         if(view==View.EMOTES){
             var rows=assetRows(false);
@@ -459,7 +469,10 @@ public final class ServerConfigPage {
     private void change(String id,String value){
         if(draft.saving())return;feedback="";
         if(id.equals("phrase.value")){var list=new ArrayList<>(draft.phrases());list.set(editIndex,value);draft.phrases(list);}
-        else if(id.equals("template.sample"))sample=value;
+        else if(id.equals("template.sample")){
+            String visible=TemplateParser.visibleText(value);
+            if(!sample.equals(visible)){sample=visible;sampleMarks.clear();sampleFeedback="";}
+        }
         else if(id.startsWith("template.")){var r=rule();setRule(new MessageTemplate(r.id(),id.endsWith("name")?value:r.name(),r.kind(),id.endsWith("format")?value:r.format(),r.enabled()));}
         else draft.text(id,value);
     }
@@ -488,9 +501,20 @@ public final class ServerConfigPage {
     }
     private List<String> kindLabels(){return Arrays.stream(MessageTemplate.Kind.values()).map(k->t("kind.short."+k.name())).toList();}
     private List<String> fieldLabels(){return placeholderNames().stream().map(k->t("placeholder."+k)).toList();}
-    private List<UiLayout.Rect> fieldBoxes(float width){
+    private List<String> sampleActions(){
+        var actions=new ArrayList<>(TemplateParser.sampleFields(rule().kind()));
+        actions.add("generate");
+        return actions;
+    }
+    private String sampleActionLabel(String action){
+        if(action.equals("generate"))return t("sample.generate");
+        String label=t("sample.mark."+action);
+        return sampleMarks.containsKey(action)?"✓ "+label:label;
+    }
+    private List<UiLayout.Rect> fieldBoxes(float width){return fieldBoxes(width,fieldLabels());}
+    private List<UiLayout.Rect> fieldBoxes(float width,List<String> labels){
         var boxes=new ArrayList<UiLayout.Rect>();float x=0,y=0,gap=UiTokens.SETTINGS_ROW_GAP;
-        for(var label:fieldLabels()){
+        for(var label:labels){
             float w=Math.min(width,SettingsListAction.width(label));if(x>0&&x+w>width){x=0;y+=ACTION_H+gap;}
             boxes.add(new UiLayout.Rect(x,y,w,ACTION_H));x+=w+gap;
         }
@@ -519,7 +543,10 @@ public final class ServerConfigPage {
         return (invalid ? t("field_error") + " · " : "") + row.description();
     }
     private float textHeight(Row row,float width){return rowText(row,width).height();}
-    private String description(Row row){return (fieldError(row)?t("field_error")+" · ":"")+row.description();}
+    private String description(Row row){
+        if(row.kind()==Kind.SAMPLE_FIELDS && !sampleFeedback.isEmpty()) return sampleFeedback;
+        return (fieldError(row)?t("field_error")+" · ":"")+row.description();
+    }
     private float height(Row row,float width){
         float base=Math.max(UiTokens.SETTINGS_ROW_H,textHeight(row,width));
         return switch(row.kind()){
@@ -533,6 +560,10 @@ public final class ServerConfigPage {
             case PREVIEW->UiTokens.SETTINGS_ROW_PAD*2+previewLayout(null,0,0,width-UiTokens.SETTINGS_ROW_PAD*2);
             case TYPES->base+(3/columns(width-UiTokens.SETTINGS_ROW_PAD*2,kindLabels(),3))*(ACTION_H+UiTokens.SETTINGS_ROW_GAP);
             case FIELDS->base+fieldBoxes(width-UiTokens.SETTINGS_ROW_PAD*2).get(placeholderNames().size()-1).bottom()+UiTokens.SETTINGS_ROW_GAP;
+            case SAMPLE_FIELDS->{
+                var boxes=fieldBoxes(width-UiTokens.SETTINGS_ROW_PAD*2,sampleActions().stream().map(this::sampleActionLabel).toList());
+                yield base+boxes.get(boxes.size()-1).bottom()+UiTokens.SETTINGS_ROW_GAP;
+            }
             default->base;};
     }
     private boolean fieldError(String id){
@@ -565,9 +596,10 @@ public final class ServerConfigPage {
                 var candidates=new ArrayList<MessageTemplate>();
                 for(var candidate:rules)if(candidate==edited)candidates.add(new MessageTemplate(edited.id(),edited.name(),edited.kind(),edited.format(),true));else if(candidate.enabled())candidates.add(candidate);
                 boolean localRules=(config.chatTemplates!=null&&!config.chatTemplates.isEmpty())
-                        ||(config.whisperTemplates!=null&&!config.whisperTemplates.isEmpty());
+                        ||(config.whisperTemplates!=null&&!config.whisperTemplates.isEmpty())
+                        ||(config.outgoingWhisperTemplates!=null&&!config.outgoingWhisperTemplates.isEmpty());
                 var combined=com.atom.chat.chat.ChatTemplates.matchConfigured(visible,candidates,config.chatTemplates,
-                        config.whisperTemplates,localRules?com.atom.chat.chat.ChatPipeline.onlineNameCandidates():List.of());
+                        config.whisperTemplates,config.outgoingWhisperTemplates,localRules?com.atom.chat.chat.ChatPipeline.onlineNameCandidates():List.of());
                 if(combined.state()==TemplateParser.State.AMBIGUOUS)preview=combined;
             }
         }
@@ -867,7 +899,12 @@ public final class ServerConfigPage {
             for(var kind:MessageTemplate.Kind.values()){
                 var r=rule();var box=new UiLayout.Rect(left+(i%cols)*(w+UiTokens.SETTINGS_ROW_GAP),top+UiTokens.SETTINGS_ROW_GAP+(i/cols)*(ACTION_H+UiTokens.SETTINGS_ROW_GAP),w,ACTION_H);
                 button(canvas,"kind:"+kind,t("kind.short."+kind.name()),box,r.kind()==kind,false,enabled,
-                        ()->setRule(new MessageTemplate(r.id(),r.name(),kind,r.format(),r.enabled())),motion,clip,mx,my,dt);i++;
+                        ()->{
+                            if(r.kind()==kind)return;
+                            setRule(new MessageTemplate(r.id(),r.name(),kind,r.format(),r.enabled()));
+                            sampleMarks.keySet().retainAll(TemplateParser.sampleFields(kind));
+                            sampleFeedback="";
+                        },motion,clip,mx,my,dt);i++;
             }
             return;
         }
@@ -876,6 +913,16 @@ public final class ServerConfigPage {
             for(var name:placeholderNames()){
                 var local=boxes.get(i);var box=new UiLayout.Rect(left+local.x(),top+UiTokens.SETTINGS_ROW_GAP+local.y(),local.w(),local.h());
                 button(canvas,"placeholder:"+name,t("placeholder."+name),box,false,false,enabled,()->insertPlaceholder(name),motion,clip,mx,my,dt);i++;
+            }
+        }
+        if(row.kind()==Kind.SAMPLE_FIELDS){
+            var actions=sampleActions();
+            var boxes=fieldBoxes(width,actions.stream().map(this::sampleActionLabel).toList());
+            for(int i=0;i<actions.size();i++){
+                String action=actions.get(i);boolean generate=action.equals("generate");
+                var local=boxes.get(i);var box=new UiLayout.Rect(left+local.x(),top+UiTokens.SETTINGS_ROW_GAP+local.y(),local.w(),local.h());
+                button(canvas,"sample:"+action,sampleActionLabel(action),box,generate,false,enabled,
+                        generate?this::generateSampleTemplate:()->markSample(action),motion,clip,mx,my,dt);
             }
         }
     }
@@ -947,6 +994,29 @@ public final class ServerConfigPage {
     private void danger(Runnable action){
         confirmation.openDangerous(t("delete_title"),t("delete_hint"),host.label("atomchat.config.cancel"),t("delete"),action);
     }
+    private void markSample(String name){
+        var field=fields.get("template.sample");
+        var edit=field==null?null:field.edit;
+        if(edit==null||!edit.text().equals(sample)||edit.selected().isBlank()){
+            sampleFeedback=t("sample.select");return;
+        }
+        var span=new TemplateParser.Span(edit.start(),edit.end());
+        if(sampleMarks.entrySet().stream().anyMatch(entry->!entry.getKey().equals(name)
+                && entry.getValue().start()<span.end() && span.start()<entry.getValue().end())){
+            sampleFeedback=t("preview.reason.sample_selection");return;
+        }
+        sampleMarks.put(name,span);
+        edit.select(span.end(),false);
+        sampleFeedback=t("sample.marked").replace("{field}",t("sample.mark."+name));
+    }
+    private void generateSampleTemplate(){
+        var result=TemplateParser.fromSample(rule().kind(),sample,sampleMarks);
+        if(!result.error().isEmpty()){
+            sampleFeedback=t("preview.reason."+result.error());return;
+        }
+        change("template.format",result.format());
+        sampleFeedback=t("sample.generated");
+    }
     private void insertPlaceholder(String name){
         String id="template.format";var field=fields.get(id);if(field==null)return;
         blur();focused=id;field.focus(true);field.insert("{"+name+"}");change(id,field.edit.text());
@@ -1017,7 +1087,11 @@ public final class ServerConfigPage {
         if(hit.field()!=null) return null;
         if(hit.id()==null) return com.atom.chat.ui.input.ClickTarget.blocked();
         return new com.atom.chat.ui.input.ClickTarget(new PointerId(view,chip(),hit.id()),
-                () -> pressed=hit.group(),() -> pressed=null,() -> { blur(); hit.action().run(); });
+                () -> pressed=hit.group(),() -> pressed=null,() -> { blur(sampleMark(hit)); hit.action().run(); });
+    }
+
+    private boolean sampleMark(Hit hit){
+        return view==View.TEMPLATE && hit.id() instanceof String id && id.startsWith("sample:") && !id.equals("sample:generate");
     }
 
     private com.atom.chat.ui.input.ClickTarget pointerTarget(Object action,Runnable activate) {
@@ -1068,7 +1142,7 @@ public final class ServerConfigPage {
         if(!geometry.scrollViewport().contains(x,y)){blur();return true;}
         if(SettingsScrollbar.over(geometry.scrollViewport(),scroll,x,y)){scroll.beginDrag(y);return true;}
         for(int i=hits.size()-1;i>=0;i--){
-            var h=hits.get(i);if(!h.box().contains(x,y))continue;blur();
+            var h=hits.get(i);if(!h.box().contains(x,y))continue;blur(sampleMark(h));
             if(h.field()!=null){
                 focused=h.field();
                 if (hostingMountActive()) {

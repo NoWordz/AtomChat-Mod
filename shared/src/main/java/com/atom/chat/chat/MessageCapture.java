@@ -31,6 +31,19 @@ public final class MessageCapture {
         PENDING.set(new Pending(meta, System.currentTimeMillis()));
     }
 
+    /** Bind identity only to a single native HUD delivery, including cancelled calls. */
+    public static void deliver(SenderMeta meta, Runnable delivery) {
+        Pending previous = PENDING.get();
+        if (meta == null) PENDING.remove();
+        else set(meta);
+        try {
+            delivery.run();
+        } finally {
+            if (previous == null) PENDING.remove();
+            else PENDING.set(previous);
+        }
+    }
+
     /** @return the pending meta when fresh, otherwise clears and returns null. */
     public static SenderMeta consume() {
         Pending pending = PENDING.get();

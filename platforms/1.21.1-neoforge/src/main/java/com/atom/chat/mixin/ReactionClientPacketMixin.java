@@ -1,5 +1,6 @@
 package com.atom.chat.mixin;
 
+import com.atom.chat.chat.SystemChatDelivery;
 import com.atom.chat.net.ReactionPacketIdentity;
 import com.atom.chat.reaction.ReactionClient;
 import com.mojang.authlib.GameProfile;
@@ -27,7 +28,7 @@ public class ReactionClientPacketMixin {
         var fingerprint = ReactionPacketIdentity.of(packet, Minecraft.getInstance().level.registryAccess());
         try (var ignored = ReactionClient.incoming(fingerprint)) {
             com.atom.chat.net.CardCompanionClient.deliverConvertedShare(fingerprint, content,
-                    () -> handler.handleSystemMessage(content, false));
+                    () -> SystemChatDelivery.listen(content, () -> handler.handleSystemMessage(content, false)));
         }
     }
     @Redirect(method="handlePlayerChat",at=@At(value="INVOKE",target="Lnet/minecraft/client/multiplayer/chat/ChatListener;handlePlayerChatMessage(Lnet/minecraft/network/chat/PlayerChatMessage;Lcom/mojang/authlib/GameProfile;Lnet/minecraft/network/chat/ChatType$Bound;)V"))

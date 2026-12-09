@@ -9,6 +9,14 @@ class ServerTemplateRecognitionTest {
     @BeforeEach void config()throws Exception{configField=com.atom.chat.config.AtomChatConfig.class.getDeclaredField("instance");configField.setAccessible(true);previousConfig=configField.get(null);configField.set(null,new com.atom.chat.config.AtomChatConfig());}
     @AfterEach void clear()throws Exception{ServerTemplateStore.clear();SeenPlayers.clear();configField.set(null,previousConfig);}
     private void install(MessageTemplate.Kind kind,String format){assertTrue(ServerTemplateStore.install(List.of(new MessageTemplate("test","test",kind,format,true))));}
+    @Test void monitoringFallbackCannotReadAcrossTheConfiguredBodyBoundary() {
+        var line = Component.literal("[监听] Remote -> Local: hello");
+        var parsed = ServerTemplateRecognition.parse(line, null, "Observer", UUID.randomUUID(),
+                List.of("[{channel}] {sender} -> {message}"), List.of(), List.of());
+        assertFalse(parsed.system());
+        assertEquals("Local: hello", parsed.contentText());
+    }
+
     @Test void coldNameAndRichBodyRemainWithoutInventingIdentity(){
         install(MessageTemplate.Kind.PUBLIC,"[{channel}] {sender}: {message}");
         var line=Component.literal("[Global] Remote: ").append(Component.literal("hello").setStyle(Style.EMPTY.withBold(true)));
@@ -27,7 +35,9 @@ class ServerTemplateRecognitionTest {
         install(MessageTemplate.Kind.OUTGOING,"You -> {target}: {message}");UUID own=UUID.randomUUID(),remote=UUID.randomUUID();
         var recipient=new SenderMeta(remote,"Remote","Remote",null,false).withEvidence(IdentityEvidence.ENTITY);
         var meta=ServerTemplateRecognition.parse(Component.literal("You -> Remote: hi"),recipient,"Me",own);
-        assertFalse(meta.whisper());assertNull(meta.senderUuid());assertNull(meta.profileName());
+        assertWhisperUnconfirmed(meta);
+        assertNull(meta.senderUuid());
+        assertNull(meta.profileName());
         assertNull(SeenPlayers.findAccountUuid("Remote"));
     }
     @Test void bareCrossServerNameDoesNotBorrowALocallySeenIdentity(){
@@ -61,6 +71,14 @@ class ServerTemplateRecognitionTest {
         assertTrue(bubble.isIdentityUnknown());
         assertNull(bubble.getProfileName());
         assertEquals(parsed.contentText(),bubble.getContentText());
+    }
+
+    @Test void monitoringTranscriptWithNoAuthorProofKeepsTheSystemRoute(){
+        install(MessageTemplate.Kind.PUBLIC,"[{channel}] {display}: {message}");
+        var observed = Component.literal("[监听] Remote -> Local: hello");
+        var publicLine = Component.literal("[监听] Remote: Local -> someone");
+        assertTrue(ServerTemplateRecognition.parse(observed, null, "Observer", UUID.randomUUID()).system());
+        assertFalse(ServerTemplateRecognition.parse(publicLine, null, "Observer", UUID.randomUUID()).system());
     }
 
     @Test void declaredUuidWithoutIndependentEvidenceIsOnlyAHint(){
@@ -99,19 +117,23 @@ class ServerTemplateRecognitionTest {
     @Test void incomingTemplateNeedsMatchingDirectionAndLocalParticipation(){
         install(MessageTemplate.Kind.INCOMING,"[{sender} -> {target}] {message}");
         UUID self=UUID.randomUUID(), remote=UUID.randomUUID();
-        var verified=Component.literal("[").append(actor("Remote","Remote",remote)).append(" -> Self] hello");
-        assertTrue(ServerTemplateRecognition.parse(verified,null,"Self",self).whisper());
+        var verified=Component.literal("[").append(actor("Remote","Remote",remote)).append(" -> ").append(actor("Self", "Self", self)).append("] hello");
+        var incoming = ServerTemplateRecognition.parse(verified, null, "Self", self);
+        assertTrue(incoming.whisper());
+        assertEquals("Remote", incoming.whisperPartner());
+        assertEquals(remote, incoming.whisperPartnerUuid());
+        assertEquals(SenderMeta.WhisperDirection.INCOMING, incoming.whisperDirection());
         var wrongDirection=Component.literal("[").append(actor("Self","Self",self)).append(" -> Self] hello");
         assertTrue(ServerTemplateRecognition.parse(wrongDirection,null,"Self",self).system());
         install(MessageTemplate.Kind.INCOMING,"{sender}: {message}");
         var noConversation=Component.literal("").append(actor("Remote","Remote",remote)).append(": hello");
-        assertEquals(IdentityEvidence.UNKNOWN_TEMPLATE,ServerTemplateRecognition.parse(noConversation,null,"Self",self).evidence());
+        assertWhisperUnconfirmed(ServerTemplateRecognition.parse(noConversation,null,"Self",self));
         install(MessageTemplate.Kind.INCOMING,"{sender} whispers: {message}");
         var unspecifiedRecipient=Component.literal("").append(actor("Remote","Remote",remote)).append(" whispers: hello");
-        assertEquals(IdentityEvidence.UNKNOWN_TEMPLATE,ServerTemplateRecognition.parse(unspecifiedRecipient,null,"Self",self).evidence());
+        assertWhisperUnconfirmed(ServerTemplateRecognition.parse(unspecifiedRecipient,null,"Self",self));
         install(MessageTemplate.Kind.INCOMING,"{sender} whispers to you: {message}");
         var addressed=Component.literal("").append(actor("Remote","Remote",remote)).append(" whispers to you: hello");
-        assertTrue(ServerTemplateRecognition.parse(addressed,null,"Self",self).whisper());
+        assertWhisperUnconfirmed(ServerTemplateRecognition.parse(addressed,null,"Self",self));
     }
 
     @Test void configuredOutgoingWithBothActorSlotsCanCorrelateAUniqueSend(){
@@ -133,7 +155,7 @@ class ServerTemplateRecognitionTest {
         assertEquals("Actual",parsed.whisperPartner());
         assertEquals(receiver,parsed.whisperPartnerUuid());
         var bare=Component.translatable("commands.message.display.outgoing",Component.literal("Remote"),"hello");
-        assertTrue(PrivateChatParser.tryParse(bare,"Self",self).system());
+        assertWhisperUnconfirmed(PrivateChatParser.tryParse(bare,"Self",self));
     }
 
     @Test void trChatDefaultGlobalAndPrivateLayoutsAreDisplayOnlyWithoutPacketIdentity(){
@@ -145,10 +167,14 @@ class ServerTemplateRecognitionTest {
                 new MessageTemplate("sent","Send",MessageTemplate.Kind.OUTGOING,"[{sender} ➦ {target}] {message}",true))));
         for (String value : List.of("[Lobby] Self: same", "[Remote ➥ Self] same", "[Self ➦ Remote] same")) {
             var meta=ServerTemplateRecognition.parse(Component.literal(value),null,"Self",self);
-            assertEquals(IdentityEvidence.UNKNOWN_TEMPLATE,meta.evidence(),value);
-            assertEquals("same",meta.contentText());
-            assertFalse(meta.whisper());
-            assertNull(meta.senderUuid());
+            if (value.startsWith("[Lobby]")) {
+                assertEquals(IdentityEvidence.UNKNOWN_TEMPLATE, meta.evidence(), value);
+                assertFalse(meta.whisper(), value);
+            } else {
+                assertWhisperUnconfirmed(meta);
+            }
+            assertEquals("same", meta.contentText(), value);
+            assertNull(meta.senderUuid(), value);
         }
         assertNull(ServerTemplateRecognition.parse(Component.literal("Server: notice"),null,"Self",self));
     }
@@ -227,4 +253,32 @@ class ServerTemplateRecognitionTest {
         assertNotNull(twoSeparators);
         assertTrue(twoSeparators.system(), "two equally valid isolated delimiters must remain ambiguous");
     }
+    @Test
+    void visibleSignedWhisperMayRemoveDecorationWithoutErasingPacketIdentity() {
+        UUID author = UUID.randomUUID();
+        UUID receiver = UUID.randomUUID();
+        var original = PrivateChatParser.tryParse(Component.translatable("commands.message.display.incoming",
+                actor("Alice", "Alice", author), "before"), "Receiver", receiver);
+        var withoutHover = PrivateChatParser.tryParse(Component.translatable("commands.message.display.incoming",
+                Component.literal("Blue Fox"), "visible"), "Receiver", receiver);
+        var differentEntity = PrivateChatParser.tryParse(Component.translatable("commands.message.display.incoming",
+                actor("Bob", "Bob", UUID.randomUUID()), "visible"), "Receiver", receiver);
+
+        var accepted = PrivateChatParser.visibleAfterClientRewrite(original, withoutHover, author);
+        assertNotNull(accepted);
+        assertEquals(SenderMeta.WhisperDirection.INCOMING, accepted.whisperDirection());
+        assertEquals("Blue Fox", accepted.senderComponent().getString());
+        assertEquals("visible", accepted.contentComponent().getString());
+        assertNull(accepted.senderUuid());
+        assertNull(PrivateChatParser.visibleAfterClientRewrite(original, differentEntity, author));
+    }
+
+    private static void assertWhisperUnconfirmed(SenderMeta meta) {
+        assertNotNull(meta);
+        assertFalse(meta.system());
+        assertTrue(meta.whisper());
+        assertNull(meta.whisperPartner());
+        assertNull(meta.whisperPartnerUuid());
+    }
+
 }

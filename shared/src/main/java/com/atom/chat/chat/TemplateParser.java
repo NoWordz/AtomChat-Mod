@@ -83,7 +83,61 @@ public final class TemplateParser {
         Rule rule = compile(template.format(), template.kind(), false);
         if (!rule.error().isEmpty()) return result(State.INVALID, rule.error());
         if (template.validate() != null) return result(State.INVALID, "invalid_format");
-        return preview(rule, template.kind(), text, List.of(), Set.of());
+        return preview(rule, template.kind(), text, List.of(), Set.of(), false);
+    }
+
+    public record SampleDraft(String format, String error) {}
+
+    public static List<String> sampleFields(MessageTemplate.Kind kind) {
+        return kind == MessageTemplate.Kind.PUBLIC ? List.of("display", "message")
+                : List.of("display", "target", "message");
+    }
+
+    public static SampleDraft fromSample(MessageTemplate.Kind kind, String sample, Map<String, Span> marked) {
+        if (kind == null || sample == null || sample.length() > MAX_TEXT || !com.atom.chat.util.TextLimits.wellFormed(sample)) {
+            return new SampleDraft("", "input_limit");
+        }
+        var expected = sampleFields(kind);
+        if (!marked.keySet().containsAll(expected)) return new SampleDraft("", "sample_missing");
+        if (marked.size() != expected.size()) return new SampleDraft("", "sample_selection");
+        String visible = visibleText(sample);
+        Map<String, Span> visibleMarks = new LinkedHashMap<>();
+        for (var field : marked.entrySet()) {
+            var span = field.getValue();
+            if (span.start() < 0 || span.end() <= span.start() || span.end() > sample.length()) {
+                return new SampleDraft("", "sample_selection");
+            }
+            visibleMarks.put(field.getKey(), new Span(visibleOffset(sample, span.start()), visibleOffset(sample, span.end())));
+        }
+        var ordered = new ArrayList<>(visibleMarks.entrySet());
+        ordered.sort(java.util.Comparator.comparingInt(entry -> entry.getValue().start()));
+        var format = new StringBuilder();
+        int cursor = 0;
+        for (var field : ordered) {
+            var span = field.getValue();
+            if (span.start() < cursor || span.end() <= span.start()
+                    || !valid(field.getKey(), visible.substring(span.start(), span.end()))
+                    || visible.substring(span.start(), span.end()).isBlank()) {
+                return new SampleDraft("", "sample_selection");
+            }
+            format.append(visible, cursor, span.start()).append('{').append(field.getKey()).append('}');
+            cursor = span.end();
+        }
+        format.append(visible, cursor, visible.length());
+        String result = format.toString();
+        var validation = preview(new MessageTemplate("sample", "Sample", kind, result, true), visible);
+        if (validation.state() != State.MATCH) {
+            return new SampleDraft("", validation.error().isEmpty() ? "sample_selection" : validation.error());
+        }
+        return validation.match().spans().equals(visibleMarks) ? new SampleDraft(result, "")
+                : new SampleDraft("", "sample_selection");
+    }
+
+    private static int visibleOffset(String sample, int offset) {
+        var codes = LEGACY_COLOR.matcher(sample);
+        int visible = offset;
+        while (codes.find() && codes.start() < offset) visible -= Math.min(offset, codes.end()) - codes.start();
+        return visible;
     }
 
     public static String visibleText(String text) {
@@ -96,11 +150,16 @@ public final class TemplateParser {
 
     static Preview previewClient(String format, MessageTemplate.Kind kind, String text, Collection<String> names,
                                  Set<Span> standaloneSegments) {
-        return preview(compile(format, kind, true), kind, text, names, standaloneSegments);
+        return previewClient(format, kind, text, names, standaloneSegments, false);
+    }
+
+    static Preview previewClient(String format, MessageTemplate.Kind kind, String text, Collection<String> names,
+                                 Set<Span> standaloneSegments, boolean hasPrivateRoleValidation) {
+        return preview(compile(format, kind, true), kind, text, names, standaloneSegments, hasPrivateRoleValidation);
     }
 
     private static Preview preview(Rule rule, MessageTemplate.Kind kind, String text, Collection<String> names,
-                                   Set<Span> standaloneSegments) {
+                                   Set<Span> standaloneSegments, boolean hasPrivateRoleValidation) {
         if (!rule.error().isEmpty()) return result(State.INVALID, rule.error());
         if (text == null || text.length() > MAX_TEXT) return result(State.NO_MATCH, "input_limit");
         if (rule.legacy() && names.isEmpty()) return result(State.NO_MATCH, "");
@@ -109,7 +168,7 @@ public final class TemplateParser {
         walk(rule, kind, names, text, 0, 0, new LinkedHashMap<>(), new LinkedHashMap<>(), matches, budget, null, Set.of());
         if (budget[0] <= 0) return result(State.AMBIGUOUS, "input_limit");
         if (matches.size() > 1) {
-            String delimiter = standaloneSegments.isEmpty() ? null : displayBodyDelimiter(rule, kind);
+            String delimiter = standaloneSegments.isEmpty() ? null : bodyDelimiter(rule, kind, hasPrivateRoleValidation);
             if (delimiter != null) {
                 matches.clear();
                 walk(rule, kind, names, text, 0, 0, new LinkedHashMap<>(), new LinkedHashMap<>(), matches, budget,
@@ -121,11 +180,12 @@ public final class TemplateParser {
         return matches.isEmpty() ? result(State.NO_MATCH, "") : new Preview(State.MATCH, matches.get(0), "");
     }
 
-    private static String displayBodyDelimiter(Rule rule, MessageTemplate.Kind kind) {
-        if (kind != MessageTemplate.Kind.PUBLIC || rule.legacy() || rule.parts().size() < 3) return null;
-        if (rule.parts().stream().noneMatch(part -> "display".equals(part.field()))
-                || rule.parts().stream().anyMatch(part -> "sender".equals(part.field()) || "target".equals(part.field())))
-            return null;
+    private static String bodyDelimiter(Rule rule, MessageTemplate.Kind kind, boolean hasPrivateRoleValidation) {
+        if (rule.legacy() || rule.parts().size() < 3) return null;
+        if (kind != MessageTemplate.Kind.PUBLIC && !hasPrivateRoleValidation) return null;
+        if (kind == MessageTemplate.Kind.PUBLIC
+                && (rule.parts().stream().noneMatch(part -> "display".equals(part.field()))
+                    || rule.parts().stream().anyMatch(part -> "sender".equals(part.field()) || "target".equals(part.field())))) return null;
         var parts = rule.parts();
         if (!"message".equals(parts.get(parts.size() - 1).field())) return null;
         String delimiter = parts.get(parts.size() - 2).literal();
@@ -161,7 +221,7 @@ public final class TemplateParser {
         int max = switch (field) {
             case "message" -> MAX_TEXT;
             case "uuid" -> 36;
-            case "sender", "target", "prefix", "suffix" -> 32;
+            case "sender", "prefix", "suffix" -> 32;
             case "sep" -> 4;
             default -> 64;
         };
@@ -207,7 +267,7 @@ public final class TemplateParser {
     private static boolean valid(String field, String value) {
         return switch (field) {
             case "prefix", "suffix", "sep" -> true;
-            case "sender", "target" -> ACCOUNT.matcher(value).matches();
+            case "sender" -> ACCOUNT.matcher(value).matches();
             case "uuid" -> validUuid(value);
             default -> !value.isBlank();
         };
@@ -224,17 +284,18 @@ public final class TemplateParser {
     }
 
     public static Preview match(List<MessageTemplate> templates, String text) {
-        return match(templates, text, Set.of());
+        return match(templates, text, Set.of(), false);
     }
 
-    static Preview match(List<MessageTemplate> templates, String text, Set<Span> standaloneSegments) {
+    static Preview match(List<MessageTemplate> templates, String text, Set<Span> standaloneSegments,
+                         boolean hasPrivateRoleValidation) {
         Preview found = result(State.NO_MATCH, "");
         for (var template : templates) {
             if (!template.enabled()) continue;
             var parsed = preview(template, text);
             if ("split_conflict".equals(parsed.error()) && !standaloneSegments.isEmpty()) {
                 parsed = preview(compile(template.format(), template.kind(), false), template.kind(), text,
-                        List.of(), standaloneSegments);
+                        List.of(), standaloneSegments, hasPrivateRoleValidation);
             }
             found = combine(found, parsed);
             if (found.state() == State.AMBIGUOUS) break;

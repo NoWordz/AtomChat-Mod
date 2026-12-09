@@ -91,10 +91,9 @@
     "java": 17,
     "gradle": "8.8",
     "project": "platforms/1.20.1-fabric",
-    "buildable": false,
-    "local_candidate": true,
+    "buildable": true,
     "layers": ["official", "fabric"],
-    "note": "完整本地候选。与 Forge 1.20.1 复用面板与资源，使用配套的本地 AtomLib 0.8.0 输入。"
+    "note": "与 Forge 1.20.1 复用面板与资源，使用配套的固定 AtomLib 输入，通过 GitHub Release 分发。"
   },
 
   "1.20.1-neoforge": {

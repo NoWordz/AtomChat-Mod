@@ -62,7 +62,7 @@ class MarkdownIngressTest {
 
         var lookup = RegistryWrapper.WrapperLookup.of(java.util.stream.Stream.empty());
         var encode = ChatHistory.class.getDeclaredMethod("toEntry", ChatMessage.class,
-                RegistryWrapper.WrapperLookup.class, String.class);
+                RegistryWrapper.WrapperLookup.class, PlayerRef.class);
         var decode = ChatHistory.class.getDeclaredMethod("fromEntry", HistoryStore.Entry.class,
                 RegistryWrapper.WrapperLookup.class);
         encode.setAccessible(true);

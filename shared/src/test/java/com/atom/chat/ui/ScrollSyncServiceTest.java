@@ -26,6 +26,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -237,19 +238,20 @@ class ScrollSyncServiceTest {
         assertEquals(ConversationKeys.of(world()), replies.replyKeyForNav(world()));
         assertEquals(ConversationKeys.of(priv(ALICE)), replies.replyKeyForNav(priv(ALICE)));
 
-        // The rule is name-based, so two refs that differ only in UUID are one
-        // conversation for every store that files by it.
         PlayerRef sameName = PlayerRef.of(UUID.nameUUIDFromBytes("other".getBytes(StandardCharsets.UTF_8)), "Alice");
+        PlayerRef renamed = PlayerRef.of(ALICE.uuid(), "Alicia");
+        assertNotEquals(replies.replyKeyForNav(priv(ALICE)), replies.replyKeyForNav(priv(sameName)));
+        assertEquals(replies.replyKeyForNav(priv(ALICE)), replies.replyKeyForNav(priv(renamed)));
         Screen screen = new Screen();
         screen.page = AppPage.PRIVATE_CHAT;
         screen.partner = ALICE;
         ScrollSyncService service = new ScrollSyncService(screen);
-        assertSame(service.scrollForNav(priv(ALICE)), service.scrollForNav(priv(sameName)),
-                "the scroll controllers file them together");
+        assertNotSame(service.scrollForNav(priv(ALICE)), service.scrollForNav(priv(sameName)));
+        assertSame(service.scrollForNav(priv(ALICE)), service.scrollForNav(priv(renamed)));
 
         HistoryFoldStore folds = new HistoryFoldStore();
-        assertSame(folds.historyWindowForNav(priv(ALICE), 500),
-                folds.historyWindowForNav(priv(sameName), 500), "and so do the fold windows");
+        assertNotSame(folds.historyWindowForNav(priv(ALICE), 500), folds.historyWindowForNav(priv(sameName), 500));
+        assertSame(folds.historyWindowForNav(priv(ALICE), 500), folds.historyWindowForNav(priv(renamed), 500));
         assertSame(folds.historyWindowForNav(world(), 500), folds.historyWindowForNav(null, 500),
                 "a null page lands on the feed's window, which is what the strict form means");
     }

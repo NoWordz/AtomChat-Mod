@@ -53,7 +53,7 @@ public final class CardCompanionClient {
         if (!config.enabled || !config.shareCardsEnabled) return null;
         // NCR's decorated player message retains the sender's entity UUID. A name or plain text alone cannot claim the echo.
         var meta = ChatPipeline.structuredPlayerLine(component);
-        if (meta == null || meta.evidence() != IdentityEvidence.ENTITY) return null;
+        if (meta == null || !meta.publicEchoEligible() || meta.evidence() != IdentityEvidence.ENTITY) return null;
         var local = SHARES.takeLocal(meta.senderUuid(), meta.contentText(), now);
         if (local == null) return null;
         String profile = meta.profileName() == null ? meta.senderName() : meta.profileName();

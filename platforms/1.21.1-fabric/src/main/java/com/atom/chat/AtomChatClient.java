@@ -144,6 +144,9 @@ public class AtomChatClient implements ClientModInitializer {
             // Adopt the world key first so a saved history can be loaded before
             // join-time system lines start arriving.
             com.atom.chat.history.ChatHistory.onJoin(client);
+            if (client.player != null) {
+                com.atom.chat.compat.EmojifulNotice.showOnce(key -> client.player.sendMessage(net.minecraft.text.Text.translatable(key), false));
+            }
         com.atom.chat.chat.DraftSessionStore.reset();
         NotificationBanner.INSTANCE.reset();
             com.atom.chat.profile.ProfileSession.noteJoin();

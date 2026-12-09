@@ -1,6 +1,7 @@
 package com.atom.chat.compat;
 
 import com.atom.chat.AtomChat;
+import com.atom.chat.diagnostics.AtomChatLog;
 
 import java.lang.reflect.Method;
 
@@ -13,32 +14,36 @@ import java.lang.reflect.Method;
  * <p>The bridge mirrors the same effect by reflection: it calls
  * {@code MinecraftTextFieldWidget#setPreferredEnglishState(boolean)} on the
  * chat field whenever the text gains or loses its leading "/". Nothing
- * compiles against IMBlocker classes — when the mod is absent the lookup
- * fails once and this becomes a no-op.
+ * compiles against IMBlocker classes. The bridge looks up the interface
+ * implemented by the field and caches the result for its class.
  */
 public final class IMBlockerCompat {
     private IMBlockerCompat() {
     }
 
-    private static boolean resolved;
-    private static boolean available;
-    private static Method setPreferredEnglishState;
+    private static final String[] FIELD_INTERFACES = {
+            "io.github.reserveword.imblocker.common.gui.mc.MinecraftTextFieldWidget",
+            "io.github.reserveword.imblocker.common.gui.MinecraftTextFieldWidget"
+    };
 
-    private static void resolve() {
-        if (resolved) {
-            return;
+    private static final ClassValue<Method> COMMAND_MODE = new ClassValue<>() {
+        @Override
+        protected Method computeValue(Class<?> fieldType) {
+            for (String name : FIELD_INTERFACES) {
+                try {
+                    Class<?> fieldInterface = Class.forName(name, false, fieldType.getClassLoader());
+                    if (fieldInterface.isAssignableFrom(fieldType)) {
+                        return fieldInterface.getMethod("setPreferredEnglishState", boolean.class);
+                    }
+                } catch (ClassNotFoundException absent) {
+                    // Other IMBlocker versions use the other package.
+                } catch (ReflectiveOperationException | LinkageError error) {
+                    AtomChat.LOGGER.debug(AtomChatLog.message("compat", "IMBlocker interface lookup failed: {}"), error.toString());
+                }
+            }
+            return null;
         }
-        resolved = true;
-        try {
-            Class<?> iface = Class.forName(
-                    "io.github.reserveword.imblocker.common.gui.MinecraftTextFieldWidget");
-            setPreferredEnglishState = iface.getMethod("setPreferredEnglishState", boolean.class);
-            available = true;
-        } catch (Throwable t) {
-            // IMBlocker is not installed — degrade to no-op.
-            AtomChat.LOGGER.debug(com.atom.chat.diagnostics.AtomChatLog.message("compat", "IMBlocker not present, IME state sync disabled: {}"), t.toString());
-        }
-    }
+    };
 
     /**
      * Asks IMBlocker (if installed) to set the IME conversion state of the
@@ -46,14 +51,13 @@ public final class IMBlockerCompat {
      * when IMBlocker is absent or the call fails.
      */
     public static void setCommandMode(Object textField, boolean command) {
-        resolve();
-        if (!available || textField == null) {
-            return;
-        }
+        if (textField == null) return;
+        Method setPreferredEnglishState = COMMAND_MODE.get(textField.getClass());
+        if (setPreferredEnglishState == null) return;
         try {
             setPreferredEnglishState.invoke(textField, command);
-        } catch (Throwable t) {
-            AtomChat.LOGGER.debug(com.atom.chat.diagnostics.AtomChatLog.message("compat", "IMBlocker sync failed: {}"), t.toString());
+        } catch (ReflectiveOperationException | LinkageError error) {
+            AtomChat.LOGGER.debug(AtomChatLog.message("compat", "IMBlocker sync failed: {}"), error.toString());
         }
     }
 }

@@ -1,5 +1,37 @@
 # Changelog
 
+## v1.1.0
+
+**新增**
+
+- 服务端管理员可粘贴一条公聊或私聊样例，标记装饰名、正文与私聊收件人，生成保留原有空格及分隔符的可编辑模板。支持预览验证与现有的保存下发流程。
+- 安装 Emojiful 时会在进入游戏后显示本地语言提示。
+
+**修复**
+
+- 优先根据原版消息类型、可信作者组件和已验证的收发身份归类。改善 No Chat Reports、No Chat Restrictions 和 Chat Heads 组合下的消息归属、头像、昵称和本机回显。
+- 支持带空格的装饰名，并用已验证的对话方 UUID 恢复私聊历史。同名玩家换人时分开保留各自的会话。
+- 可信作者的公聊可使用箭头和方括号。真正的 TrChat 监听和收件人未确认的私聊保留原文，文字特征只在常规证据不足时使用。
+- 修复 Fabric 新旧 IMBlocker 接口的输入焦点和提交兼容问题，覆盖聊天、私聊与指令切换后的输入。
+- 修复 OpenGL 模糊绘制后视口恢复错误导致的闪烁，并在原生库下载中或失败时保留原版聊天，库就绪后可在同一进程恢复 AtomChat。
+- 移除启动时仅允许 Windows 的限制。Android 建议使用匹配游戏版本和加载器的 AtomLib 0.8.4 或更新版本，部分 Android 渲染器的进世界崩溃仍待复验。
+
+----
+
+**Added**
+
+- Admins can paste a public or private chat sample and mark the display name, body, and private recipient to generate an editable template that preserves spacing and separators. The existing preview, save, and distribution flow validates and applies the result.
+- Show a localized notice on world join when Emojiful is installed.
+
+**Fixed**
+
+- Prioritize vanilla message types, trusted author components, and verified conversation roles. Improve attribution, avatars, display names, and outgoing echo handling with No Chat Reports, No Chat Restrictions, and Chat Heads.
+- Support spaces in display names and restore private chat history using verified partner UUIDs. Keep conversations separate when different players use the same name.
+- Allow arrows and brackets in public chat with a trusted author. Preserve the original text of TrChat spy messages and private messages with unverified recipients. Text patterns apply only when the usual evidence is insufficient.
+- Fix focus and text commits with old and new IMBlocker interfaces on Fabric, including after switching between chat, whispers, and commands.
+- Fix flickering caused by an OpenGL blur pass leaving the viewport in the wrong state. Keep vanilla chat available during native downloads or failures and restore AtomChat once the libraries are ready in the same process.
+- Remove the Windows-only startup restriction. Use AtomLib 0.8.4 or later for the matching Minecraft version and loader on Android. World rendering crashes on some Android renderers still need retesting.
+
 ## v1.0.0-Preview.r4
 
 > Android 模拟器的原生库自动下载、失败回退和同进程重试已通过；Krypton Wrapper 下进入世界仍会原生崩溃，Android 渲染兼容尚未通过验收。

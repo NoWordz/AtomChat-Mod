@@ -79,6 +79,41 @@ class HistoryPrependStoreTest {
         assertEquals(2, PrivateChatStore.unread(bob));
     }
 
+    @Test void lateUuidOnlyHistoryJoinsTheNamedConversationAndDoesNotFollowNameReuse() {
+        UUID identity = UUID.randomUUID();
+        var unnamed = PlayerRef.of(identity, null);
+        var previous = PlayerRef.of(identity, "Alice");
+        var renamed = PlayerRef.of(identity, "Alicia");
+        var newOwner = PlayerRef.of(UUID.randomUUID(), "Alice");
+        var old = message("old identity");
+        var live = message("renamed identity");
+        var separate = message("new account with the previous name");
+
+        PrivateChatStore.addIncoming(renamed, live);
+        PrivateChatStore.prependLoaded(unnamed, List.of(old));
+        PrivateChatStore.prependLoaded(newOwner, List.of(separate));
+
+        assertEquals(List.of(old, live), PrivateChatStore.messages(renamed));
+        assertEquals(List.of(old, live), PrivateChatStore.messages(previous));
+        assertEquals(List.of(separate), PrivateChatStore.messages(newOwner));
+        assertEquals(2, PrivateChatStore.knownPartners().size());
+        assertEquals("Alicia", PrivateChatStore.knownPartners().stream()
+                .filter(peer -> identity.equals(peer.uuid())).findFirst().orElseThrow().realName());
+    }
+
+    @Test void unresolvedLegacyNameDoesNotMergeWithAnOpenUuidConversation() {
+        var nameOnly = PlayerRef.of(null, "Alice");
+        var identified = PlayerRef.of(UUID.randomUUID(), "Alice");
+        var unresolved = message("name-only history");
+        var ownHistory = message("verified peer history");
+        PrivateChatStore.setActive(identified);
+        PrivateChatStore.prependLoaded(identified, List.of(ownHistory));
+        PrivateChatStore.prependLoaded(nameOnly, List.of(unresolved));
+        assertEquals(List.of(ownHistory), PrivateChatStore.rawMessages(identified));
+        assertEquals(List.of(unresolved), PrivateChatStore.rawMessages(nameOnly));
+        assertEquals(2, PrivateChatStore.knownPartners().size());
+    }
+
     @Test void capsDiscardOldestLoadedRowsAndRetainAllNewerLiveRows() {
         List<ChatMessage> loaded = new ArrayList<>();
         for (int i = 0; i < 500; i++) loaded.add(message("old " + i));

@@ -154,7 +154,9 @@ public final class SkiaGraphics {
     }
     /** The HUD owns the new surface. The bridge surface and context stay inside this paint. */
     Surface createInkSurface(int width, int height) {
-        return createInkSurface(requireSurface(), width, height);
+        // On the 26.2 OpenGL path nested GPU ink surfaces can corrupt the glyphs.
+        // A null factory result uses the HUD's CPU raster cache.
+        return MinecraftRenderBridge.usesVulkan() ? createInkSurface(requireSurface(), width, height) : null;
     }
 
     static Surface createInkSurface(Surface target, int width, int height) {
@@ -168,8 +170,9 @@ public final class SkiaGraphics {
         }
     }
 
-    /** A wrapper replacement invalidates HUD textures, including after a GL context rebuild. */
+    /** A wrapper replacement invalidates GPU ink; CPU snapshots do not belong to a context. */
     long inkGeneration() {
+        if (!MinecraftRenderBridge.usesVulkan()) return 0L;
         Surface surface = requireSurface();
         if (lastInkSurface == null || lastInkSurface.get() != surface) {
             lastInkSurface = new java.lang.ref.WeakReference<>(surface);

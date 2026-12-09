@@ -255,6 +255,8 @@ public class AtomChatConfig {
      * lines (plugin-reformatted {@code /msg}) into the private panel.
      */
     public java.util.List<String> whisperTemplates = new java.util.ArrayList<>();
+    /** Client-side outgoing templates, for example [{display} ➦ {target}] {message}. */
+    public java.util.List<String> outgoingWhisperTemplates = new java.util.ArrayList<>();
     /**
      * Teleport command for the avatar/player menu: {@code auto} (probe the
      * server command tree for a tpa-family command, fall back on failure),
@@ -694,7 +696,7 @@ public class AtomChatConfig {
                 obj.remove("worldFeedFilter");
             }
         }
-        for (String key : java.util.List.of("chatTemplates", "whisperTemplates")) {
+        for (String key : java.util.List.of("chatTemplates", "whisperTemplates", "outgoingWhisperTemplates")) {
             var value = obj.get(key);
             if (value == null) continue;
             if (!value.isJsonArray()) {

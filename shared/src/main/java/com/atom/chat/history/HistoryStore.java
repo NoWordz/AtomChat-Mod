@@ -1,6 +1,7 @@
 package com.atom.chat.history;
 
 import com.atom.chat.chat.RecognitionServerKey;
+import com.atom.chat.chat.PlayerRef;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -10,6 +11,12 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * Chat-history persistence: world key, file path and JSONL line format.
@@ -102,6 +109,7 @@ public final class HistoryStore {
         public final boolean priv;
         /** Private channel partner: UUID string when known, otherwise the name. */
         public final String peer;
+        public final String peerName;
         public final boolean own;
         public final boolean system;
         public final String quoteName;
@@ -134,6 +142,15 @@ public final class HistoryStore {
                      String quoteName, String quoteText, String senderUuid, String senderName,
                      String profileName, String contentText, String componentJson,
                      String senderComponentJson, String bodyComponentJson, com.atom.chat.chat.NativeMessageMeta metadata) {
+            this(timestamp, priv, peer, own, system, quoteName, quoteText, senderUuid, senderName, profileName,
+                    contentText, componentJson, senderComponentJson, bodyComponentJson, metadata, null);
+        }
+
+        public Entry(long timestamp, boolean priv, String peer, boolean own, boolean system,
+                     String quoteName, String quoteText, String senderUuid, String senderName,
+                     String profileName, String contentText, String componentJson,
+                     String senderComponentJson, String bodyComponentJson, com.atom.chat.chat.NativeMessageMeta metadata,
+                     String peerName) {
             nativeMeta=(metadata==null?com.atom.chat.chat.NativeMessageMeta.UNKNOWN:metadata).persisted();
             if(nativeMeta.deleted()) {
                 quoteName=null;quoteText=null;contentText=com.atom.chat.chat.NativeMessageMeta.DELETED_TEXT;
@@ -143,6 +160,7 @@ public final class HistoryStore {
             this.timestamp = timestamp;
             this.priv = priv;
             this.peer = peer;
+            this.peerName = peerName;
             this.own = own;
             this.system = system;
             this.quoteName = quoteName;
@@ -159,7 +177,47 @@ public final class HistoryStore {
 
     public static Entry deleted(Entry e) {
         return new Entry(e.timestamp,e.priv,e.peer,e.own,e.system,null,null,e.senderUuid,e.senderName,e.profileName,
-                null,null,e.senderComponentJson,null,e.nativeMeta.asDeleted());
+                null,null,e.senderComponentJson,null,e.nativeMeta.asDeleted(),e.peerName);
+    }
+
+    /** Historical accounts for rows that already carry a peer UUID. */
+    public static Map<UUID, String> peerNames(List<Entry> entries) {
+        var byUuid = new HashMap<UUID, String>();
+        var conflictingUuids = new HashSet<UUID>();
+        for (Entry entry : entries) {
+            if (entry.priv) rememberPeerName(byUuid, conflictingUuids, parseUuid(entry.peer), entry.peerName);
+            if (!entry.system) rememberPeerName(byUuid, conflictingUuids, parseUuid(entry.senderUuid), entry.profileName);
+        }
+        conflictingUuids.forEach(byUuid::remove);
+        return Map.copyOf(byUuid);
+    }
+
+    private static void rememberPeerName(Map<UUID, String> byUuid, Set<UUID> conflictingUuids, UUID uuid, String name) {
+        if (uuid == null || !validAccount(name)) return;
+        String previousName = byUuid.putIfAbsent(uuid, name);
+        if (previousName != null && !previousName.equalsIgnoreCase(name)) conflictingUuids.add(uuid);
+    }
+
+    public static PlayerRef partner(Entry entry, Map<UUID, String> names) {
+        if (entry.peer == null || entry.peer.isBlank()) return null;
+        UUID uuid = parseUuid(entry.peer);
+        // A name alone cannot prove who owned it when an older message was sent.
+        return uuid == null ? PlayerRef.of(null, entry.peer) : PlayerRef.of(uuid, names.get(uuid));
+    }
+
+    private static boolean validAccount(String value) {
+        return value != null && value.matches("[A-Za-z0-9_]{1,16}");
+    }
+
+    private static UUID parseUuid(String value) {
+        if (value == null) return null;
+        try {
+            UUID uuid = UUID.fromString(value);
+            return uuid.toString().equalsIgnoreCase(value)
+                    && (uuid.getMostSignificantBits() != 0 || uuid.getLeastSignificantBits() != 0) ? uuid : null;
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
     }
 
     public static String toLine(Entry e) {
@@ -179,6 +237,7 @@ public final class HistoryStore {
         if (e.peer != null) {
             o.addProperty("peer", e.peer);
         }
+        if (e.peerName != null) o.addProperty("peerName", e.peerName);
         o.addProperty("own", e.own);
         o.addProperty("sys", e.system);
         if (e.quoteName != null) {
@@ -224,6 +283,9 @@ public final class HistoryStore {
             long ts = o.get("ts").getAsLong();
             boolean priv = o.has("ch") && CHANNEL_PRIVATE.equals(o.get("ch").getAsString());
             String peer = o.has("peer") ? o.get("peer").getAsString() : null;
+            var peerNameValue = o.get("peerName");
+            String peerName = peerNameValue != null && peerNameValue.isJsonPrimitive()
+                    && peerNameValue.getAsJsonPrimitive().isString() ? peerNameValue.getAsString() : null;
             boolean own = o.has("own") && o.get("own").getAsBoolean();
             boolean system = o.has("sys") && o.get("sys").getAsBoolean();
             String qn = o.has("qn") ? o.get("qn").getAsString() : null;
@@ -237,7 +299,7 @@ public final class HistoryStore {
             String bodyComp = o.has("bodyComp") ? o.get("bodyComp").toString() : null;
             var metadata=readNativeMeta(o);
             return new Entry(ts, priv, peer, own, system, qn, qt, uuid, sender, profile, content, comp,
-                    senderComp, bodyComp,metadata);
+                    senderComp, bodyComp,metadata,peerName);
         } catch (Exception e) {
             return null;
         }

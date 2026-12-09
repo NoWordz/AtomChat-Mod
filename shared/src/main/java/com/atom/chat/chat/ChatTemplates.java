@@ -35,19 +35,37 @@ public final class ChatTemplates {
     static TemplateParser.Preview matchConfigured(String visible, List<MessageTemplate> server,
                                                    List<String> publicFormats, List<String> privateFormats,
                                                    Collection<String> knownNames, Set<TemplateParser.Span> standaloneSegments) {
-        var found = TemplateParser.match(server, visible, standaloneSegments);
+        return matchConfigured(visible, server, publicFormats, privateFormats, List.of(), knownNames, standaloneSegments, false);
+    }
+
+    public static TemplateParser.Preview matchConfigured(String visible, List<MessageTemplate> server,
+                                                          List<String> publicFormats, List<String> privateFormats,
+                                                          List<String> outgoingFormats, Collection<String> knownNames) {
+        return matchConfigured(visible, server, publicFormats, privateFormats, outgoingFormats, knownNames, Set.of(), false);
+    }
+
+    static TemplateParser.Preview matchConfigured(String visible, List<MessageTemplate> server,
+                                                   List<String> publicFormats, List<String> privateFormats,
+                                                   List<String> outgoingFormats, Collection<String> knownNames,
+                                                   Set<TemplateParser.Span> standaloneSegments,
+                                                   boolean hasPrivateRoleValidation) {
+        var found = TemplateParser.match(server, visible, standaloneSegments, hasPrivateRoleValidation);
         found = TemplateParser.combine(found, matchRules(visible, publicFormats, knownNames, MessageTemplate.Kind.PUBLIC,
-                standaloneSegments));
-        return TemplateParser.combine(found, matchRules(visible, privateFormats, knownNames, MessageTemplate.Kind.INCOMING));
+                standaloneSegments, false));
+        found = TemplateParser.combine(found, matchRules(visible, privateFormats, knownNames, MessageTemplate.Kind.INCOMING,
+                standaloneSegments, hasPrivateRoleValidation));
+        return TemplateParser.combine(found, matchRules(visible, outgoingFormats, knownNames, MessageTemplate.Kind.OUTGOING,
+                standaloneSegments, hasPrivateRoleValidation));
     }
 
     static TemplateParser.Preview matchRules(String line, List<String> formats, Collection<String> knownNames,
                                              MessageTemplate.Kind kind) {
-        return matchRules(line, formats, knownNames, kind, Set.of());
+        return matchRules(line, formats, knownNames, kind, Set.of(), false);
     }
 
     private static TemplateParser.Preview matchRules(String line, List<String> formats, Collection<String> knownNames,
-                                                      MessageTemplate.Kind kind, Set<TemplateParser.Span> standaloneSegments) {
+                                                      MessageTemplate.Kind kind, Set<TemplateParser.Span> standaloneSegments,
+                                                      boolean hasPrivateRoleValidation) {
         var found = TemplateParser.result(TemplateParser.State.NO_MATCH, "");
         if (formats == null) return found;
         if (formats.size() > 64) {
@@ -56,7 +74,7 @@ public final class ChatTemplates {
         }
         var names = knownNames == null ? List.<String>of() : knownNames;
         for (int i = 0; i < formats.size(); i++) {
-            var preview = TemplateParser.previewClient(formats.get(i), kind, line, names, standaloneSegments);
+            var preview = TemplateParser.previewClient(formats.get(i), kind, line, names, standaloneSegments, hasPrivateRoleValidation);
             if (preview.state() == TemplateParser.State.INVALID) {
                 warn(kind + "[" + i + "]: " + preview.error());
                 continue;

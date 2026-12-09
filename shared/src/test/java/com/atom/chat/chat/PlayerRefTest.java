@@ -1,6 +1,8 @@
 package com.atom.chat.chat;
 
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -13,14 +15,24 @@ class PlayerRefTest {
     }
 
     @Test
-    void nameIsTheConversationKey() {
+    void aKnownUuidDistinguishesNameReuseAndSurvivesRename() {
         UUID uuid = UUID.randomUUID();
         PlayerRef a = new PlayerRef(uuid, "Steve");
         PlayerRef b = new PlayerRef(null, "Steve");
-        assertEquals(a.key(), b.key());
-        assertEquals(a, b);
-        assertEquals(a, new PlayerRef(uuid, "Steve"));
-        assertNotEquals(a, new PlayerRef(uuid, "Steve2"));
+        assertNotEquals(a.key(), b.key());
+        assertNotEquals(a, b);
+        assertEquals(a, new PlayerRef(uuid, "Steve2"));
+        assertNotEquals(a, new PlayerRef(UUID.randomUUID(), "Steve"));
+    }
+
+    @Test
+    void commandRecipientUsesCurrentAccountAndNeverBorrowsAReusedName() {
+        var original = PlayerRef.of(UUID.randomUUID(), "Steve");
+        var newOwner = PlayerRef.of(UUID.randomUUID(), "Steve");
+        var renamed = PlayerRef.of(original.uuid(), "Steve2");
+        assertEquals("Steve2", original.online(List.of(newOwner, renamed), PlayerRef::uuid, PlayerRef::realName).realName());
+        assertNull(original.online(List.of(newOwner), PlayerRef::uuid, PlayerRef::realName));
+        assertNull(PlayerRef.of(null, null).online(List.of(newOwner), PlayerRef::uuid, PlayerRef::realName));
     }
 
     @Test

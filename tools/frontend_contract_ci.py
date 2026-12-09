@@ -32,7 +32,7 @@ def route_jobs(targets, *, include_server_candidates=False, windows_settings_onl
     for target in targets:
         if windows_settings_only and target["target"] not in WINDOWS_TARGETS:
             continue
-        if target.get("local_candidate"):
+        if target["target"] == "1.20.1-fabric":
             builds.append(dict(target, mode="fabric-1201-validation", runner="windows-2025"))
             continue
         if target.get("server_candidate"):

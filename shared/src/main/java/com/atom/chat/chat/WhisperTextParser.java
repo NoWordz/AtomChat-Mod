@@ -42,8 +42,11 @@ public final class WhisperTextParser {
     private static final Pattern CMI_SENT =
             Pattern.compile("^\\[/msg sent -> \\[?(.{1,64}?)\\]?\\]\\s*[:：]?\\s*(.+)$");
     /** EssentialsX default: "[Steve -> me] hi" (bracketed arrow, colon optional). */
-    private static final Pattern ARROW_BRACKETED = Pattern.compile(
-            "^\\[(.{1,48}?)\\s*" + ARROW + "\\s*(.{1,48}?)\\]\\s*[:：]?\\s*(.+)$");
+    private static final String BRACKET_ARROW = "(?:" + ARROW + "|➥|➦)";
+    private static final Pattern BRACKET_DELIMITER = Pattern.compile(BRACKET_ARROW);
+    private static final String BRACKETED_PARTIES = "\\[(.{1,48}?)\\s*" + BRACKET_ARROW + "\\s*(.{1,48}?)\\]";
+    private static final Pattern ARROW_BRACKETED =
+            Pattern.compile("^" + BRACKETED_PARTIES + "\\s*[:：]?\\s*(.+)$");
     /** DeluxeChat style: "Steve -> You : hi" (unbracketed arrow requires a colon). */
     private static final Pattern ARROW_COLON = Pattern.compile(
             "^(.{1,32}?)\\s*" + ARROW + "\\s*(.{1,32}?)\\s*[:：]\\s*(.+)$");
@@ -62,6 +65,13 @@ public final class WhisperTextParser {
         return line != null && SPY_PREFIX.matcher(TemplateParser.visibleText(line).stripLeading()).find();
     }
 
+    /** Last-resort recognition of the two named parties in a monitoring transcript. */
+    public static boolean isSpyTranscript(String line) {
+        if (line == null) return false;
+        String visible = TemplateParser.visibleText(line).stripLeading();
+        return SPY_PREFIX.matcher(visible).find() && THIRD_PARTY_COLON.matcher(visible).find();
+    }
+
     static boolean hasLiteralYouSender(String text) {
         return YOU_SENDER.matcher(text.stripLeading()).find();
     }
@@ -78,6 +88,37 @@ public final class WhisperTextParser {
         String from = cleanSide(parties.group(1));
         String to = cleanSide(parties.group(2));
         return from != null && to != null && !isOwnSide(from, ownProfile) && isOwnSide(to, ownProfile);
+    }
+
+    public static boolean isExplicitPrivateEnvelope(String line) {
+        if (line == null) return false;
+        String text = TemplateParser.visibleText(line).stripLeading();
+        if (isSpyTranscript(text)) return true;
+        if (!text.startsWith("[")) return false;
+        var delimiters = BRACKET_DELIMITER.matcher(text);
+        int next = delimiters.find() ? delimiters.start() : -1;
+        int beforeArrow = -1;
+        int afterArrow = -1;
+        int depth = 0;
+        for (int i = 0; i < text.length(); i++) {
+            if (i == next) {
+                // A rank or nickname can contain its own bracketed label and arrow.
+                if (depth == 1 && beforeArrow < 0) {
+                    beforeArrow = i;
+                    afterArrow = delimiters.end();
+                }
+                next = delimiters.find() ? delimiters.start() : -1;
+            }
+            char ch = text.charAt(i);
+            if (ch == '[') depth++;
+            else if (ch == ']' && --depth == 0) {
+                if (beforeArrow <= 1 || afterArrow >= i || text.substring(i + 1).isBlank()) return false;
+                String sender = text.substring(1, beforeArrow).strip();
+                String target = text.substring(afterArrow, i).strip();
+                return !sender.isEmpty() && sender.length() <= 48 && !target.isEmpty() && target.length() <= 48;
+            }
+        }
+        return false;
     }
 
     public static boolean isThirdPartyEnvelope(String line, String ownProfile) {

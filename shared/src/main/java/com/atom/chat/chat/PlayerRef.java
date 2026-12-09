@@ -3,6 +3,7 @@ package com.atom.chat.chat;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * Stable reference to a chat partner. UUID wins when known (online/captured
@@ -21,13 +22,24 @@ public record PlayerRef(UUID uuid, String name) {
         return new PlayerRef(uuid, name);
     }
 
-    /**
-     * A key safe for maps/lists. Real name is the stable conversation key for
-     * v0.1.5: online entries carry a UUID while outgoing /msg echoes are parsed
-     * from text and may only know the name, and those must land in the same
-     * conversation. UUID remains available for skins and future identity work.
-     */
+    /** Resolve the actual command name from this connection's roster. */
+    public <T> PlayerRef online(Iterable<T> roster, Function<T, UUID> playerUuid, Function<T, String> playerName) {
+        PlayerRef found = null;
+        for (T player : roster) {
+            UUID observedUuid = playerUuid.apply(player);
+            String observedName = playerName.apply(player);
+            boolean match = uuid != null ? uuid.equals(observedUuid) : name != null && name.equalsIgnoreCase(observedName);
+            if (!match || observedName == null || observedName.isBlank()) continue;
+            if (found != null && (!Objects.equals(found.uuid(), observedUuid)
+                    || !found.realName().equalsIgnoreCase(observedName))) return null;
+            found = PlayerRef.of(observedUuid, observedName);
+        }
+        return found;
+    }
+
+    /** UUID is the stable conversation key, with a case-insensitive fallback for name-only references. */
     public String key() {
+        if (uuid != null) return "u:" + uuid;
         String n = name == null ? "" : name.toLowerCase(Locale.ROOT);
         return "n:" + n;
     }

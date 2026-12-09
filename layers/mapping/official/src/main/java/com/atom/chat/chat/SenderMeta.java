@@ -1,8 +1,7 @@
 package com.atom.chat.chat;
 
-import net.minecraft.network.chat.Component;
-
 import java.util.UUID;
+import net.minecraft.network.chat.Component;
 
 /**
  * Structured identity captured at the MessageHandler channel level, before
@@ -31,7 +30,15 @@ public record SenderMeta(UUID senderUuid, String senderName, String profileName,
                          String contentText, boolean system, boolean whisper,
                          String whisperPartner, Component senderComponent,
                          Component contentComponent, IdentityEvidence evidence, String originalContent,
-                         UUID whisperPartnerUuid) {
+                         UUID whisperPartnerUuid, boolean publicEchoEligible, WhisperDirection whisperDirection) {
+    public enum WhisperDirection { UNKNOWN, INCOMING, OUTGOING }
+    public SenderMeta(UUID uuid, String sender, String profile, String content, boolean system,
+                      boolean whisper, String partner, Component senderComponent, Component contentComponent,
+                      IdentityEvidence evidence, String originalContent, UUID whisperPartnerUuid) {
+        this(uuid, sender, profile, content, system, whisper, partner, senderComponent, contentComponent,
+                evidence, originalContent, whisperPartnerUuid, false, WhisperDirection.UNKNOWN);
+    }
+
     public SenderMeta(UUID uuid, String sender, String profile, String content, boolean system,
                       boolean whisper, String partner, Component senderComponent, Component contentComponent,
                       IdentityEvidence evidence, String originalContent) {
@@ -44,12 +51,23 @@ public record SenderMeta(UUID senderUuid, String senderName, String profileName,
     }
     public SenderMeta withOriginalContent(String original) {
         return new SenderMeta(senderUuid, senderName, profileName, contentText, system, whisper,
-                whisperPartner, senderComponent, contentComponent, evidence, original, whisperPartnerUuid);
+                whisperPartner, senderComponent, contentComponent, evidence, original, whisperPartnerUuid, publicEchoEligible, whisperDirection);
     }
     public SenderMeta withEvidence(IdentityEvidence source) {
         return new SenderMeta(senderUuid, senderName, profileName, contentText, system, whisper,
-                whisperPartner, senderComponent, contentComponent, source, originalContent, whisperPartnerUuid);
+                whisperPartner, senderComponent, contentComponent, source, originalContent, whisperPartnerUuid, publicEchoEligible, whisperDirection);
     }
+    public SenderMeta withPublicEchoEligible(boolean eligible) {
+        return new SenderMeta(senderUuid, senderName, profileName, contentText, system, whisper,
+                whisperPartner, senderComponent, contentComponent, evidence, originalContent, whisperPartnerUuid, eligible, whisperDirection);
+    }
+
+    public SenderMeta withWhisperDirection(WhisperDirection direction) {
+        return new SenderMeta(senderUuid, senderName, profileName, contentText, system, whisper,
+                whisperPartner, senderComponent, contentComponent, evidence, originalContent,
+                whisperPartnerUuid, publicEchoEligible, direction);
+    }
+
     public SenderMeta {
         evidence = evidence == null ? IdentityEvidence.TEXT : evidence;
         senderUuid = senderUuid != null && senderUuid.equals(NIL_UUID) ? null : senderUuid;

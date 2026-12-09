@@ -54,6 +54,20 @@ public final class ChatPipeline {
                 && ChatClassifier.classifyByKey(message) == ChatClassifier.Route.UNKNOWN;
     }
 
+    public static boolean isNativePublicEcho(net.minecraft.network.chat.ChatType.Bound bound) {
+        Object type = bound.chatType();
+        if (type instanceof net.minecraft.network.chat.ChatType direct) {
+            return "chat.type.text".equals(direct.chat().translationKey());
+        }
+        if (type instanceof net.minecraft.core.Holder<?> entry
+                && entry.value() instanceof net.minecraft.network.chat.ChatType registered) {
+            String translation = registered.chat().translationKey();
+            return "chat.type.text".equals(translation)
+                    || "%s".equals(translation) && entry.is(net.minecraft.resources.ResourceLocation.tryParse("minecraft:raw"));
+        }
+        return false;
+    }
+
     /** A name-only renderer slot (Paper RAW) can contain the entire visible line. */
     public static SenderMeta nativePublicLine(Component visible, Component sender, Component body, UUID uuid, String account) {
         if (sender == null || !visible.getString().equals(sender.getString())) {
@@ -104,7 +118,7 @@ public final class ChatPipeline {
         Component body = offset + nested.length() == whole.length() ? parsed.contentComponent()
                 : parsed.contentComponent().copy().append(ComponentIdentity.slice(message, offset + nested.length(), whole.length()));
         return new SenderMeta(parsed.senderUuid(), label.getString(), parsed.profileName(),
-                body.getString(), false, label, body).withEvidence(parsed.evidence());
+                body.getString(), false, label, body).withEvidence(parsed.evidence()).withPublicEchoEligible(parsed.publicEchoEligible());
     }
 
     private static void collectPlayerWrappers(Component node, java.util.List<Component> out, int depth, net.minecraft.network.chat.Style parent) {
@@ -146,7 +160,8 @@ public final class ChatPipeline {
         UUID uuid = identity.evidence() == IdentityEvidence.ENTITY ? identity.uuid() : null;
         String profile = identity.account() != null ? identity.account() : ChatClassifier.profileName(uuid);
         return new SenderMeta(uuid, display, profile, body.getString(), false, name, body)
-                .withEvidence(identity.evidence() == IdentityEvidence.ENTITY ? IdentityEvidence.ENTITY : IdentityEvidence.TRANSLATION);
+                .withEvidence(identity.evidence() == IdentityEvidence.ENTITY ? IdentityEvidence.ENTITY : IdentityEvidence.TRANSLATION)
+                .withPublicEchoEligible("chat.type.text".equals(key));
     }
 
     public static SenderMeta learnedPlayerLine(Component message) {

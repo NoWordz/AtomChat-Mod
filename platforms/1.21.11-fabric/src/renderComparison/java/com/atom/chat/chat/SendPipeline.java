@@ -174,6 +174,12 @@ public final class SendPipeline {
         }
         Minecraft client = host.client();
         boolean command = normalized.startsWith("/");
+        if (client.player == null) return;
+        if (!command) {
+            target = target.online(client.player.connection.getOnlinePlayers(),
+                    entry -> entry.getProfile().id(), entry -> entry.getProfile().name());
+            if (target == null || BlockList.isBlocked(target)) return;
+        }
         String historyText = normalized;
         String sendText = command ? normalized
                 : "/msg " + target.realName() + " " + normalized;

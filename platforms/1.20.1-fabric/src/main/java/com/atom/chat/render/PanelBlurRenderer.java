@@ -229,7 +229,7 @@ public final class PanelBlurRenderer {
         } finally {
             ppM8 = probeOn ? System.nanoTime() : 0L;    // state 段起
             restoreFramebufferBindings(restoreReadFbo, restoreFbo);
-            GlStateManager._viewport(restoreViewport[0], restoreViewport[1], restoreViewport[2], restoreViewport[3]);
+            restoreViewport(restoreViewport);
             // The scissor setter is cache-gated. Restore the raw state and its cached value.
             if (restoreScissor) {
                 GL30.glEnable(GL30.GL_SCISSOR_TEST);
@@ -661,7 +661,7 @@ public final class PanelBlurRenderer {
         recreated = false;
 
         restoreFramebufferBindings(restoreReadFbo, oldFbo);
-        GlStateManager._viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+        restoreViewport(viewport);
         if (scissor) {
             GL30.glEnable(GL30.GL_SCISSOR_TEST);
             GlStateManager._enableScissorTest();
@@ -673,6 +673,12 @@ public final class PanelBlurRenderer {
             GlStateManager._disableScissorTest();
         }
         return lastBlurTex;
+    }
+
+    private static void restoreViewport(int[] viewport) {
+        // Restore the raw offscreen viewport even when a render mod skips the tracked setter.
+        GlStateManager._viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+        GL11C.glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
     }
 
     private static void restoreFramebufferBindings(int readFbo, int drawFbo) {

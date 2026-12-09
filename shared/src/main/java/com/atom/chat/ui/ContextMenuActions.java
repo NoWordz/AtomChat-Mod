@@ -171,18 +171,7 @@ public final class ContextMenuActions {
      * name, case-insensitively.
      */
     public boolean isOnlinePlayer(PlayerRef player) {
-        if (player == null) {
-            return false;
-        }
-        for (OnlinePlayer entry : host.onlinePlayers()) {
-            if (player.uuid() != null && player.uuid().equals(entry.uuid())) {
-                return true;
-            }
-            if (player.realName() != null && player.realName().equalsIgnoreCase(entry.name())) {
-                return true;
-            }
-        }
-        return false;
+        return player != null && player.online(host.onlinePlayers(), OnlinePlayer::uuid, OnlinePlayer::name) != null;
     }
 
     /** Avatar menus only make sense for another player with a real sender identity. */

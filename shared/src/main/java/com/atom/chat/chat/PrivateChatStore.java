@@ -26,7 +26,7 @@ public final class PrivateChatStore {
     }
 
     private static final class Conversation {
-        final PlayerRef partner;
+        PlayerRef partner;
         final List<ChatMessage> messages = new ArrayList<>();
         int unread;
         /** Immutable view of {@link #messages}; see {@link #messages(PlayerRef)}. */
@@ -68,7 +68,7 @@ public final class PrivateChatStore {
     }
 
     public static synchronized boolean replace(PlayerRef partner, long id, ChatMessage corrected) {
-        var c = CONVERSATIONS.get(partner.key());
+        var c = lookup(partner);
         if (c == null) return false;
         for (int i = 0; i < c.messages.size(); i++) if (c.messages.get(i).getId() == id) {
             c.messages.set(i, corrected);
@@ -120,7 +120,7 @@ public final class PrivateChatStore {
         if (c.messages.size() > MAX_MESSAGES_PER_CONVERSATION) {
             c.messages.remove(0);
         }
-        if (!folded && !partner.equals(activePartner)) {
+        if (!folded && c != lookup(activePartner)) {
             c.unread++;
         }
         return folded;
@@ -157,7 +157,7 @@ public final class PrivateChatStore {
         if (partner == null || loaded == null || loaded.isEmpty()) {
             return;
         }
-        Conversation c = conversation(partner);
+        Conversation c = upsert(partner, CONVERSATIONS.get(partner.key()));
         c.messages.addAll(loaded);
         c.changed();
         while (c.messages.size() > MAX_MESSAGES_PER_CONVERSATION) {
@@ -168,7 +168,9 @@ public final class PrivateChatStore {
     /** Prepend a late history load while retaining live unread counts and the active partner. */
     public static synchronized void prependLoaded(PlayerRef partner, List<ChatMessage> loaded) {
         if (partner == null || loaded == null || loaded.isEmpty()) return;
-        Conversation conversation = conversation(partner);
+        // History is already grouped by persisted peer evidence. A current roster name
+        // cannot assign a name-only record to a UUID that may have inherited that name.
+        Conversation conversation = upsert(partner, CONVERSATIONS.get(partner.key()));
         int room = MAX_MESSAGES_PER_CONVERSATION - conversation.messages.size();
         if (room <= 0) return;
         conversation.messages.addAll(0, loaded.subList(Math.max(0, loaded.size() - room), loaded.size()));
@@ -185,7 +187,7 @@ public final class PrivateChatStore {
         if (partner == null) {
             return false;
         }
-        Conversation c = CONVERSATIONS.get(partner.key());
+        Conversation c = lookup(partner);
         return c != null && !c.messages.isEmpty();
     }
 
@@ -193,7 +195,7 @@ public final class PrivateChatStore {
         if (partner == null) {
             return List.of();
         }
-        Conversation c = CONVERSATIONS.get(partner.key());
+        Conversation c = lookup(partner);
         if (c == null || c.messages.isEmpty()) {
             return List.of();
         }
@@ -209,7 +211,7 @@ public final class PrivateChatStore {
 
     /** Originals, never the display-only duplicate count row. */
     public static synchronized List<ChatMessage> rawMessages(PlayerRef partner) {
-        Conversation c = partner == null ? null : CONVERSATIONS.get(partner.key());
+        Conversation c = lookup(partner);
         if (c == null || c.messages.isEmpty()) return List.of();
         if (c.originals == null) c.originals = Collections.unmodifiableList(new ArrayList<>(c.messages));
         return c.originals;
@@ -220,7 +222,7 @@ public final class PrivateChatStore {
         if (partner == null) {
             return null;
         }
-        Conversation c = CONVERSATIONS.get(partner.key());
+        Conversation c = lookup(partner);
         if (c == null || c.messages.isEmpty()) {
             return null;
         }
@@ -231,7 +233,7 @@ public final class PrivateChatStore {
         if (partner == null) {
             return 0;
         }
-        Conversation c = CONVERSATIONS.get(partner.key());
+        Conversation c = lookup(partner);
         return c == null ? 0 : c.unread;
     }
 
@@ -272,13 +274,31 @@ public final class PrivateChatStore {
         return out;
     }
 
-    private static Conversation conversation(PlayerRef partner) {
-        String key = partner.key();
-        Conversation c = CONVERSATIONS.get(key);
-        if (c == null) {
-            c = new Conversation(partner);
-            CONVERSATIONS.put(key, c);
+    private static Conversation lookup(PlayerRef partner) {
+        if (partner == null) return null;
+        Conversation exact = CONVERSATIONS.get(partner.key());
+        if (exact != null || partner.uuid() != null || partner.realName() == null) return exact;
+        Conversation match = null;
+        for (Conversation candidate : CONVERSATIONS.values()) {
+            if (!partner.realName().equalsIgnoreCase(candidate.partner.realName())) continue;
+            if (match != null) return null;
+            match = candidate;
         }
-        return c;
+        return match;
+    }
+
+    private static Conversation conversation(PlayerRef partner) {
+        return upsert(partner, lookup(partner));
+    }
+
+    private static Conversation upsert(PlayerRef partner, Conversation conversation) {
+        if (conversation == null) {
+            conversation = new Conversation(partner);
+            CONVERSATIONS.put(partner.key(), conversation);
+        } else if (conversation.partner.realName() == null && partner.realName() != null && partner.uuid() != null) {
+            conversation.partner = partner;
+            conversation.changed();
+        }
+        return conversation;
     }
 }

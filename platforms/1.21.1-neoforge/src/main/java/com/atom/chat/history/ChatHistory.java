@@ -128,10 +128,7 @@ public final class ChatHistory {
         net.minecraft.core.HolderLookup.Provider lookup = lookup(client);
         // Only these selected <=500 messages touch Minecraft component/registry serialization.
         List<Entry> entries = HistorySnapshot.capture(ChatStore.get().rawSnapshot(), PrivateChatStore.knownPartners(),
-                PrivateChatStore::rawMessages, (partner, message) -> {
-                    String peer = partner == null ? null : peerKey(partner);
-                    return toEntry(message, lookup, peer);
-                });
+                PrivateChatStore::rawMessages, (partner, message) -> toEntry(message, lookup, partner));
         dirty = !(deletedSignature!=null?HISTORY.redact(entries,deletedSignature):HISTORY.save(entries));
     }
 
@@ -141,20 +138,23 @@ public final class ChatHistory {
         net.minecraft.core.HolderLookup.Provider lookup = lookup(client);
         List<ChatMessage> publicMessages = new ArrayList<>();
         Map<PlayerRef, List<ChatMessage>> privateMessages = new LinkedHashMap<>();
+        var peerNames = HistoryStore.peerNames(entries);
         for (Entry entry : entries) {
             ChatMessage message = fromEntry(entry, lookup);
             if (message == null) continue;
             if (!entry.priv) {
                 publicMessages.add(message);
             } else {
-                PlayerRef partner = partnerOf(entry.peer, message);
+                PlayerRef partner = HistoryStore.partner(entry, peerNames);
                 if (partner != null) privateMessages.computeIfAbsent(partner, ignored -> new ArrayList<>()).add(message);
             }
         }
         // Prepend without resetting unread counts, active conversations, or newer live messages.
         ChatStore.get().prependLoaded(publicMessages);
-        for (var conversation : privateMessages.entrySet())
+        for (var conversation : privateMessages.entrySet()) {
+            conversation.getValue().sort(java.util.Comparator.comparingLong(ChatMessage::getTimestamp));
             PrivateChatStore.prependLoaded(conversation.getKey(), conversation.getValue());
+        }
     }
 
     /** Retention scan stays on IO; the lifecycle permit guards each final unlink on the MC thread. */
@@ -183,20 +183,21 @@ public final class ChatHistory {
         }
     }
 
-    private static Entry toEntry(ChatMessage m, net.minecraft.core.HolderLookup.Provider lookup, String peer) {
+    private static Entry toEntry(ChatMessage m, net.minecraft.core.HolderLookup.Provider lookup, PlayerRef partner) {
         String comp = encode(m.getComponent(), lookup);
         String sender = m.getSenderName();
         String body = m.getContentText();
         // Persist resolved runs when the original text cannot locate them uniquely.
-        boolean preserve = !m.isSystem() && (m.hasCapturedPresentation() || m.isIdentityUnknown()
+        boolean preserve = m.hasCapturedPresentation() || !m.isSystem() && (m.isIdentityUnknown()
                 || !uniqueWithin(m.getRawText(), sender) || !uniqueWithin(m.getRawText(), body));
-        String senderComp = preserve ? encode(m.getSenderRich().toText(), lookup) : null;
+        String senderComp = preserve && !m.isSystem() ? encode(m.getSenderRich().toText(), lookup) : null;
         String bodyComp = preserve ? encode(m.getContentRich().withoutAutoLinks().toText(), lookup) : null;
         UUID uuid = m.getSenderUuid();
-        return new Entry(m.getTimestamp(), peer != null, peer, m.isOwn(), m.isSystem(),
+        return new Entry(m.getTimestamp(), partner != null, partner == null ? null : peerKey(partner), m.isOwn(), m.isSystem(),
                 m.getQuoteName(), m.getQuoteText(),
                 uuid != null ? uuid.toString() : null,
-                sender, m.isIdentityUnknown() ? "" : m.getProfileName(), body, comp, senderComp, bodyComp,m.nativeMeta());
+                sender, m.isIdentityUnknown() ? "" : m.getProfileName(), body, comp, senderComp, bodyComp, m.nativeMeta(),
+                partner == null ? null : partner.realName());
     }
 
     private static ChatMessage fromEntry(Entry e, net.minecraft.core.HolderLookup.Provider lookup) {
@@ -252,31 +253,6 @@ public final class ChatHistory {
         } catch (RuntimeException invalid) {
             return null;
         }
-    }
-
-    /**
-     * Rebuilds the conversation partner from the persisted peer key: a UUID
-     * string when it was known, otherwise the profile name (offline players and
-     * bot-bridge relayed lines often have no UUID).
-     */
-    private static PlayerRef partnerOf(String peer, ChatMessage m) {
-        if (peer == null) {
-            return null;
-        }
-        UUID uuid = null;
-        try {
-            uuid = UUID.fromString(peer);
-        } catch (IllegalArgumentException ignored) {
-            uuid = null;
-        }
-        String name = uuid != null ? m.getProfileName() : peer;
-        if (name == null) {
-            name = m.getSenderName();
-        }
-        if (name == null) {
-            return null;
-        }
-        return PlayerRef.of(uuid, name);
     }
 
     private static String peerKey(PlayerRef partner) {

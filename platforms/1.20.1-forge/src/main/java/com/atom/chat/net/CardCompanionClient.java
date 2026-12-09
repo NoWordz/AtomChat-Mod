@@ -33,13 +33,13 @@ public final class CardCompanionClient {
 
     public static void deliverConvertedShare(UUID fingerprint, Object component, Runnable delivery) {
         long now = System.nanoTime();
-        CONVERTED_SHARES.deliver(fingerprint, component, now, paired -> {
+        CONVERTED_SHARES.deliverDecoratable(fingerprint, component, now, paired -> {
             if (paired == null) return component instanceof Component line ? localConvertedShare(line, now) : null;
             var local = SHARES.takeLocal(paired.author(), paired.body(), now);
             return local == null ? paired : paired.correlate(local.receipt());
         }, () -> {
             var share = CONVERTED_SHARES.current();
-            if (share == null || shouldDisplayConverted(share)) delivery.run();
+            if (share == null || shouldDisplayConverted(share)) CONVERTED_SHARES.deliverListener(component, delivery);
         });
     }
 
@@ -49,12 +49,16 @@ public final class CardCompanionClient {
         if (!config.enabled || !config.shareCardsEnabled) return null;
         // NCR's decorated player message retains the sender's entity UUID. A name or plain text alone cannot claim the echo.
         var meta = ChatPipeline.structuredPlayerLine(component);
-        if (meta == null || meta.evidence() != IdentityEvidence.ENTITY) return null;
+        if (meta == null || !meta.publicEchoEligible() || meta.evidence() != IdentityEvidence.ENTITY) return null;
         var local = SHARES.takeLocal(meta.senderUuid(), meta.contentText(), now);
         if (local == null) return null;
         String profile = meta.profileName() == null ? meta.senderName() : meta.profileName();
         return new ConvertedSharePairing.Share(meta.senderUuid(), profile, meta.contentText(),
                 BuiltInCardAdapter.localizeComposerLocation(local.card()), local.receipt());
+    }
+
+    public static void bindConvertedShare(Component visible) {
+        CONVERTED_SHARES.bindVisible(visible, visible::getString);
     }
 
     public static ConvertedSharePairing.Share takeConvertedShare(Object component, long receipt) {
