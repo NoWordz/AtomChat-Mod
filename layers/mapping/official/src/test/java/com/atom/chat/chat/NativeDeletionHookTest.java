@@ -101,4 +101,25 @@ class NativeDeletionHookTest {
         assertEquals(1,NativeMessageSync.pendingCount());NativeMessageSync.tick(159,key->false);assertFalse(ChatStore.get().rawSnapshot().get(0).isDeleted());
         NativeMessageSync.tick(160,key->false);assertTrue(ChatStore.get().rawSnapshot().get(0).isDeleted());assertEquals(0,NativeMessageSync.pendingCount());
     }
+    @Test void unpreparedHudConstructionDeletionAndClearDoNotCreateNativeObjects() throws Exception {
+        var statusField=com.atom.lib.natives.ClientNatives.class.getDeclaredField("status"); statusField.setAccessible(true);
+        Object original=statusField.get(null);
+        try {
+            statusField.set(null,new com.atom.lib.NativePreparation.Status(com.atom.lib.NativePreparation.State.FAILED,"android-x64","download failed",new java.io.IOException("network")));
+            Object instance=handler();
+            Class<?> type=handlerType();
+            var renderer=type.getDeclaredField("atomchat$hudRenderer");renderer.setAccessible(true);
+            assertNull(renderer.get(instance),"Chat HUD construction must not create Skija objects");
+            var listener=type.getDeclaredField("atomchat$deletionListener");listener.setAccessible(true);
+            ((java.util.function.Consumer<String>)listener.get(instance)).accept("missing-signature");
+            var clear=type.getDeclaredMethod("atomchat$clearChatHudPresentation",boolean.class,org.spongepowered.asm.mixin.injection.callback.CallbackInfo.class);clear.setAccessible(true);
+            clear.invoke(instance,true,new org.spongepowered.asm.mixin.injection.callback.CallbackInfo("clear",false));
+            assertNull(renderer.get(instance),"Deletion and history clear must remain safe before preparation");
+            var prepare=type.getDeclaredMethod("atomchat$prepareHud");prepare.setAccessible(true);
+            assertEquals(false,prepare.invoke(instance));
+            statusField.set(null,new com.atom.lib.NativePreparation.Status(com.atom.lib.NativePreparation.State.AVAILABLE,"windows-x64","",null));
+            assertEquals(true,prepare.invoke(instance));
+            assertNotNull(renderer.get(instance),"The same HUD must become active after native preparation");
+        } finally { statusField.set(null,original); }
+    }
 }

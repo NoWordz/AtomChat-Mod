@@ -146,7 +146,7 @@ public class AtomChatClient implements ClientModInitializer {
             com.atom.chat.history.ChatHistory.onJoin(client);
         com.atom.chat.chat.DraftSessionStore.reset();
         NotificationBanner.INSTANCE.reset();
-            com.atom.chat.page.ProfilePage.noteJoin();
+            com.atom.chat.profile.ProfileSession.noteJoin();
             com.atom.chat.net.AvatarCompanionClient.onJoin();
             com.atom.chat.net.MediaCompanionClient.onJoin();
             com.atom.chat.net.ProfileCompanionClient.onJoin();
@@ -218,9 +218,17 @@ public class AtomChatClient implements ClientModInitializer {
             // closed is already gone if you open the panel later than that.
             NotificationBanner.INSTANCE.tick();
             while (OPEN_ATOMCHAT_KEY.wasPressed()) {
-                // 原生库不在就别开：面板在那些平台上开出来是必崩的（Skija 的失败落在原生层，
-                // try/catch 拦不住）。键位照旧注册，按下去只是什么都不发生 —— 原因在启动时
-                // 由 SkiaSupport 写进日志了。
+                if (client.currentScreen == null && com.atom.lib.NativePreparation.status().state()
+                        != com.atom.lib.NativePreparation.State.AVAILABLE) {
+                    client.setScreen(com.atom.lib.client.natives.NativePreparationScreen.whenReady(null, () -> {
+                        if (!com.atom.chat.config.AtomChatConfig.get().enabled) {
+                            com.atom.chat.config.AtomChatConfig.get().enabled = true;
+                            com.atom.chat.config.AtomChatConfig.save(com.atom.chat.config.AtomChatConfig.get());
+                        }
+                        return new AtomChatScreen("", AtomChatOpenMode.RESTORE);
+                    }));
+                    continue;
+                }
                 if (client.currentScreen == null && com.atom.chat.render.SkiaSupport.available()) {
                 if (!com.atom.chat.config.AtomChatConfig.get().enabled) {
                     com.atom.chat.config.AtomChatConfig.get().enabled = true;

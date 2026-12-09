@@ -8,6 +8,10 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 /** Client bridge for the command-only server settings detail page. */
 public final class ConfigScreenClient {
     private static ServerConfigPage open;
+    private static Runnable pendingOpen;
+    private static long requestEpoch;
+    private static long pendingEpoch;
+    private static net.minecraft.client.gui.screens.Screen preparationScreen;
     private ConfigScreenClient() {}
     public static void init() {
         ConfigAdminClientTransport.initClient();
@@ -19,7 +23,31 @@ public final class ConfigScreenClient {
         return Minecraft.getInstance().gui.screen() instanceof AtomChatScreen panel && panel.serverConfigPage() == open;
     }
     public static ServerConfigPage page(){return open!=null&&active()?open:null;}
+    private static boolean awaitNatives(Runnable action) {
+        if (com.atom.lib.NativePreparation.status().state() == com.atom.lib.NativePreparation.State.AVAILABLE) return false;
+        var client = Minecraft.getInstance();
+        pendingOpen = action;
+        pendingEpoch = requestEpoch;
+        if (preparationScreen == null || client.gui.screen() != preparationScreen) {
+            var parent = client.gui.screen();
+            preparationScreen = com.atom.lib.client.natives.NativePreparationScreen.whenReady(parent, () -> {
+                var pending = pendingOpen;
+                long epoch = pendingEpoch;
+                pendingOpen = null;
+                preparationScreen = null;
+                // NativePreparationScreen owns this switch; open only after its parent has been restored.
+                if (pending != null) client.schedule(() -> {
+                    if (requestEpoch == epoch && client.gui.screen() == parent) pending.run();
+                });
+                return parent;
+            });
+            if (client.gui.screen() != preparationScreen) client.gui.setScreen(preparationScreen);
+        }
+        return true;
+    }
     public static void onAdministration(com.atom.chat.config.AdminProtocol.Snapshot snapshot){
+        requestEpoch++;
+        if (awaitNatives(() -> onAdministration(snapshot))) return;
         if(open!=null&&active()&&(open.draft().dirty()||open.draft().saving()))return;
         openSnapshot(new ConfigPayloads.Snapshot(snapshot.version(),snapshot.values(),new ConfigPayloads.PackStatus(0,0,"")));
         if (open != null) {
@@ -28,7 +56,9 @@ public final class ConfigScreenClient {
         }
     }
     public static void onSnapshot(ConfigPayloads.Snapshot payload) {
+        requestEpoch++;
         if(ConfigAdminClientTransport.available()){ConfigAdminClient.request("open");return;}
+        if (awaitNatives(() -> onSnapshot(payload))) return;
         openSnapshot(payload);
     }
     private static void openSnapshot(ConfigPayloads.Snapshot payload){
@@ -75,5 +105,5 @@ public final class ConfigScreenClient {
         if (result.ok()) PackSyncClient.resync();
     }
     public static void managementError(String reason){var client=Minecraft.getInstance();if(client.player!=null)client.player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("atomchat.admin.error."+reason));}
-    public static void onDisconnect() { if(open!=null)open.dispose();open = null; }
+    public static void onDisconnect() { requestEpoch++; pendingOpen = null; preparationScreen = null; if(open!=null)open.dispose();open = null; }
 }

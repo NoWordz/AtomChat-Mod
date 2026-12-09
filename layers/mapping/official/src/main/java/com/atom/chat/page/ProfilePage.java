@@ -166,7 +166,6 @@ public final class ProfilePage {
     }
 
     /** Session start (client JOIN); 0 = unknown. */
-    private static volatile long sessionStartMs;
     /** Cached stat totals; the synced-stat sum runs at most once a second. */
     private long statsCacheMs;
     private StatTotals statsCache;
@@ -498,7 +497,7 @@ public final class ProfilePage {
 
     /** Records the session start; called from the client JOIN event. */
     public static void noteJoin() {
-        sessionStartMs = System.currentTimeMillis();
+        com.atom.chat.profile.ProfileSession.noteJoin();
     }
 
     private UUID subjectUuid() {
@@ -525,7 +524,7 @@ public final class ProfilePage {
     }
 
     private static String sessionValue() {
-        long start = sessionStartMs;
+        long start = com.atom.chat.profile.ProfileSession.startedAt();
         if (start <= 0) {
             return null;
         }

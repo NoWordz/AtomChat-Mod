@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * **运行测试的机器上原生库永远在**，"没有原生库"这件事在真机上造不出来。
  * 而它恰恰是这一版要保证的东西，所以它必须是可喂的。
  */
+@org.junit.jupiter.api.extension.ExtendWith(PreparedNativesExtension.class)
 class SkiaSupportTest {
 
     /** 假的 skija 库：静态加载这一段（反射 + {@code _loaded} 检查）真的跑一遍。 */
@@ -122,9 +123,8 @@ class SkiaSupportTest {
         assertTrue(line.contains("Linux/amd64"), line);
         assertTrue(line.contains("UnsatisfiedLinkError: no skija"), line);
         assertTrue(line.contains("vanilla chat is unchanged"), line);
-        assertTrue(line.contains("Windows x64 and Linux x64 only"), line);
-        assertTrue(line.contains("macOS/ARM64 are not packaged"), line);
-        assertTrue(line.contains("Linux also needs EGL/GL system libraries"), line);
+        assertTrue(line.contains("AtomLib native preparation status"), line);
+        assertTrue(line.contains("download/retry diagnostics"), line);
         assertFalse(line.contains("Windows x64 native only"), line);
     }
 

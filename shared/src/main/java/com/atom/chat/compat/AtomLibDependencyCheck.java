@@ -3,7 +3,6 @@ package com.atom.chat.compat;
 import java.io.IOException;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.util.Locale;
 import java.util.Properties;
 
 /** Client bootstrap check. No AtomLib/Skija/client types in this class's signatures. */
@@ -39,6 +38,11 @@ public final class AtomLibDependencyCheck {
         ClassLoader loader = AtomLibDependencyCheck.class.getClassLoader();
         String symbol = "";
         try {
+            String preparation = "com.atom.lib.NativePreparation";
+            symbol = preparation + ".status()";
+            resolveMethod(loader, preparation, "status", "()Lcom/atom/lib/NativePreparation$Status;", true);
+            symbol = preparation + "$Status.state()";
+            resolveMethod(loader, preparation + "$Status", "state", "()Lcom/atom/lib/NativePreparation$State;", false);
             // Check the pure helpers first, then the client rendering entry points.
             String crop = "com.atom.lib.geometry.CropMath";
             symbol = crop + ".baseScale(FFFF)F"; resolveMethod(loader, crop, "baseScale", "(FFFF)F", true);
@@ -104,8 +108,5 @@ public final class AtomLibDependencyCheck {
     }
     static void validate(String installed,String required,String os,String arch){
         if(installed==null||installed.isBlank())throw new IllegalStateException("AtomChat client requires AtomLib for the same Minecraft version and loader; installed: missing. This build was compiled against AtomLib "+required+". Dedicated servers do not need AtomLib.");
-        String architecture=arch.toLowerCase(Locale.ROOT);
-        if(!os.toLowerCase(Locale.ROOT).startsWith("windows")||!java.util.Set.of("amd64","x86_64","aarch64","arm64").contains(architecture))
-            throw new IllegalStateException("This AtomLib test build supports Windows x64/ARM64 clients only; JVM platform is "+os+" / "+arch+". Previous Linux AtomChat artifacts are unchanged.");
     }
 }

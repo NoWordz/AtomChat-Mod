@@ -1,5 +1,37 @@
 # Changelog
 
+## v1.0.0-Preview.r4
+
+> Android 模拟器的原生库自动下载、失败回退和同进程重试已通过；Krypton Wrapper 下进入世界仍会原生崩溃，Android 渲染兼容尚未通过验收。
+
+**修复**
+
+- 移除仅允许 Windows 客户端启动的限制，由 AtomLib 识别平台并准备原生库。
+- 原生库下载中或下载失败时保留原版聊天，准备完成后在当前进程启用 AtomChat HUD、面板和预热。
+- 面板快捷键与服务端设置入口可显示原生库准备和重试页面，等待期间保留最新设置快照。
+- 进入世界不再通过个人页提前创建原生图标，Windows 原生库加载失败会显示对应的失败状态。
+- 原生库尚未加载时，资源重载清理不再初始化点阵绘图对象。
+
+**说明**
+
+- Android 客户端请配套同 Minecraft 版本和加载器的 AtomLib 0.8.4 或更新版本。
+
+----
+
+> Native downloads, failure fallback, and retries within the same process passed on an Android emulator; entering a world with Krypton Wrapper still causes a native crash, so Android rendering compatibility remains unverified.
+
+**Fixed**
+
+- Removed the Windows-only startup restriction and delegated platform detection and native preparation to AtomLib.
+- Kept vanilla chat available during native downloads and download failures, enabling the AtomChat HUD, panel, and warmup after preparation in the same process.
+- Routed the panel shortcut and server settings entry through native preparation and retry, retaining the latest settings snapshot while waiting.
+- Prevented world join from creating native profile icons early and exposed Windows native loading failures through the existing failure status.
+- Prevented resource reload cleanup from initializing dot drawing objects before native libraries were loaded.
+
+**Notes**
+
+- Android clients should use AtomLib 0.8.4 or later for the matching Minecraft version and loader.
+
 ## v1.0.0-Preview.r3
 
 **新增**

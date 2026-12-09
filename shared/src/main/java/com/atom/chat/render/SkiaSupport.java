@@ -2,25 +2,7 @@ package com.atom.chat.render;
 
 import com.atom.chat.AtomChat;
 
-/**
- * 这台机器上 Skija 的原生库到底能不能用 —— 正面探测一次，答案留给所有要问的人。
- *
- * <p><strong>为什么不看 {@code os.name}。</strong>每个发行包仅带 Windows x64 或 Linux x64 的一份原生库，
- * 而"包里有没有那一份"和"这台机器加载得起来没有"是两件事：
- * 换了架构、缺了系统的图形库、或者被别的东西抢先占了库名，平台自述都对不上。
- * 所以探的是能力本身 —— 真的去加载一次。这和 0.2.11 里 LAF 那个守卫是同一个道理。
- *
- * <p><strong>为什么必须在碰面板之前问。</strong>Skija 的失败落在原生层。
- * {@code UnsatisfiedLinkError} 还能被 try/catch 接住，但"原生句柄被释放了还去用"接不住 ——
- * 那是 JVM 直接死（0.2.11 的 hs_err_pid53868 就是，try/catch 连看一眼的机会都没有）。
- * 探测是知道这件事的唯一时机：等到玩家按下开面板的键，第一笔绘制就已经在原生层了。
- *
- * <p><strong>降级是什么。</strong>原生库不在，面板就不开 —— 给玩家一个必崩的界面不叫降级。
- * 原版聊天不受影响：接管聊天键的那个 mixin 在拿不到原生库时**不 cancel**，让原版照常接。
- *
- * <p>结果只算一次并记住：探测本身要几十到两百毫秒（真机实测 41 ms / 198 ms），
- * 而问它的人不止一个（环境摘要那一行、开面板的两个入口）。
- */
+/** Defers every Skija load until AtomLib has prepared both native libraries. */
 public final class SkiaSupport {
 
     /** 一次探测的结果；{@code reason} 只在失败时非 null。 */
@@ -57,6 +39,11 @@ public final class SkiaSupport {
      * 所以它不带堆栈、只一行、且全是 ASCII。
      */
     public static Probe probe() {
+        var status = com.atom.lib.NativePreparation.status();
+        if (status.state() != com.atom.lib.NativePreparation.State.AVAILABLE) {
+            // Preparation can recover in this JVM. Do not initialize Skija or cache this snapshot.
+            return new Probe(false, 0L, "AtomLib native preparation " + status.state() + ": " + status.detail());
+        }
         Probe current = decided;
         if (current == null) {
             synchronized (SkiaSupport.class) {
@@ -75,7 +62,7 @@ public final class SkiaSupport {
     }
 
     /**
-     * 面板能不能开。**整个降级就是这一句**：原生库不在就永远不开。
+     * 原生库准备好后才允许打开面板；准备中和可重试失败不会永久禁用它。
      *
      * <p>开面板只有两个入口（聊天键被 mixin 接管、以及打开面板的键位），两处都问这里。
      */
@@ -107,13 +94,17 @@ public final class SkiaSupport {
     static String unavailableLine(String os, String arch, String reason) {
         return "Skija natives unavailable on " + text(os) + "/" + text(arch) + " (" + text(reason)
                 + "): the AtomChat panel stays disabled and vanilla chat is unchanged. "
-                + "Available native packages: Windows x64 and Linux x64 only; macOS/ARM64 are not packaged. "
-                + "Linux also needs EGL/GL system libraries.";
+                + "Check AtomLib native preparation status and its download/retry diagnostics.";
     }
 
     /** 真加载：就是我们自己包里那一个。 */
     private static void loadBundled() throws Throwable {
-        loadLibrary(LIBRARY, SkiaSupport.class.getClassLoader());
+        try {
+            loadLibrary(LIBRARY, SkiaSupport.class.getClassLoader());
+        } catch (LinkageError failure) {
+            com.atom.lib.natives.ClientNatives.reportLoadFailure(failure);
+            throw failure;
+        }
     }
 
     /**

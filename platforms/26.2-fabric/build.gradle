@@ -126,6 +126,7 @@ sourceSets.test {
         '**/SignedShareTest.java',
         '**/SenderAvatarPresentationTest.java',
         '**/AtomLibDependencyCheckTest.java',
+        '**/NativeStartupRecoveryTest.java',
         '**/ChatHudRetainedStampTest.java'
     )
     resources.include 'wire-goldens.txt'

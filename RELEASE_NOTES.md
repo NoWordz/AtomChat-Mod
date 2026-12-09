@@ -1,5 +1,27 @@
 # Release Notes
 
+## v1.0.0-Preview.r4
+
+> Android 模拟器中自动下载和失败重试已通过，但 Krypton Wrapper 下进入世界仍会发生原生渲染崩溃；Android 渲染兼容尚未通过验收。
+
+- 修复非 Windows 客户端被启动检查直接拒绝的问题。
+- 原生库自动下载中或下载失败时可继续使用原版聊天，下载成功后无需重启即可启用 AtomChat。
+- 打开面板或服务端设置时可查看下载状态并重试，等待期间保留最新服务端设置。
+- 修复进入世界提前加载原生图标，以及 Windows 加载失败后快捷键没有提示的问题。
+- 修复原生库尚未就绪时，资源重载清理提前创建绘图对象导致启动卡住的问题。
+- Android 客户端请使用同 Minecraft 版本、同加载器的 AtomLib 0.8.4 或更新版本。
+
+----
+
+> Automatic downloads and failure retries passed on an Android emulator, but entering a world with Krypton Wrapper still causes a native rendering crash; Android rendering compatibility remains unverified.
+
+- Fixed the startup check rejecting non-Windows clients.
+- Keep using vanilla chat while native libraries download or a download fails; AtomChat becomes available after successful preparation without restarting.
+- View native preparation status and retry when opening the panel or server settings, retaining the latest server settings while waiting.
+- Fixed early native icon loading on world join and missing feedback after Windows native loading failures.
+- Fixed startup getting stuck when resource reload cleanup created drawing objects before native preparation completed.
+- Android clients should use AtomLib 0.8.4 or later for the matching Minecraft version and loader.
+
 ## v1.0.0-Preview.r3
 
 - 保存外观预设时可以命名，预设缩略图会显示对应的壁纸。

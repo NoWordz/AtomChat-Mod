@@ -7,6 +7,9 @@ java=str(Path(java_home)/'bin'/('java.exe' if os.name=='nt' else 'java')) if jav
 if not javac or not java: raise RuntimeError('JDK java and javac are required')
 print('JDK_HOME='+(java_home or '<PATH>'), flush=True)
 stubs={
+# Native readiness is covered by NativeStartupRecoveryTest; this probe isolates profiling.
+'com/atom/chat/render/SkiaSupport.java':'''package com.atom.chat.render; public class SkiaSupport { public static boolean available(){return true;} }''',
+
 'com/atom/chat/notification/ChatHudPlacement.java':'''package com.atom.chat.notification; public class ChatHudPlacement {public static class Metrics {} public static ChatHudPlacement configured(Metrics m,Object c){return null;}}''',
 'com/atom/chat/notification/NotificationHudEditorScreen.java':'''package com.atom.chat.notification; public class NotificationHudEditorScreen {}''',
 'com/atom/chat/render/RenderBatching.java':'''package com.atom.chat.render; public class RenderBatching { public static boolean enabled(){return true;} }''',

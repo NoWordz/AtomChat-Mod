@@ -228,6 +228,8 @@ public final class SoftShadow {
 
     /** Call alongside the renderer's other image-cache teardown, on its render thread. */
     public static void release() {
+        // An initial resource reload can run before native preparation. Cleanup must not create paint objects.
+        if (!io.github.humbleui.skija.impl.Library._loaded) return;
         if (settledShadow != null) {
             settledShadow.image().close();
             settledShadow = null;

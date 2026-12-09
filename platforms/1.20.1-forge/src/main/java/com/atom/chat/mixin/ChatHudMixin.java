@@ -76,21 +76,29 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
     }
 
     @Unique private final ChatHudHistory<GuiMessage, Component, ChatMessage> atomchat$hudHistory = new ChatHudHistory<>();
-    @Unique private final ChatHudRenderer atomchat$hudRenderer = new ChatHudRenderer();
+    @Unique private ChatHudRenderer atomchat$hudRenderer;
     @Unique private final java.util.function.Consumer<String> atomchat$deletionListener=signature->{
         atomchat$hudHistory.invalidate(message->signature.equals(message.nativeMeta().signature()));
-        atomchat$hudRenderer.clear();
+        if (atomchat$hudRenderer != null) atomchat$hudRenderer.clear();
     };
     @Inject(method="<init>",at=@At("RETURN"))
     private void atomchat$listenDeletions(CallbackInfo info){NativeMessageSync.listen(atomchat$deletionListener);}
+    @Unique
+    private boolean atomchat$prepareHud() {
+        if (!com.atom.chat.render.SkiaSupport.available()) return false;
+        if (atomchat$hudRenderer == null) atomchat$hudRenderer = new ChatHudRenderer();
+        return true;
+    }
+
     @Unique private static final Function<GuiMessage, ChatMessage> atomchat$hudFallback =
             row -> atomchat$systemPresentation(row.content()).withNativeMeta(NativeMessageBridge.capture(row.signature(),row.tag()));
 
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
     private void atomchat$renderChatHud(GuiGraphics context, int currentTick, int mouseX, int mouseY, CallbackInfo ci) {
+        if (!atomchat$prepareHud()) return;
         Minecraft client = Minecraft.getInstance();
         if (client.screen instanceof com.atom.chat.notification.NotificationHudEditorScreen) {
-            atomchat$hudRenderer.suspend();
+            if (atomchat$hudRenderer != null) atomchat$hudRenderer.suspend();
             ci.cancel();
             return;
         }
@@ -103,7 +111,7 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
         // The real vanilla chat screen retains its interactive history and hit testing.
         if (client.screen instanceof ChatScreen || client.options.hideGui
                 || client.player == null || isChatHidden() || !config.enabled || !config.chatHudEnabled) {
-            atomchat$hudRenderer.suspend();
+            if (atomchat$hudRenderer != null) atomchat$hudRenderer.suspend();
             return;
         }
 
@@ -125,10 +133,11 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
 
     @Override
     public void atomchat$renderPanelHud(GuiGraphics context, float visibility, long now) {
+        if (!atomchat$prepareHud()) return;
         Minecraft client = Minecraft.getInstance();
         AtomChatConfig config = AtomChatConfig.get();
         if (!config.enabled || !config.chatHudEnabled || client.player == null || client.options.hideGui || isChatHidden()) {
-            atomchat$hudRenderer.suspend();
+            if (atomchat$hudRenderer != null) atomchat$hudRenderer.suspend();
             return;
         }
         atomchat$paintGameplayChat(context, client, config, client.gui.getGuiTicks(), visibility, true, false, now);
@@ -167,7 +176,7 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
     @Inject(method = "clearMessages(Z)V", at = @At("HEAD"))
     private void atomchat$clearChatHudPresentation(boolean clearHistory, CallbackInfo ci) {
         atomchat$hudHistory.clear();
-        atomchat$hudRenderer.clear();
+        if (atomchat$hudRenderer != null) atomchat$hudRenderer.clear();
     }
 
     /** True while the AtomChat panel is the open screen. */
@@ -716,7 +725,7 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
         NativeMessageSync.applied(NativeMessageMeta.signature(signature.bytes()),RichText.of(marker.content()));
         String key=NativeMessageMeta.signature(signature.bytes());
         atomchat$hudHistory.invalidate(message->key.equals(message.nativeMeta().signature()));
-        atomchat$hudRenderer.clear();
+        if (atomchat$hudRenderer != null) atomchat$hudRenderer.clear();
     }
     @Inject(method="deleteMessageOrDelay",at=@At("RETURN"))
     private void atomchat$missingRetainedEntry(MessageSignature signature,CallbackInfoReturnable<Object> info){

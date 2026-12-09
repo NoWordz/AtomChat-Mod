@@ -48,6 +48,16 @@
         "reason": "主会话 2026-10-09 批复：结构性合法（loader 接缝）：接收器接线机制不同 —— 官方侧 onSnapshot/onStatus/onResult 三个由载荷分发调用的静态方法，fabric 侧在 onSnapshot() 里用 ClientPlayNetworking.registerGlobalReceiver 注册（Fabric 网络 API 无官方对应）",
         "sample_a": "    }",
         "sample_b": ""
+      },
+      {
+        "fingerprint": "cceeb5dfd086",
+        "kind": "loader-seam",
+        "reason": "Preview.r4: the same native preparation screen reference uses Mojmap net.minecraft.client.gui.screens.Screen versus Yarn net.minecraft.client.gui.screen.Screen."
+      },
+      {
+        "fingerprint": "a7605cdeba97",
+        "kind": "loader-seam",
+        "reason": "Preview.r4: Minecraft BlockableEventLoop.tell and Yarn ThreadExecutor.send both unconditionally enqueue the callback; verified against the actual Minecraft 1.21.1 class bytecode."
       }
     ],
     "src/main/java/com/atom/chat/mixin/ChatInputSuggestorAccessor.java": [
@@ -296,6 +306,13 @@
         "reason": "Native startup fixture calls the existing platform installer signature: official requires the original chat text for its responder baseline; Fabric retains the parent changed listener and has no baseline argument.",
         "sample_a": "        wiring.install(null,owner,null,\"/he\");",
         "sample_b": "        wiring.install(null,owner,null);"
+      }
+    ],
+    "src/test/java/com/atom/chat/chat/NativeDeletionHookTest.java": [
+      {
+        "fingerprint": "15d415a26fd0",
+        "kind": "test-code",
+        "reason": "Preview.r4: reuse the existing NeoForge compiled-handler fixture when its client Mixin transformer is inactive; Yarn constructs ChatHudMixin directly. Both execute the same cold-construction/deletion/clear/recovery assertions."
       }
     ]
   }

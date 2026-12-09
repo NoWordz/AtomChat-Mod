@@ -37,6 +37,15 @@ if (comparisonLib.isPresent()) {
     }
     dependencies {
         modCompileOnly files(lib)
+        // Client lifecycle tests need the paired library and real Skija, just like the other targets.
+        testImplementation files(lib)
+        testRuntimeOnly "io.github.humbleui:skija-shared:${identity.getProperty('skija_version')}"
+        testRuntimeOnly 'io.github.humbleui:types:0.2.0'
+        def hostOs = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+        def hostArch = System.getProperty('os.arch').toLowerCase(Locale.ROOT)
+        def nativeOs = hostOs.startsWith('windows') ? 'windows' : hostOs.contains('mac') ? 'macos' : 'linux'
+        def nativeArch = hostArch in ['aarch64', 'arm64'] ? 'arm64' : 'x64'
+        testRuntimeOnly "io.github.humbleui:skija-${nativeOs}-${nativeArch}:${identity.getProperty('skija_version')}"
         compileOnly "io.github.humbleui:skija-shared:${identity.getProperty('skija_version')}"
         compileOnly 'io.github.humbleui:types:0.2.0'
         compileOnly 'org.lwjgl:lwjgl-yoga:3.3.3'
@@ -150,7 +159,7 @@ sourceSets.test {
     )
     if (comparisonLib.isPresent()) {
         java.srcDir '../../layers/mapping/official/src/test/java/com/atom/chat/chat'
-        java.include('**/SenderAvatarPresentationTest.java', '**/MessageMergeTest.java')
+        java.include('**/SenderAvatarPresentationTest.java', '**/MessageMergeTest.java', '**/NativeStartupRecoveryTest.java')
     }
     resources.srcDir '../../shared/src/test/resources'
     resources.include 'wire-goldens.txt'

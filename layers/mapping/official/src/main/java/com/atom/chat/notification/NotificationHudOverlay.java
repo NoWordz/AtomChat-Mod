@@ -45,6 +45,7 @@ public final class NotificationHudOverlay {
     }
 
     public static void render(GuiGraphics gui) {
+        if (!com.atom.chat.render.SkiaSupport.available()) return;
         if (!com.atom.chat.config.AtomChatConfig.get().enabled) { com.atom.chat.ui.PanelCloseOverlay.INSTANCE.clear(); return; }
         NotificationBanner.INSTANCE.tick();
         // Under Gnetum the HUD layer pipeline is re-routed into its own

@@ -115,6 +115,7 @@ tasks.named('processResources', ProcessResources) {
 sourceSets.test {
     java.srcDir '../../layers/mapping/official/src/test/java/com/atom/chat/chat'
     java.include(
+        '**/NativeStartupRecoveryTest.java',
         '**/MessageMergeTest.java',
         '**/WireTest.java',
         '**/PlayerCardPairingTest.java',

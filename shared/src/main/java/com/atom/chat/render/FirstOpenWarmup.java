@@ -66,7 +66,7 @@ public final class FirstOpenWarmup {
      * from client init; safe to call again (no-op).
      */
     public static void prewarmFontsAsync() {
-        if (!claimFontPrewarm()) {
+        if (!SkiaSupport.available() || !claimFontPrewarm()) {
             return;
         }
         startColdThread("AtomChat-FontPrewarm", () -> {
@@ -139,6 +139,8 @@ public final class FirstOpenWarmup {
      */
     public static boolean pollEmojiPrewarm(long generation,
                                            java.util.function.Supplier<List<String>> texts) {
+        if (!SkiaSupport.available()) return false;
+        prewarmFontsAsync();
         if (generation == emojiGeneration) {
             return false;
         }
@@ -232,7 +234,7 @@ public final class FirstOpenWarmup {
      * The caller runs its platform GL warmup and reports the wall clock.
      */
     public static boolean consumeGlWarmup() {
-        if (!GL_PENDING.compareAndSet(true, false)) {
+        if (!SkiaSupport.available() || !GL_PENDING.compareAndSet(true, false)) {
             return false;
         }
         return GL_DONE.compareAndSet(false, true);

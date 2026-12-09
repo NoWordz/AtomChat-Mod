@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * 预热路径与直接栅格路径的逐像素等价。先走预热（必须命中预热 glyph），
  * 清空缓存后再走原来的「现场解析字体 + 现场栅格」路径，两张位图逐字节比较。
  */
+@org.junit.jupiter.api.extension.ExtendWith(PreparedNativesExtension.class)
 class EmojiPrewarmPixelTest {
 
     private static final int W = 400;

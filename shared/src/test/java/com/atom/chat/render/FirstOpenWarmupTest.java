@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * 预热接线的门与线程边界：字体只一次、GL 只一次、冷活不在调用线程上。
  * 不调用真实 Skia 预热（那需要原生库），只验证调度语义。
  */
+@org.junit.jupiter.api.extension.ExtendWith(PreparedNativesExtension.class)
 class FirstOpenWarmupTest {
 
     @BeforeEach void reset() {
