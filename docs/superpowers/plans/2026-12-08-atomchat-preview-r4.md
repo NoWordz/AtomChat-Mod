@@ -14,3 +14,5 @@
 实施顺序：先失败回归，再共享能力检查，再各入口延迟接线，随后构建、模拟器验证、独审与交付。沿用 AtomLib 0.8.0 编译接口/依赖范围，安卓运行配套 0.8.4；12 月 9 日用户追加授权：提交并推送 r4、更新项目状态、运行既有 GitHub/CurseForge 发布工作流、部署 WSL Prism 实例，并将临时与备份文件移入回收站。
 
 验收限制：Android 自动下载、断网失败回退及同进程重试通过；进入世界仍在 Krypton Wrapper 的 libng_gl4es.so+0x3326fa 崩溃，6 GiB 模拟器和 2 GiB 游戏堆未解决。用户取消继续排查；本计划勾选仅代表上述实施及指定下载测试已执行，不代表 Android 渲染兼容通过。Linux/Windows 由本轮 Actions 验证，ARM64/macOS 实机未覆盖。
+
+最终授权修订：用户随后改为只提交推送，不发布 GitHub/CurseForge。已撤下自动生成的 r4 发行页和标签；CurseForge 仅预检，没有正式上传。main 实现提交和通过的 Actions 保留，WSL 部署及临时/备份回收已执行，结果见 docs/STATUS.md。

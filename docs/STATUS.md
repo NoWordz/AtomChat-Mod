@@ -1,13 +1,16 @@
 # AtomChat 当前状态
 
-## 2026-12-09 · Preview.r4 发布准备
+## 2026-12-09 · Preview.r4 已推送，未发布
 
 - 本轮仅修跨平台启动检查、原生库下载期间的延迟初始化与失败恢复，版本为 `1.0.0-Preview.r4`。八端沿用 AtomLib 0.8.0 编译接口和最低依赖；Android 运行需同游戏版本、同加载器的 AtomLib 0.8.4 或更新版本。
 - 本地八端最终 `assemble` 与 `NativeStartupRecoveryTest` 均通过（2026-12-09 00:17 完成）。回归覆盖临时下载失败不缓存、同进程恢复，以及资源重载清理不提前初始化原生绘图对象。沿用 12 月 8 日至 9 日三端各 196 个零容差设置场景的最终成功记录；先前 Forge/NeoForge 场景超时及 Forge Gradle TLS 失败均在原规则下重跑通过。
 - Android 16/API 36 x86_64 模拟器、ZalithLauncher 2.9.2、Fabric 1.21.1、AtomLib 0.8.4 实测：冷缓存自动下载成功；断网失败仍进入主菜单并保留原版路径；失败页可重试，恢复网络后用户在同一进程下载成功。此结论不涵盖 ARM64 真机或 16 KiB 页设备。
-- **未解决：Android 进入世界渲染崩溃。** 两次均为渲染线程 `GL11C.glDrawElements` 在 `libng_gl4es.so+0x3326fa` 触发 SIGSEGV。第二次模拟器已分配 6 GiB、游戏堆 2 GiB，崩溃时 Java 堆约 607 MiB、系统仍可用约 2.19 GiB；加内存没有消除崩溃。尚未完成移出 AtomChat 的同环境对照，不能归因于启动器或 AtomChat 任一方。用户决定停止继续排查并发布此预览版。
+- **未解决：Android 进入世界渲染崩溃。** 两次均为渲染线程 `GL11C.glDrawElements` 在 `libng_gl4es.so+0x3326fa` 触发 SIGSEGV。第二次模拟器已分配 6 GiB、游戏堆 2 GiB，崩溃时 Java 堆约 607 MiB、系统仍可用约 2.19 GiB；加内存没有消除崩溃。尚未完成移出 AtomChat 的同环境对照，不能归因于启动器或 AtomChat 任一方。用户决定停止继续排查，保留此已知问题。
 - 新原生启动恢复测试已接入八个目标。Linux/Windows 构建和隐藏 OpenGL 验证以本次 GitHub Actions 的实际结果为准，不能替代 Android 进世界实机验收。macOS 和 ARM64 实机未覆盖。结构双生检查保留基线已有的 265 项未归类分歧、11 项陈旧声明，本轮新增三项平台别名差异已分类，不能将该检查报告为全绿。
-- 已有源码独审覆盖启动入口、服务端设置等待恢复及资源清理；当前继续增量核对发行文案和发布工作流。GitHub/CurseForge 发布、WSL Prism 实例部署与临时文件回收结果在实际完成后回写本节。
+- 实现提交 `28c7962a` 已推送 main；源码独审与发行接线增量审查未发现新增阻断。Build 的 12 项、标签工作流的 13 项均通过，覆盖八端分发构建和三端 Linux 验证。此结论限于受测构建、自动化行为和隐藏 OpenGL 场景，不代表 Android 世界渲染通过。 [Build](https://github.com/NoWordz/AtomChat-Mod/actions/runs/48233033228) · [标签工作流](https://github.com/NoWordz/AtomChat-Mod/actions/runs/48233084303)
+- 用户随后改为只推送、不发布。标签工作流曾自动建立 r4 GitHub 发行页，已连同本次标签撤下，main 提交保留。CurseForge 仅执行 `DRY_RUN: true` 预检，未派发正式上传；公开发行仍为 r3。 [CurseForge 预检](https://github.com/NoWordz/AtomChat-Mod/actions/runs/48234705344)
+- WSL Ubuntu 24.04 的 Prism Launcher 唯一 Fabric 1.21.1 实例已部署 AtomChat r4（SHA-256 `02122a369dd668357844139e770a85864496d83740fd25e427ef216f9180b137`）和 AtomLib 0.8.4（`fd95ceb7d630af4a90a781e86dbcf58680d138fbc64a73f45adf52740cd8372b`），其余 22 个模组摘要未变；后续游戏日志确认实际载入这两版。使用 `QT_QPA_PLATFORM=xcb` 后启动器窗口可见，已同步到当前用户 Linux 桌面入口和 Windows 的 WSL 专用快捷方式；未改 Windows 原生 Prism 入口。未代测 Linux 世界画面。
+- 临时与备份文件共 56 项、5,440 个文件、2,159,963,183 字节移入 Windows 回收站，逐项核对原路径消失与回收内容存在，包含 `D:/AtomChat-Backups`、本轮测试暂存、撤销发布时的附件下载和 WSL 的旧 AtomChat 备份。必要日志压缩保留约 328 KiB；源码、正式构建输入、当前安装包和运行中的 Prism 日志保留。回执在本轮工作树 `build/release-r4/`。
 
 ## 2026-12-08 · Preview.r3 八端已发布
 
