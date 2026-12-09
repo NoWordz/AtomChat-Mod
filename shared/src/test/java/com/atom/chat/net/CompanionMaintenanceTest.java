@@ -101,4 +101,19 @@ class CompanionMaintenanceTest {
         assertTrue(Files.exists(avatar));
         assertTrue(Files.exists(media));
     }
+
+    @Test
+    void sizeCapBreaksTimestampTiesDeterministicallyByName() throws Exception {
+        long now = System.currentTimeMillis();
+        Path c = file("c.bin", 100, 2, now);
+        Path a = file("a.bin", 100, 2, now);
+        Path b = file("b.bin", 100, 2, now);
+
+        long freed = CompanionMaintenance.sweep(dir, 0, 150L, now);
+
+        assertFalse(Files.exists(a));
+        assertFalse(Files.exists(b));
+        assertTrue(Files.exists(c));
+        assertEquals(200L, freed);
+    }
 }

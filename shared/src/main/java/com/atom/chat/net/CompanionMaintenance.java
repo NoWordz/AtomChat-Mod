@@ -7,6 +7,7 @@ import com.atom.chat.util.CacheDirs;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -39,6 +40,16 @@ public final class CompanionMaintenance {
 
     /** A pending upload that has not finished in this long is abandoned. */
     static final long STALE_UPLOAD_MS = 5 * 60_000L;
+
+    private static final Comparator<FileEntry> OLDEST_FIRST = Comparator
+            .comparingLong(FileEntry::modified)
+            .thenComparing(entry -> {
+                Path name = entry.path().getFileName();
+                return name != null ? name.toString() : "";
+            });
+
+    private record FileEntry(Path path, long modified, long size) {
+    }
 
     private static int tickCounter;
 
@@ -120,48 +131,54 @@ public final class CompanionMaintenance {
             return 0L;
         }
         long cutoff = retentionDays > 0 ? now - retentionDays * 86_400_000L : Long.MIN_VALUE;
-        List<Path> files = new ArrayList<>();
-        List<Path> stale = new ArrayList<>();
+        List<FileEntry> files = new ArrayList<>();
+        List<FileEntry> stale = new ArrayList<>();
         long total = 0L;
         long freed = 0L;
         try (var stream = Files.list(dir)) {
             for (Path p : (Iterable<Path>) stream::iterator) {
-                if (!Files.isRegularFile(p)) {
+                BasicFileAttributes attrs;
+                try {
+                    attrs = Files.readAttributes(p, BasicFileAttributes.class);
+                } catch (IOException e) {
                     continue;
                 }
-                long modified = modifiedOrZero(p);
+                if (!attrs.isRegularFile()) {
+                    continue;
+                }
+                long modified = attrs.lastModifiedTime().toMillis();
+                long size = attrs.size();
+                FileEntry entry = new FileEntry(p, modified, size);
                 if (modified > 0L && modified < cutoff) {
                     // Collected, not deleted, while the directory stream is
                     // still open: Windows dislikes removing an entry mid-listing.
-                    stale.add(p);
+                    stale.add(entry);
                     continue;
                 }
-                files.add(p);
-                total += sizeOrZero(p);
+                files.add(entry);
+                total += size;
             }
         } catch (IOException e) {
             AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("network", "Failed to scan hosted data directory {}"), dir, e);
             return -1L;
         }
-        for (Path p : stale) {
-            long size = sizeOrZero(p);
-            if (deleteQuietly(p)) {
-                freed += size;
+        for (FileEntry entry : stale) {
+            if (deleteQuietly(entry.path())) {
+                freed += entry.size();
             }
         }
         if (total <= maxBytes) {
             logFreed(dir, freed);
             return freed;
         }
-        files.sort(Comparator.comparingLong(CompanionMaintenance::modifiedOrZero));
-        for (Path p : files) {
+        files.sort(OLDEST_FIRST);
+        for (FileEntry entry : files) {
             if (total <= maxBytes) {
                 break;
             }
-            long size = sizeOrZero(p);
-            if (deleteQuietly(p)) {
-                total -= size;
-                freed += size;
+            if (deleteQuietly(entry.path())) {
+                total -= entry.size();
+                freed += entry.size();
             }
         }
         logFreed(dir, freed);
@@ -179,22 +196,6 @@ public final class CompanionMaintenance {
             return Files.deleteIfExists(p);
         } catch (IOException e) {
             return false;
-        }
-    }
-
-    private static long sizeOrZero(Path p) {
-        try {
-            return Files.size(p);
-        } catch (IOException e) {
-            return 0L;
-        }
-    }
-
-    private static long modifiedOrZero(Path p) {
-        try {
-            return Files.getLastModifiedTime(p).toMillis();
-        } catch (IOException e) {
-            return 0L;
         }
     }
 }
