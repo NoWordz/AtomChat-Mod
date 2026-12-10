@@ -1,9 +1,15 @@
 # AtomChat 当前状态
 
+## 1.1.1 待发布
+
+- PR #6 已合入 `main`（`588f4a67`）。专服清理托管图片和头像时，一次读取每个文件的大小与修改时间，排序时复用。已经验证的合并文件树在 NeoForge 1.21.1 通过 103 项网络测试，在 Forge 1.20.1 通过 7 项清理测试。 [PR #6](https://github.com/NoWordz/AtomChat-Mod/pull/6) · [主线 Build](https://github.com/NoWordz/AtomChat-Mod/actions/runs/48481634955)
+
 ## 2026-12-10 · AtomChat 1.1.0
 
+- GitHub 与 CurseForge 已公开八个安装包。标签 `v1.1.0` 指向 `293f9377`，主线 Build 12 项通过。八个下载包均与 GitHub 成品 SHA-256 一致。发版和 CurseForge 工作流按用户要求取消时，GitHub 已建发行页，CurseForge 已接收全部八个文件。 [GitHub Release](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.1.0) · [主线 Build](https://github.com/NoWordz/AtomChat-Mod/actions/runs/48477201532) · [CurseForge 文件](https://www.curseforge.com/minecraft/mc-mods/atomchat/files/all)
+- 独立的映射分歧审计仍有 283 项未归类和 11 条陈旧记录。该结果与八个分发包的编译、专项测试和读回校验分别记录。
 - 分发矩阵包含 Fabric 1.20.1、1.21.1、1.21.11、26.1.2、26.2、26.3，Forge 1.20.1 及 NeoForge 1.21.1。Fabric 1.20.1 纳入正式标签构建。 [更新日志](../CHANGELOG.md#v110)
-- Fabric 26.2 的 Auv52 隔离实例复验了 NCR、No Chat Restrictions、Chat Heads、回显、私聊历史和微软拼音。可信作者的箭头公聊在收件人同名和旁观两种视角中都保留公聊，真实 TrChat 跨服监听逐字保留。管理员在服务端设置从粘贴样例生成模板并下发，真实收包按模板提取装饰名和正文。Youer 1.21.1 已验证原生 CHAT 与插件 RAW 类型的本人回显。Paper 自定义公聊的 `paper:raw` 回显回退在发版复核中修复，真实游戏注册表夹具覆盖了旧版直接取值、新版 Holder、未知类型与队伍消息。 最终增量的 26.2 全套及七端专项共 314 项通过，独立复核核对了 1.20.1 实际收包的注册表查找。本轮验证范围为注册表回归，Paper 插件真实收包另待复验。
+- Fabric 26.2 的 Auv52 隔离实例复验了 NCR、No Chat Restrictions、Chat Heads、回显、私聊历史和微软拼音。可信作者的箭头公聊在收件人同名和旁观两种视角中都保留公聊，真实 TrChat 跨服监听逐字保留。管理员在服务端设置从粘贴样例生成模板并下发，真实收包按模板提取装饰名和正文。Youer 1.21.1 已验证原生 CHAT 与插件 RAW 类型的本人回显。Paper 自定义公聊的 `paper:raw` 回显回退在发版复核中修复，真实游戏注册表夹具覆盖了旧版直接取值、新版 Holder、未知类型与队伍消息。最终增量的 26.2 全套及七端专项共 314 项通过，独立复核核对了 1.20.1 实际收包的注册表查找。本轮验证范围为注册表回归，Paper 插件真实收包另待复验。
 - 12 月 10 日的最后一轮本地检查中，26.2 全套 173 项和其余七端 380 项定向回归均通过。八端交件检查和独立复核通过。游戏验证集中在 26.2，其余目标各自的覆盖以构建与专项结果为准。
 - WSL Fabric 1.21.1 在同一场景复验 OpenGL 视口，修复前后的 621 次取样中，最大相邻 RGB 均值跳变由 123.06 降至 1.00。Android 真机日志中发现的 Windows 启动拦截已通过成品启动对照复核。实际 Android 和 macOS 世界画面仍待验证，包括旧 Android 模拟器的 GL4ES 崩溃。
 

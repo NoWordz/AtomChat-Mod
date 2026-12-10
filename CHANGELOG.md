@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.1.1
+
+> 待发布。
+
+**改进**
+
+- 专服清理托管图片和头像时，每个文件只读取一次大小和修改时间。排序和配额计算复用这次扫描的数据，修改时间相同的文件按文件名排序。 [PR #6](https://github.com/NoWordz/AtomChat-Mod/pull/6)
+
+----
+
+> Unreleased.
+
+**Improved**
+
+- Read each file’s size and modification time once when cleaning up server-hosted media and avatars. Reuse those values for sorting and quota accounting, and sort files with matching timestamps by filename. [PR #6](https://github.com/NoWordz/AtomChat-Mod/pull/6)
+
 ## v1.1.0
 
 **新增**
