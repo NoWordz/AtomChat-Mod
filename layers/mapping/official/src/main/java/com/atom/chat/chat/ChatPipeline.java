@@ -3,13 +3,18 @@ package com.atom.chat.chat;
 import com.atom.chat.text.RichText;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * Guard 1 orchestration for system/disguised channels: text-level fallback
@@ -20,6 +25,9 @@ import java.util.UUID;
  * preserves the original run styles when available.
  */
 public final class ChatPipeline {
+    private static final ResourceLocation PAPER_RAW = ResourceLocation.tryParse("paper:raw");
+    private static final ResourceLocation MINECRAFT_RAW = ResourceLocation.tryParse("minecraft:raw");
+
     private ChatPipeline() {
     }
 
@@ -54,18 +62,33 @@ public final class ChatPipeline {
                 && ChatClassifier.classifyByKey(message) == ChatClassifier.Route.UNKNOWN;
     }
 
-    public static boolean isNativePublicEcho(net.minecraft.network.chat.ChatType.Bound bound) {
-        Object type = bound.chatType();
-        if (type instanceof net.minecraft.network.chat.ChatType direct) {
-            return "chat.type.text".equals(direct.chat().translationKey());
+    public static boolean isNativePublicEcho(ChatType.Bound bound) {
+        return isNativePublicEchoType(bound.chatType(), ChatPipeline::legacyChatTypeKey);
+    }
+
+    static boolean isNativePublicEchoType(Object type, Function<ChatType, ResourceLocation> legacyKey) {
+        if (type instanceof ChatType direct) {
+            String translation = direct.chat().translationKey();
+            if ("chat.type.text".equals(translation)) return true;
+            if (!"%s".equals(translation)) return false;
+            ResourceLocation id = legacyKey.apply(direct);
+            return PAPER_RAW.equals(id) || MINECRAFT_RAW.equals(id);
         }
-        if (type instanceof net.minecraft.core.Holder<?> entry
-                && entry.value() instanceof net.minecraft.network.chat.ChatType registered) {
+        if (type instanceof Holder<?> entry && entry.value() instanceof ChatType registered) {
             String translation = registered.chat().translationKey();
             return "chat.type.text".equals(translation)
-                    || "%s".equals(translation) && entry.is(net.minecraft.resources.ResourceLocation.tryParse("minecraft:raw"));
+                    || "%s".equals(translation) && (entry.is(PAPER_RAW) || entry.is(MINECRAFT_RAW));
         }
         return false;
+    }
+
+    private static ResourceLocation legacyChatTypeKey(ChatType type) {
+        // Minecraft 1.20.1 unpacks the network ID into the registry value in ChatType.Bound.
+        var minecraft = Minecraft.getInstance();
+        var connection = minecraft == null ? null : minecraft.getConnection();
+        if (connection == null) return null;
+        return connection.registryAccess().registry(Registries.CHAT_TYPE)
+                .map(registry -> registry.getKey(type)).orElse(null);
     }
 
     /** A name-only renderer slot (Paper RAW) can contain the entire visible line. */

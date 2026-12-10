@@ -9,7 +9,7 @@
 
 **修复**
 
-- 优先根据原版消息类型、可信作者组件和已验证的收发身份归类。改善 No Chat Reports、No Chat Restrictions 和 Chat Heads 组合下的消息归属、头像、昵称和本机回显。
+- 优先根据原版消息类型、可信作者组件和已验证的收发身份归类。改善 No Chat Reports、No Chat Restrictions 和 Chat Heads 组合下的消息归属、头像、昵称和本机回显。Paper 自定义公聊的已验证回包会更新原本机行。
 - 支持带空格的装饰名，并用已验证的对话方 UUID 恢复私聊历史。同名玩家换人时分开保留各自的会话。
 - 可信作者的公聊可使用箭头和方括号。真正的 TrChat 监听和收件人未确认的私聊保留原文，文字特征只在常规证据不足时使用。
 - 修复 Fabric 新旧 IMBlocker 接口的输入焦点和提交兼容问题，覆盖聊天、私聊与指令切换后的输入。
@@ -25,7 +25,7 @@
 
 **Fixed**
 
-- Prioritize vanilla message types, trusted author components, and verified conversation roles. Improve attribution, avatars, display names, and outgoing echo handling with No Chat Reports, No Chat Restrictions, and Chat Heads.
+- Prioritize vanilla message types, trusted author components, and verified conversation roles. Improve attribution, avatars, display names, and outgoing echo handling with No Chat Reports, No Chat Restrictions, and Chat Heads. Verified echoes from Paper's custom public chat renderer update the original outgoing row.
 - Support spaces in display names and restore private chat history using verified partner UUIDs. Keep conversations separate when different players use the same name.
 - Allow arrows and brackets in public chat with a trusted author. Preserve the original text of TrChat spy messages and private messages with unverified recipients. Text patterns apply only when the usual evidence is insufficient.
 - Fix focus and text commits with old and new IMBlocker interfaces on Fabric, including after switching between chat, whispers, and commands.

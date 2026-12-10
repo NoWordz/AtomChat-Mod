@@ -1,6 +1,13 @@
 package com.atom.chat.chat;
 import org.junit.jupiter.api.*;
 import net.minecraft.text.*;
+import com.mojang.serialization.Lifecycle;
+import net.minecraft.network.message.MessageType;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.SimpleRegistry;
+import net.minecraft.registry.entry.RegistryEntryInfo;
+import net.minecraft.util.Identifier;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 class ServerTemplateRecognitionTest {
@@ -177,6 +184,23 @@ class ServerTemplateRecognitionTest {
             assertNull(meta.senderUuid(), value);
         }
         assertNull(ServerTemplateRecognition.parse(Text.literal("Server: notice"),null,"Self",self));
+    }
+
+    @Test void paperRawEchoUsesTheSynchronizedRegistryIdentity() {
+        assertTrue(ChatPipeline.isNativePublicEcho(chatType("paper:raw", "%s")));
+        assertTrue(ChatPipeline.isNativePublicEcho(chatType("minecraft:raw", "%s")));
+        assertTrue(ChatPipeline.isNativePublicEcho(chatType("minecraft:chat", "chat.type.text")));
+        assertFalse(ChatPipeline.isNativePublicEcho(chatType("example:raw", "%s")));
+        assertFalse(ChatPipeline.isNativePublicEcho(chatType("paper:raw", "chat.type.team.text")));
+    }
+
+    private static MessageType.Parameters chatType(String id, String translation) {
+        var types = new SimpleRegistry<MessageType>(RegistryKeys.MESSAGE_TYPE, Lifecycle.stable());
+        var key = RegistryKey.of(RegistryKeys.MESSAGE_TYPE, Identifier.of(id));
+        var decoration = new Decoration(translation, List.of(Decoration.Parameter.CONTENT), Style.EMPTY);
+        var registered = types.add(key, new MessageType(decoration, decoration), RegistryEntryInfo.DEFAULT);
+        types.freeze();
+        return new MessageType.Parameters(registered, Text.literal("Self"), Optional.empty());
     }
 
     @Test void velocityYouerNativeChatAndRawRendererCanConfirmARewrittenUniqueEcho(){

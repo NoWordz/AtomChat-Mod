@@ -2,14 +2,14 @@
 
 ## v1.1.0
 
-- 改善公聊、私聊、昵称、头像和本机回显的识别，兼容 No Chat Reports、No Chat Restrictions、Chat Heads 与受测的 TrChat 格式。
+- 改善公聊、私聊、昵称、头像和本机回显的识别，兼容 No Chat Reports、No Chat Restrictions、Chat Heads 与受测的 TrChat 格式。修复 Paper 自定义公聊回显重复。
 - 管理员可从粘贴的样例标记字段来生成聊天模板。修复含空格的装饰名和重启后的私聊历史归属。
 - 修复 IMBlocker 中文输入焦点、OpenGL 闪烁和仅允许 Windows 启动的问题。安装 Emojiful 时会提示冲突。
 - 客户端需要与 Minecraft 版本及加载器匹配的 AtomLib。Android 推荐 AtomLib 0.8.4 或更新版本，部分渲染器的进世界崩溃仍待复验。 [AtomLib 下载](https://github.com/NoWordz/AtomLib-Mod/releases)
 
 ----
 
-- Improved public and private chat attribution, display names, avatars, and outgoing echo handling with No Chat Reports, No Chat Restrictions, Chat Heads, and the tested TrChat formats.
+- Improved public and private chat attribution, display names, avatars, and outgoing echo handling with No Chat Reports, No Chat Restrictions, Chat Heads, and the tested TrChat formats. Fixed duplicate outgoing echoes from Paper’s custom public chat renderer.
 - Admins can mark fields in a pasted sample to create a chat template. Fixed display names containing spaces and private history attribution after restarting.
 - Fixed Chinese input focus with IMBlocker, OpenGL flickering, and the Windows-only startup restriction. An in-game notice reports the Emojiful conflict.
 - Clients need AtomLib for the same Minecraft version and loader. Use AtomLib 0.8.4 or later on Android. World rendering crashes on some Android renderers still need retesting. [AtomLib downloads](https://github.com/NoWordz/AtomLib-Mod/releases)

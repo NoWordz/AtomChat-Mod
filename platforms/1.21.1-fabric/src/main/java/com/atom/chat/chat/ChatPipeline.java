@@ -58,7 +58,8 @@ public final class ChatPipeline {
         var type = bound.type();
         String translation = type.value().chat().translationKey();
         return "chat.type.text".equals(translation)
-                || "%s".equals(translation) && type.matchesId(net.minecraft.util.Identifier.ofVanilla("raw"));
+                || "%s".equals(translation) && (type.matchesId(net.minecraft.util.Identifier.ofVanilla("raw"))
+                || type.matchesId(net.minecraft.util.Identifier.of("paper", "raw")));
     }
 
     /** A name-only renderer slot (Paper RAW) can contain the entire visible line. */

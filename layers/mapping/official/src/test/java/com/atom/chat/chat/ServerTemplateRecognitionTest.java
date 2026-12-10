@@ -1,6 +1,12 @@
 package com.atom.chat.chat;
 import org.junit.jupiter.api.*;
 import net.minecraft.network.chat.*;
+import com.mojang.serialization.Lifecycle;
+import net.minecraft.core.MappedRegistry;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 class ServerTemplateRecognitionTest {
@@ -177,6 +183,30 @@ class ServerTemplateRecognitionTest {
             assertNull(meta.senderUuid(), value);
         }
         assertNull(ServerTemplateRecognition.parse(Component.literal("Server: notice"),null,"Self",self));
+    }
+
+    @Test void paperRawEchoUsesTheSynchronizedRegistryIdentity() {
+        assertNativePublicEchoType("paper:raw", "%s", true);
+        assertNativePublicEchoType("minecraft:raw", "%s", true);
+        assertNativePublicEchoType("minecraft:chat", "chat.type.text", true);
+        assertNativePublicEchoType("example:raw", "%s", false);
+        assertNativePublicEchoType("paper:raw", "chat.type.team.text", false);
+    }
+
+    private static void assertNativePublicEchoType(String id, String translation, boolean expected) {
+        var registry = new MappedRegistry<ChatType>(Registries.CHAT_TYPE, Lifecycle.stable());
+        var key = ResourceKey.create(Registries.CHAT_TYPE, ResourceLocation.tryParse(id));
+        var decoration = new ChatTypeDecoration(translation, List.of(ChatTypeDecoration.Parameter.CONTENT), Style.EMPTY);
+        var type = Registry.register(registry, key, new ChatType(decoration, decoration));
+        registry.freeze();
+
+        assertEquals(expected, ChatPipeline.isNativePublicEchoType(type, registry::getKey), id);
+        assertEquals(expected, ChatPipeline.isNativePublicEchoType(registry.getHolder(key).orElseThrow(), ignored -> {
+            throw new AssertionError("Chat type holder already has a registry key");
+        }), id);
+        if ("%s".equals(translation)) {
+            assertFalse(ChatPipeline.isNativePublicEchoType(type, ignored -> null), id);
+        }
     }
 
     @Test void velocityYouerNativeChatAndRawRendererCanConfirmARewrittenUniqueEcho(){

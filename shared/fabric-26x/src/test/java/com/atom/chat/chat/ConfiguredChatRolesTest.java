@@ -1,18 +1,26 @@
 package com.atom.chat.chat;
 
 import com.atom.chat.config.AtomChatConfig;
+import com.mojang.serialization.Lifecycle;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.SharedConstants;
+import net.minecraft.network.chat.ChatType;
+import net.minecraft.network.chat.ChatTypeDecoration;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.contents.objects.PlayerSprite;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.core.MappedRegistry;
+import net.minecraft.core.RegistrationInfo;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.network.chat.Style;
 import net.minecraft.world.item.component.ResolvableProfile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -43,6 +51,23 @@ class ConfiguredChatRolesTest {
     @AfterEach void resetServerRules() throws ReflectiveOperationException {
         ServerTemplateStore.clear();
         configField.set(null, previousConfig);
+    }
+
+    @Test void onlyKnownRegisteredRawAndPublicChatTypesCanConfirmEchoes() {
+        assertTrue(ChatPipeline.isNativePublicEcho(chatType("paper:raw", "%s")));
+        assertTrue(ChatPipeline.isNativePublicEcho(chatType("minecraft:raw", "%s")));
+        assertTrue(ChatPipeline.isNativePublicEcho(chatType("minecraft:chat", "chat.type.text")));
+        assertFalse(ChatPipeline.isNativePublicEcho(chatType("example:raw", "%s")));
+        assertFalse(ChatPipeline.isNativePublicEcho(chatType("paper:raw", "chat.type.team.text")));
+    }
+
+    private static ChatType.Bound chatType(String id, String translation) {
+        var types = new MappedRegistry<ChatType>(Registries.CHAT_TYPE, Lifecycle.stable());
+        var decoration = new ChatTypeDecoration(translation, List.of(ChatTypeDecoration.Parameter.CONTENT), Style.EMPTY);
+        var key = ResourceKey.create(Registries.CHAT_TYPE, Identifier.parse(id));
+        var registered = types.register(key, new ChatType(decoration, decoration), RegistrationInfo.BUILT_IN);
+        types.freeze();
+        return new ChatType.Bound(registered, Component.literal("Local"), Optional.empty());
     }
 
     @Test void monitoringFallbackCannotReadAcrossTheConfiguredBodyBoundary() {
