@@ -1,5 +1,23 @@
 # AtomChat 当前状态
 
+## 2026-12-13 · AtomChat 1.2.0 已发布
+
+- 正式标签 [v1.2.0](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.2.0) 指向 `a30624c5`。北京时间 00:08 发布为 GitHub Latest，八个安装包都已下载并核对 SHA-256、版本及关键类。
+- [主线构建](https://github.com/NoWordz/AtomChat-Mod/actions/runs/48993430522) 12/12 通过，[发版工作流](https://github.com/NoWordz/AtomChat-Mod/actions/runs/48993950480) 16/16 通过。首轮独立编译夹具缺少 EdgePixelGrid，补入真实源码和画布接口后两套映射通过。首轮 Forge Linux 的 GLFW 初始化失败在后续构建中未复现。
+- [CurseForge 独立发布](https://github.com/NoWordz/AtomChat-Mod/actions/runs/48995907816) 使用 GitHub 发布附件，八个文件均已公开，CDN 下载内容全部与 GitHub 一致。Modrinth 未配置，未发布。
+- 下表为正式附件。下方验收记录中的本地组装包和性能样本另有哈希，不用于核对商店下载。
+
+| 目标 | CurseForge | 正式附件 SHA-256 |
+| --- | --- | --- |
+| 1.20.1-fabric | [10249281](https://www.curseforge.com/minecraft/mc-mods/atomchat/files/10249281) | `0951e0a6dd5be050f18e859e4a6eb15fdb9e9b6126d5fc3eff9ef8d2b354a233` |
+| 1.20.1-forge | [10249282](https://www.curseforge.com/minecraft/mc-mods/atomchat/files/10249282) | `a4be9d3dad89922fd35516a9773afdf379d2bac5b053128c2ec7ea6451e68ff6` |
+| 1.21.1-fabric | [10249283](https://www.curseforge.com/minecraft/mc-mods/atomchat/files/10249283) | `bcc3a75600f3c3893db2882bc0db590cfdf392dac7931649a2718efe70567bf5` |
+| 1.21.1-neoforge | [10249284](https://www.curseforge.com/minecraft/mc-mods/atomchat/files/10249284) | `52a75f16fcf3fa53aaa015db67da1e1de86821615082badb6ef05a99b96b9c54` |
+| 1.21.11-fabric | [10249285](https://www.curseforge.com/minecraft/mc-mods/atomchat/files/10249285) | `11e2849ead492d22753dd52fc2dadb78ac7169a25acd3544629b1383832b7962` |
+| 26.1.2-fabric | [10249286](https://www.curseforge.com/minecraft/mc-mods/atomchat/files/10249286) | `0e2622f8a4faa8fc036b3632ab1ea113f387efaa87769750708b21069eab4d62` |
+| 26.2-fabric | [10249287](https://www.curseforge.com/minecraft/mc-mods/atomchat/files/10249287) | `ff78e51bd3065a6bd6076eb29682a98446ac4c6b93f1160ed3660d6615f582fd` |
+| 26.3-fabric | [10249289](https://www.curseforge.com/minecraft/mc-mods/atomchat/files/10249289) | `4f037168c742de13a453f3738b4d5d4598c8624b73464cec3b6d4800427ff9ca` |
+
 ## 2026-12-12 · AtomChat 1.2.0
 
 - 八端统一到 1.2.0，保留 AtomLib 0.8.0 最低要求。新增预设与配置热重载、主题扩散、即时内置壁纸、系统字体选项和桌面原生选取器，包含 PR #6 的服务端清理优化。[更新说明](../RELEASE_NOTES.md#v120)
