@@ -30,14 +30,18 @@ stubs={
 'org/joml/Matrix4f.java':'''package org.joml; public class Matrix4f {}''',
 'io/github/humbleui/skija/BackendRenderTarget.java':'''package io.github.humbleui.skija; public class BackendRenderTarget {}''',
 'io/github/humbleui/skija/Image.java':'''package io.github.humbleui.skija; public class Image implements AutoCloseable { public void close(){} }''',
-'io/github/humbleui/skija/Surface.java':'''package io.github.humbleui.skija; public class Surface { public Surface makeSurface(ImageInfo i){return new Surface();} }''',
+'io/github/humbleui/skija/Surface.java':'''package io.github.humbleui.skija; public class Surface implements AutoCloseable { public void close(){} public Surface makeSurface(ImageInfo i){return new Surface();} }''',
 'io/github/humbleui/skija/ImageInfo.java':'''package io.github.humbleui.skija; public class ImageInfo { public static ImageInfo makeN32Premul(int w,int h){return new ImageInfo();} }''',
 'io/github/humbleui/skija/DirectContext.java':'''package io.github.humbleui.skija; public class DirectContext {}''',
 'io/github/humbleui/skija/impl/Native.java':'''package io.github.humbleui.skija.impl; public class Native { public static long getPtr(Object value){return value==null?0:1;} }''',
 'com/atom/chat/onboarding/TutorialSandbox.java':'''package com.atom.chat.onboarding; public class TutorialSandbox {public static boolean active(){return false;}}''',
 'com/atom/chat/ui/UiLayout.java':'''package com.atom.chat.ui; public class UiLayout {public record Rect(float x,float y,float w,float h){}}''',
 'io/github/humbleui/types/Rect.java':'''package io.github.humbleui.types; public class Rect {public static Rect makeXYWH(float x,float y,float w,float h){return new Rect();}}''',
-'io/github/humbleui/skija/Canvas.java':'''package io.github.humbleui.skija; public class Canvas {private int n=1;public int getSaveCount(){return n;} public int save(){return n++;}public void clipRect(io.github.humbleui.types.Rect rect){}public void scale(float x,float y){}public void restoreToCount(int v){n=v;} }''',
+'io/github/humbleui/skija/Canvas.java':'''package io.github.humbleui.skija; public class Canvas {
+ public static class Matrix33 { public final float[] _mat={1,0,0,0,1,0,0,0,1}; }
+ public Matrix33 getLocalToDeviceAsMatrix33(){return new Matrix33();}
+ public Surface getSurface(){return new Surface();}
+ private int n=1;public int getSaveCount(){return n;} public int save(){return n++;}public void clipRect(io.github.humbleui.types.Rect rect){}public void scale(float x,float y){}public void restoreToCount(int v){n=v;} }''',
 'com/atom/lib/client/render/MinecraftRenderBridge.java':'''package com.atom.lib.client.render; import io.github.humbleui.skija.*; import java.util.function.*; public class MinecraftRenderBridge { private static final MinecraftRenderBridge B=new MinecraftRenderBridge(); public static MinecraftRenderBridge get(){return B;} public void prepare(){} public Image captureFrame(){return new Image();} public void vanillaPass(Runnable r){r.run();} public void drawFrame(BiConsumer<Canvas,Frame> a){a.accept(new Canvas(),new Frame());} public <T>T withContext(Function<DirectContext,T> f){return f.apply(new DirectContext());} public static class Frame {public DirectContext context(){return new DirectContext();}public Surface surface(){return new Surface();}public BackendRenderTarget backendRenderTarget(){return new BackendRenderTarget();}} }''',
 'com/atom/chat/render/CardBackdrop.java':'''package com.atom.chat.render; import io.github.humbleui.skija.Image; public class CardBackdrop { public static Image captureWorld(java.util.function.Supplier<Image> capture){return capture.get();} }''',
 'com/atom/chat/wallpaper/WallpaperStore.java':'''package com.atom.chat.wallpaper; public class WallpaperStore { public static boolean isSet(){return false;} public static java.nio.file.Path current(){return null;} }''',
@@ -132,7 +136,8 @@ for target in ['official','fabric']:
   source=(root/'layers/mapping/official/src/main/java' if target=='official' else root/'platforms/1.21.1-fabric/src/main/java')
   shared=root/'shared/src/main/java/com/atom/chat'
   diagnostics=shared/'diagnostics'
-  files=[source/'com/atom/chat/render/SkiaGraphics.java',source/'com/atom/chat/notification/NotificationHudOverlay.java',
+  files=[shared/'render/EdgePixelGrid.java',
+         source/'com/atom/chat/render/SkiaGraphics.java',source/'com/atom/chat/notification/NotificationHudOverlay.java',
          *(diagnostics/name for name in ('FrameProfile.java','FrameSegments.java','AtomChatLog.java','AsyncDiagnosticOutput.java')),
          *(shared/'api/ui'/name for name in ('OverlayUi.java','UiContributions.java')),
          *src.rglob('*.java')]
