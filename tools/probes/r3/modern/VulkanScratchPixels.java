@@ -38,7 +38,8 @@ public final class VulkanScratchPixels {
         try (var fresh = new VulkanBlurScratch();
              var expectedFormer = render(context, fresh, width, height, 15);
              var former = render(context, reused, width, height, 15);
-             var expected = render(context, fresh, width, height, 8);
+             var nextFresh = new VulkanBlurScratch();
+             var expected = render(context, nextFresh, width, height, 8);
              var actual = render(context, reused, width, height, 8)) {
             byte[] a = read(context, expected, width, height);
             byte[] b = read(context, actual, width, height);
@@ -51,7 +52,13 @@ public final class VulkanScratchPixels {
     }
 
     private static Image render(DirectContext context, VulkanBlurScratch scratch, int width, int height, int seed) {
+        var previousInput = scratch.input();
+        var previousTemporary = scratch.temporary();
+        boolean sameGrid = previousInput != null && previousInput.getWidth() == width && previousInput.getHeight() == height;
         scratch.prepare(context, width, height);
+        if (sameGrid && (scratch.input() != previousInput || scratch.temporary() != previousTemporary)) {
+            throw new IllegalStateException("Reallocated a matching Vulkan blur grid");
+        }
         byte[] rgba = new byte[width * 2 * height * 2 * 4];
         for (int i = 0; i < rgba.length; i += 4) {
             rgba[i] = (byte) (i * seed + i / 29);

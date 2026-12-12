@@ -17,8 +17,11 @@ class ProfileRepositoryTest {
         return new ProfileRepository(temp.resolve(world), temp.resolve("chat-media"), budget);
     }
     private String hostedImage() throws Exception {
+        return hostedImage(4);
+    }
+    private String hostedImage(int width) throws Exception {
         var out = new ByteArrayOutputStream();
-        ImageIO.write(new BufferedImage(4, 4, BufferedImage.TYPE_INT_ARGB), "png", out);
+        ImageIO.write(new BufferedImage(width, 4, BufferedImage.TYPE_INT_ARGB), "png", out);
         byte[] png = out.toByteArray();
         String id = MediaIds.idFor(png, "png");
         Files.createDirectories(temp.resolve("chat-media"));
@@ -105,5 +108,110 @@ class ProfileRepositoryTest {
         repository("world-a", 1_000_000);
         assertFalse(Files.exists(imageTemp)); assertFalse(Files.exists(documentTemp));
         assertTrue(Files.exists(manual), "unrecognized recovery files must remain untouched");
+    }
+
+    private Path source(String url) {
+        return temp.resolve("chat-media").resolve(MediaIds.idOf(url));
+    }
+
+    @Test void oneImageListingCoversBothCopiesCleanupAndLaterLegacyRepair() throws Exception {
+        String a = hostedImage(), b = hostedImage(5);
+        Path root = Files.createDirectory(temp.resolve("world"));
+        Path images = Files.createDirectory(root.resolve("images"));
+        var scans = new java.util.concurrent.atomic.AtomicInteger();
+        var repo = new ProfileRepository(root, temp.resolve("chat-media"),
+                Files.size(source(a)) + Files.size(source(b)), dir -> {
+                    scans.incrementAndGet();
+                    return Files.list(dir);
+                });
+        var patch = new ProfilePatch("two", a, b);
+        var record = repo.update(player, patch);
+        assertEquals(1, scans.get());
+        assertEquals(1, record.revision());
+        assertEquals(record, repo.get(player));
+        for (String url : new String[]{a, b}) {
+            Path file = repo.media(MediaIds.idOf(url));
+            assertArrayEquals(Files.readAllBytes(source(url)), Files.readAllBytes(file));
+        }
+        assertEquals(record, repo.update(player, patch));
+        assertEquals(1, scans.get(), "existing targets require no quota scan");
+        Files.delete(images.resolve(MediaIds.idOf(a)));
+        Files.delete(images.resolve(MediaIds.idOf(b)));
+        assertEquals(record, repo.update(player, patch));
+        assertEquals(2, scans.get());
+        assertEquals(record, repository("world", 1).get(player));
+        for (String url : new String[]{a, b}) {
+            assertArrayEquals(Files.readAllBytes(source(url)), Files.readAllBytes(repo.media(MediaIds.idOf(url))));
+        }
+    }
+
+    @Test void sourceGrowingDuringQuotaScanCannotBypassTheBudget() throws Exception {
+        String url = hostedImage();
+        Path source = source(url);
+        byte[] full = Files.readAllBytes(source);
+        Files.write(source, java.util.Arrays.copyOf(full, full.length - 1));
+        Path root = Files.createDirectory(temp.resolve("world"));
+        Files.createDirectory(root.resolve("images"));
+        var repo = new ProfileRepository(root, temp.resolve("chat-media"), full.length - 1, dir -> {
+            Files.write(source, full);
+            return Files.list(dir);
+        });
+        assertEquals("invalid_hosted_image", assertThrows(java.io.IOException.class, () ->
+                repo.update(player, new ProfilePatch("new", url, null))).getMessage());
+        assertNull(repo.media(MediaIds.idOf(url)));
+        assertEquals(0, repo.get(player).revision());
+    }
+
+    @Test void exactQuotaDeduplicatesReferencesAndRechecksExternalUsageNextUpdate() throws Exception {
+        String a = hostedImage(), b = hostedImage(5);
+        long size = Files.size(source(a));
+        var repo = repository("world", size);
+        var both = repo.update(player, new ProfilePatch("same", a, a));
+        assertEquals(1, both.revision());
+        repo.setMaxBytes(size + Files.size(source(b)));
+        Path extra = Files.write(temp.resolve("world/images/other"), new byte[]{1});
+        var patch = new ProfilePatch("mixed", null, b);
+        assertEquals("profile_storage_full", assertThrows(java.io.IOException.class,
+                () -> repo.update(player, patch)).getMessage());
+        assertEquals(both, repo.get(player));
+        assertNull(repo.media(MediaIds.idOf(b)));
+        Files.delete(extra);
+        var saved = repo.update(player, patch);
+        assertEquals(a, saved.avatar());
+        assertEquals(b, saved.banner());
+        assertEquals(2, saved.revision());
+    }
+
+    @Test void failedSecondCopyPreservesPublishedProfileAndRemovesOnlyOrphans() throws Exception {
+        String old = hostedImage(3), a = hostedImage(), b = hostedImage(5);
+        long total = Files.size(source(old)) + Files.size(source(a)) + Files.size(source(b));
+        var repo = repository("world", total - 1);
+        var original = repo.update(player, new ProfilePatch("old", old, ""));
+        var patch = new ProfilePatch("new", a, b);
+        assertEquals("profile_storage_full", assertThrows(java.io.IOException.class,
+                () -> repo.update(player, patch)).getMessage());
+        assertNull(repo.media(MediaIds.idOf(a)));
+        repo.setMaxBytes(total);
+        byte[] originalBytes = Files.readAllBytes(source(b));
+        Files.write(source(b), new byte[]{1});
+        assertEquals("invalid_hosted_image", assertThrows(java.io.IOException.class,
+                () -> repo.update(player, patch)).getMessage());
+        assertNull(repo.media(MediaIds.idOf(a)));
+        Files.delete(source(b));
+        assertEquals("missing_hosted_image", assertThrows(java.io.IOException.class,
+                () -> repo.update(player, patch)).getMessage());
+        assertNull(repo.media(MediaIds.idOf(a)));
+        Files.write(source(b), originalBytes);
+        Path blocked = Files.createDirectory(temp.resolve("world/images").resolve(MediaIds.idOf(b)));
+        Path marker = Files.writeString(blocked.resolve("keep"), "keep");
+        assertThrows(java.io.IOException.class, () -> repo.update(player, patch));
+        assertNull(repo.media(MediaIds.idOf(a)));
+        assertEquals(original, repo.get(player));
+        assertNotNull(repo.media(MediaIds.idOf(old)));
+        assertEquals("keep", Files.readString(marker));
+        Files.delete(marker);
+        Files.delete(blocked);
+        assertEquals(2, repo.update(player, patch).revision());
+        assertNull(repo.media(MediaIds.idOf(old)));
     }
 }

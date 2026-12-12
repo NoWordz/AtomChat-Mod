@@ -84,6 +84,7 @@ public final class CompanionMaintenance {
         if (player == null) {
             return;
         }
+        ServerHotReload.forget(player);
         MediaCompanionServer.forgetPlayer(player);
         AvatarCompanionServer.forgetPlayer(player);
         PokeCompanionServer.forgetPlayer(player);

@@ -52,16 +52,25 @@ class PanelBlurGpuCostTest {
     private static void verifyCapacityEdge(int program, int spacing) {
         int validUv = GL20C.glGetUniformLocation(program, "u_ValidUv");
         assertNotEquals(-1, validUv);
-        for (int[] size : new int[][]{{7, 9}, {15, 5}, {16, 11}}) {
+        for (int[] size : new int[][]{{7, 9}, {15, 5}, {16, 11}, {1, 1}, {7, 16}, {16, 16}}) {
             var oldPixels = edgePixels(size[0], size[1], spacing, validUv, false);
             var newPixels = edgePixels(size[0], size[1], spacing, validUv, true);
             assertArrayEquals(oldPixels, newPixels, "visible output at " + size[0] + "x" + size[1]);
+            // The rounded composite samples padding too. Only the final pass
+            // should need to populate it when bounded sampling is available.
+            assertArrayEquals(edgePixels(size[0], size[1], spacing, validUv, false, true),
+                    edgePixels(size[0], size[1], spacing, validUv, true, true),
+                    "composite input including padding at " + size[0] + "x" + size[1]);
         }
         GL20C.glUniform2f(validUv, 0F, 0F);
         GL15C.glBufferData(GL15C.GL_ARRAY_BUFFER, quad(1F, 1F), GL15C.GL_STATIC_DRAW);
     }
 
     private static byte[] edgePixels(int w, int h, int spacing, int validUv, boolean clamp) {
+        return edgePixels(w, h, spacing, validUv, clamp, false);
+    }
+
+    private static byte[] edgePixels(int w, int h, int spacing, int validUv, boolean clamp, boolean includePadding) {
         int capacity = 16;
         int[] textures = {texture(capacity, capacity), texture(capacity, capacity)};
         int[] buffers = {framebuffer(textures[0]), framebuffer(textures[1])};
@@ -88,15 +97,17 @@ class PanelBlurGpuCostTest {
                 GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, textures[pass % 2]);
                 GL20C.glUniform2f(spacing, KawaseBlur.spacing(pass, 1.33F), KawaseBlur.spacing(pass, .91F));
                 GL11C.glDrawArrays(GL11C.GL_TRIANGLES, 0, 6);
-                if (!clamp) {
+                if (!clamp || (includePadding && pass == KawaseBlur.PASSES - 1)) {
                     if (w < capacity) GL30C.glBlitFramebuffer(w - 1, 0, w, h, w, 0, capacity, h,
                             GL11C.GL_COLOR_BUFFER_BIT, GL11C.GL_NEAREST);
                     if (h < capacity) GL30C.glBlitFramebuffer(0, h - 1, capacity, h, 0, h, capacity, capacity,
                             GL11C.GL_COLOR_BUFFER_BIT, GL11C.GL_NEAREST);
                 }
             }
-            var pixels = memory.malloc(w * h * 4);
-            GL11C.glReadPixels(0, 0, w, h, GL11C.GL_RGBA, GL11C.GL_UNSIGNED_BYTE, pixels);
+            int readWidth = includePadding ? capacity : w;
+            int readHeight = includePadding ? capacity : h;
+            var pixels = memory.malloc(readWidth * readHeight * 4);
+            GL11C.glReadPixels(0, 0, readWidth, readHeight, GL11C.GL_RGBA, GL11C.GL_UNSIGNED_BYTE, pixels);
             byte[] result = new byte[pixels.remaining()];
             pixels.get(result);
             assertEquals(GL11C.GL_NO_ERROR, GL11C.glGetError());

@@ -96,13 +96,6 @@ repositories {
 dependencies {
     compileOnly "org.spongepowered:mixin:0.8.7"
 
-    // FlatLaf gives the Swing image picker a modern flat look instead of the
-    // dated default Metal one. Bundled as a RELOCATED copy (private package, see
-    // third_party/ and gradle/atomchat-layers.gradle): another mod shipping
-    // com.formdev.flatlaf.* used to win the class loading race, and our picker
-    // then ran on that copy. Regenerate with tools/relocate-flatlaf.sh.
-    jarJar(implementation(project.atomchatBundledFlatLafRange))
-
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testImplementation 'org.junit.platform:junit-platform-launcher'

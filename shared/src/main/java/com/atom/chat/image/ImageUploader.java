@@ -1,5 +1,7 @@
 package com.atom.chat.image;
 
+import com.atom.chat.emote.EmoteStore.Sticker;
+
 import com.atom.chat.AtomChat;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -77,9 +79,14 @@ public final class ImageUploader {
 
     public void upload(Path file, Consumer<String> onSuccess, Consumer<String> onError,
                        java.util.function.BooleanSupplier valid) {
+        upload(file, onSuccess, onError, valid, null);
+    }
+
+    public void upload(Path file, Consumer<String> onSuccess, Consumer<String> onError,
+                       java.util.function.BooleanSupplier valid, Sticker sticker) {
         if (!valid.getAsBoolean()) { onError.accept("cancelled"); return; }
         if (!slots.tryAcquire()) { onError.accept("busy"); return; }
-        UploadJob job=new UploadJob(file,onSuccess,onError,valid);
+        UploadJob job=new UploadJob(file,onSuccess,onError,valid,sticker);
         pending.add(job);
         try { executor.execute(job); }
         catch (RejectedExecutionException rejected) { job.finish(null,"busy"); }
@@ -92,18 +99,20 @@ public final class ImageUploader {
 
     private final class UploadJob implements Runnable {
         final Path file;
+        final Sticker sticker;
         final Consumer<String> success,error;
         final java.util.function.BooleanSupplier valid;
         final java.util.concurrent.atomic.AtomicBoolean done=new java.util.concurrent.atomic.AtomicBoolean();
         private Thread running;
-        UploadJob(Path file,Consumer<String> success,Consumer<String> error,java.util.function.BooleanSupplier valid) {
+        UploadJob(Path file,Consumer<String> success,Consumer<String> error,java.util.function.BooleanSupplier valid,Sticker sticker) {
+            this.sticker = sticker;
             this.file=file;this.success=success;this.error=error;this.valid=valid;
         }
         @Override public void run() {
             synchronized(this) { if(done.get())return;running=Thread.currentThread(); }
             try {
                 if(!valid.getAsBoolean()) {finish(null,"cancelled");return;}
-                byte[] body=buildMultipart(file);
+                byte[] body=buildMultipart(file, sticker);
                 if(!valid.getAsBoolean()) {finish(null,"cancelled");return;}
                 HttpRequest request=HttpRequest.newBuilder().uri(URI.create(UGUU_ENDPOINT))
                         .timeout(Duration.ofSeconds(60))
@@ -134,9 +143,9 @@ public final class ImageUploader {
         }
     }
 
-    private byte[] buildMultipart(Path file) throws IOException {
+    private byte[] buildMultipart(Path file, Sticker sticker) throws IOException {
         String fileName = file.getFileName().toString();
-        byte[] fileBytes = Files.readAllBytes(file);
+        byte[] fileBytes = sticker == null ? Files.readAllBytes(file) : sticker.readVerified();
         StringBuilder head = new StringBuilder();
         head.append("--").append(BOUNDARY).append("\r\n");
         head.append("Content-Disposition: form-data; name=\"files[]\"; filename=\"").append(fileName).append("\"\r\n");

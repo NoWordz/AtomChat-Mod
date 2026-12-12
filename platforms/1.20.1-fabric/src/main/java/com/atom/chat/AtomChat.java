@@ -38,7 +38,11 @@ public final class AtomChat implements ModInitializer {
         ConfigScreenServer.register();
         CommandRegistrationCallback.EVENT.register((dispatcher, registries, selection) ->
                 TestCompanionServer.onRegisterCommands(dispatcher));
-        ServerLifecycleEvents.SERVER_STARTED.register(server -> CompanionMaintenance.onServerStarted());
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+            com.atom.chat.net.ServerHotReload.start(server, server::execute);
+            com.atom.chat.net.CompanionMaintenance.onServerStarted();
+        });
+        ServerLifecycleEvents.SERVER_STOPPED.register(com.atom.chat.net.ServerHotReload::stop);
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             CompanionMaintenance.tick();
             PackSyncServer.tick(server);

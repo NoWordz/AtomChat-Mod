@@ -3,6 +3,7 @@ package com.atom.chat.config;
 import com.atom.chat.pack.ServerPack;
 import java.io.*;
 import java.nio.file.*;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.*;
 import java.util.function.BooleanSupplier;
 import javax.imageio.ImageIO;
@@ -12,29 +13,123 @@ public final class ServerResources {
     private ServerResources() {}
     public static final long MAX_BYTES=16L*1024*1024;
     public static List<AdminAsset> list(Path dir) throws IOException {
-        if(!Files.exists(dir))return List.of();
-        if(Files.isSymbolicLink(dir))throw new IOException("unsafe_directory");
+        return list(dir, null, Map.of());
+    }
+
+    /** Keep the exact bytes used to hash a live inventory, even during a partial replacement. */
+    public static List<AdminAsset> list(Path dir, Map<AdminAsset, byte[]> contents,
+                                       Map<AdminAsset, byte[]> previous) throws IOException {
+        if(Files.notExists(dir, LinkOption.NOFOLLOW_LINKS))return List.of();
+        checkPreviewDirectory(dir);
         var result=new ArrayList<AdminAsset>(); long total=0;
         try(var stream=Files.list(dir)) {
             for(var path:stream.sorted().toList()) {
-                if(!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS))continue;
                 String name=ServerPack.normalizeName(path.getFileName().toString());
                 if(!ServerPack.isSafeName(name))continue;
-                long size=Files.size(path);
+                var before = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                if (!before.isRegularFile()) continue;
+                long size = before.size();
                 // Older servers allowed 64 MiB. Expose their inventory so an admin can reduce it to 16 MiB.
-                if(size>64L*1024*1024||result.size()>=1000||total+size>64L*1024*1024)throw new IOException("too_large");
-                byte[] bytes=Files.readAllBytes(path);total+=bytes.length;
-                result.add(new AdminAsset(name,ServerPack.sha256Hex(bytes),bytes.length,null));
+                checkInventory(result.size(), total, size);
+                byte[] bytes;
+                try (var input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+                    bytes = input.readNBytes((int) size + 1);
+                }
+                var after = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                if (bytes.length != size || !after.isRegularFile() || size != after.size()
+                        || !before.lastModifiedTime().equals(after.lastModifiedTime())
+                        || !Objects.equals(before.fileKey(), after.fileKey())) throw new IOException("conflict");
+                total += bytes.length;
+                var asset = new AdminAsset(name, ServerPack.sha256Hex(bytes), bytes.length, null);
+                if (contents != null && size <= MAX_BYTES) {
+                    var known = previous.get(asset);
+                    if (known == null) validateCompleteImage(bytes);
+                    contents.put(asset, known == null ? bytes : known);
+                }
+                result.add(asset);
             }
         }
         if(result.stream().map(AdminAsset::name).distinct().count()!=result.size())throw new IOException("duplicate_name");
+        if (contents != null) result.sort(Comparator.comparing(AdminAsset::name));
         return List.copyOf(result);
     }
+    private static void checkInventory(int count, long total, long size) throws IOException {
+        if (count >= 1000 || size > 64L * 1024 * 1024 - total) throw new IOException("too_large");
+    }
+
+    @FunctionalInterface
+    interface Opener {
+        InputStream open(Path path) throws IOException;
+    }
+
+    /** Resolve the wire name afresh, retaining legacy inventory limits without hashing other files. */
+    public static AdminAsset preview(Path dir, String name) throws IOException {
+        return preview(dir, name, path -> Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS));
+    }
+
+    static AdminAsset preview(Path dir, String name, Opener opener) throws IOException {
+        if (!ServerPack.isSafeName(name)) throw new IOException("conflict");
+        checkPreviewDirectory(dir);
+        var names = new HashSet<String>();
+        long total = 0;
+        Path target = null;
+        BasicFileAttributes before = null;
+        try (var stream = Files.list(dir)) {
+            for (Path path : (Iterable<Path>) stream::iterator) {
+                String normalized = ServerPack.normalizeName(path.getFileName().toString());
+                if (!ServerPack.isSafeName(normalized)) continue;
+                var attrs = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                if (!attrs.isRegularFile()) continue;
+                checkInventory(names.size(), total, attrs.size());
+                if (!names.add(normalized)) throw new IOException("duplicate_name");
+                total += attrs.size();
+                if (name.equals(normalized)) {
+                    target = path;
+                    before = attrs;
+                }
+            }
+        }
+        if (target == null || !dir.normalize().equals(target.normalize().getParent())
+                || before.size() > MAX_BYTES) throw new IOException("conflict");
+        checkPreviewDirectory(dir);
+        byte[] bytes;
+        try (var input = opener.open(target)) {
+            bytes = input.readNBytes((int) before.size() + 1);
+        }
+        var after = Files.readAttributes(target, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        if (!after.isRegularFile() || bytes.length != before.size() || after.size() != bytes.length
+                || !before.lastModifiedTime().equals(after.lastModifiedTime())
+                || !before.creationTime().equals(after.creationTime())
+                || !Objects.equals(before.fileKey(), after.fileKey())) throw new IOException("conflict");
+        return AdminAsset.imported(name, bytes);
+    }
+
+    private static void checkPreviewDirectory(Path dir) throws IOException {
+        try {
+            var attrs = Files.readAttributes(dir, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (attrs.isSymbolicLink() || attrs.isOther()) throw new IOException("unsafe_directory");
+            if (!attrs.isDirectory()) throw new IOException("conflict");
+        } catch (NoSuchFileException missing) {
+            throw new IOException("conflict", missing);
+        }
+    }
+
     public static String fingerprint(List<AdminAsset> list) {
         StringBuilder text=new StringBuilder();list.stream().sorted(Comparator.comparing(AdminAsset::name))
                 .forEach(a->text.append(a.name()).append(':').append(a.hash()).append(':').append(a.size()).append('\n'));
         return ServerPack.sha256Hex(text.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
+    /** ImageIO can decode a first frame even before a PNG/GIF/JPEG copy finishes. */
+    public static void validateCompleteImage(byte[] bytes) throws IOException {
+        int n = bytes.length;
+        if (n < 12 || (bytes[0] == (byte) 0x89 && (bytes[n-8] != 'I' || bytes[n-7] != 'E'
+                || bytes[n-6] != 'N' || bytes[n-5] != 'D'))
+                || (bytes[0] == 'G' && bytes[n-1] != 0x3b)
+                || (bytes[0] == (byte) 0xff && (bytes[n-2] != (byte) 0xff || bytes[n-1] != (byte) 0xd9)))
+            throw new IOException("bad_image");
+        validateImage(bytes);
+    }
+
     public static void validateImage(byte[] bytes) throws IOException {
         if(bytes==null||bytes.length==0||bytes.length>MAX_BYTES)throw new IOException("bad_image");
         try(var in=ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
@@ -55,8 +150,12 @@ public final class ServerResources {
             file=paths.filter(p->ServerPack.normalizeName(p.getFileName().toString()).equals(asset.name())).findFirst().orElse(file);
         }
         if(!file.getParent().equals(dir.normalize())||!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS))throw new IOException("conflict");
-        if(Files.size(file)!=asset.size()||asset.size()>MAX_BYTES)throw new IOException("conflict");
-        byte[] bytes=Files.readAllBytes(file);
+        if(Files.size(file)!=asset.size()||asset.size()<0||asset.size()>MAX_BYTES)throw new IOException("conflict");
+        byte[] bytes;
+        try (var stream = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+            bytes = stream.readNBytes((int) asset.size() + 1);
+        }
+        if (bytes.length != asset.size()) throw new IOException("conflict");
         if(!ServerPack.sha256Hex(bytes).equals(asset.hash()))throw new IOException("conflict");return bytes;
     }
     public static synchronized void commit(Path dir,String expected,List<AdminAsset> desired,int maxFiles,long maxBytes,BooleanSupplier persist) throws IOException {
@@ -78,7 +177,7 @@ public final class ServerResources {
                 } else {
                     try{bytes=asset.bytes();}catch(IllegalArgumentException invalid){throw new IOException("bad_image",invalid);}
                     if(bytes.length!=asset.size()||!ServerPack.sha256Hex(bytes).equals(asset.hash()))throw new IOException("bad_image");
-                    validateImage(bytes);
+                    validateCompleteImage(bytes);
                 }
                 Files.write(stage.resolve(asset.name()),bytes,StandardOpenOption.CREATE_NEW);
             }

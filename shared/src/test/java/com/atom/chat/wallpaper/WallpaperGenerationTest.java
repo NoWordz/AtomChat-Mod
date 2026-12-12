@@ -11,7 +11,7 @@ class WallpaperGenerationTest {
         List<Runnable> work = new ArrayList<>();
         List<Runnable> client = new ArrayList<>();
         List<String> published = new ArrayList<>();
-        var queue = new WallpaperGeneration(new Object(), work::add, id -> new byte[]{1}, (id, png) -> {
+        var queue = new WallpaperGeneration<String, byte[]>(new Object(), work::add, id -> new byte[]{1}, (id, png) -> {
             published.add(id);
             return true;
         }, error -> fail(error));
@@ -33,7 +33,7 @@ class WallpaperGenerationTest {
         c.setAccessible(true);
         return c.newInstance(lock,executor,render,publish,(Consumer<RuntimeException>) e -> fail(e));
     }
-    private void request(Object q,String id) throws Exception { var m=q.getClass().getDeclaredMethod("request",String.class);m.setAccessible(true);m.invoke(q,id); }
+    private void request(Object q,String id) throws Exception { var m=q.getClass().getDeclaredMethod("request",Object.class);m.setAccessible(true);m.invoke(q,id); }
     private void cancel(Object q) throws Exception { var m=q.getClass().getDeclaredMethod("cancel");m.setAccessible(true);m.invoke(q); }
     @Test void aThousandQueuedSelectionsRenderOnlyTheNewestOne() throws Exception {
         List<Runnable> work=new ArrayList<>(); List<String> rendered=new ArrayList<>(),published=new ArrayList<>();

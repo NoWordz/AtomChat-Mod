@@ -157,6 +157,44 @@ class ImageUploadPipelineTest {
         assertEquals(ImageFileNames.FALLBACK, ImageUploadPipeline.fileNameFromUrl(null));
     }
 
+    @Test void changedStickerStopsBeforeFallbackAndOtherFailuresKeepTheOriginalSelection() throws Exception {
+        Path file = png(23, 17);
+        byte[] original = java.nio.file.Files.readAllBytes(file);
+        var sticker = new com.atom.chat.emote.EmoteStore.Sticker(file,
+                com.atom.chat.pack.ServerPack.sha256Hex(original), 23, 17, original.length);
+        StubHost host = new StubHost();
+        var received = new ArrayList<com.atom.chat.emote.EmoteStore.Sticker>();
+        class Transport implements ImageUploadPipeline.Uploader {
+            String failure;
+            public void upload(Path path, Consumer<String> ok, Consumer<String> error) {
+                throw new AssertionError("lost the verified selection");
+            }
+            public void uploadSticker(com.atom.chat.emote.EmoteStore.Sticker selection, Consumer<String> ok,
+                                      Consumer<String> error, java.util.function.BooleanSupplier valid) {
+                assertTrue(valid.getAsBoolean());
+                received.add(selection);
+                if (failure != null) error.accept(failure);
+                else ok.accept("https://example.invalid/s.png");
+            }
+        }
+        var hosted = new Transport();
+        var external = new Transport();
+        var pipeline = new ImageUploadPipeline(host, KEYS, external, Runnable::run, () -> true, hosted, () -> 1);
+        hosted.failure = "sticker_changed";
+        pipeline.uploadSticker(sticker);
+        assertEquals(List.of(sticker), received);
+        assertEquals(List.of("toast:atomchat.input.image_invalid:false"), host.calls);
+        assertFalse(pipeline.uploading());
+
+        received.clear();
+        host.calls.clear();
+        hosted.failure = "busy";
+        pipeline.uploadSticker(sticker);
+        assertEquals(List.of(sticker, sticker), received);
+        assertEquals(List.of("composerEmpty", "append:[[CICode,url=https://example.invalid/s.png,name=shot.png,w=23,h=17]]"), host.calls);
+        assertFalse(pipeline.uploading());
+    }
+
     @Test
     void uploadSuccessAppendsTheCodeWithItsSizeAfterOneHop() throws Exception {
         StubHost host = new StubHost();

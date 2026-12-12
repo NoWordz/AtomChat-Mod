@@ -338,11 +338,16 @@ public final class AppearancePresetStore {
     }
 
     public synchronized Result apply(String id, AtomChatConfig config) {
+        return apply(id, config, null);
+    }
+
+    private synchronized Result apply(String id, AtomChatConfig config, Preset confirmed) {
         if (!validId(id) || dir == null || !DataMigration.allowPersonalPath(dir.resolve(id))) {
             return Result.failure("invalid_id");
         }
-        Preset preset = read(dir.resolve(id), id, true);
-        if (preset == null) {
+        CheckedImage checked = new CheckedImage();
+        Preset preset = read(dir.resolve(id), id, checked);
+        if (preset == null || confirmed != null && !confirmed.equals(preset)) {
             return Result.failure("invalid_preset");
         }
         boolean[] configAttempted = {false};
@@ -352,8 +357,10 @@ public final class AppearancePresetStore {
         };
         try {
             boolean saved;
-            if (preset.wallpaper().specified()) {
-                saved = WallpaperStore.replaceWithConfig(preset.source().path(), preset.source().composition(), commit);
+            if (checked.image != null) {
+                saved = WallpaperStore.replaceValidatedWithConfig(checked.image, preset.source().composition(), commit);
+            } else if (preset.wallpaper().specified()) {
+                saved = WallpaperStore.replaceWithConfig(null, preset.source().composition(), commit);
             } else {
                 synchronized (WallpaperStore.class) {
                     saved = commit.getAsBoolean();
@@ -369,7 +376,7 @@ public final class AppearancePresetStore {
         }
     }
 
-    private static boolean commitPreset(Preset preset, AtomChatConfig config) {
+    private boolean commitPreset(Preset preset, AtomChatConfig config) {
         Snapshot previous = Snapshot.capture(config, null, true);
         Parts previousParts = Parts.capture(config);
         String previousSelection = config.selectedAppearancePresetId;
@@ -378,7 +385,8 @@ public final class AppearancePresetStore {
             preset.snapshot().copyTo(config, preset.legacy() ? ApplyMode.LEGACY_PRESET : ApplyMode.PRESET);
             preset.parts().applyTo(config);
             config.selectedAppearancePresetId = preset.id();
-            saved = AtomChatConfig.saveChecked(config);
+            saved = AtomChatConfig.saveWithConflictRetry(config,
+                    () -> apply(preset.id(), AtomChatConfig.get(), preset).ok());
             return saved;
         } finally {
             if (!saved) {
@@ -393,7 +401,7 @@ public final class AppearancePresetStore {
         if (!validId(id) || dir == null || !DataMigration.allowPersonalPath(dir.resolve(id))) {
             return Result.failure("invalid_id");
         }
-        Preset existing = read(dir.resolve(id), id, false);
+        Preset existing = read(dir.resolve(id), id, null);
         if (existing == null) {
             return Result.failure("not_found");
         }
@@ -440,21 +448,101 @@ public final class AppearancePresetStore {
         }
     }
 
+    public record ImportIssue(String key, String label) {}
+    public record Scan(List<Preset> before, List<Preset> cards, List<ImportIssue> issues,
+                       List<FileState> unfinished) {}
+    public record FileState(Path path, long size, java.nio.file.attribute.FileTime modified) {
+        static FileState capture(Path file) {
+            try {
+                var attrs = Files.readAttributes(file, java.nio.file.attribute.BasicFileAttributes.class,
+                        java.nio.file.LinkOption.NOFOLLOW_LINKS);
+                return new FileState(file, attrs.size(), attrs.lastModifiedTime());
+            } catch (IOException unavailable) {
+                return new FileState(file, -1, null);
+            }
+        }
+    }
+
+    private static final class CheckedImage {
+        WallpaperStore.ValidatedImage image;
+        String expectedIdentity;
+        Path file;
+        String label;
+    }
+
+    /** Scan on the watcher thread; a concurrent in-game save wins over a stale scan. */
+    public Scan scanExternal() {
+        List<Preset> before = list();
+        List<ImportIssue> issues = new ArrayList<>();
+        List<FileState> unfinished = new ArrayList<>();
+        if (!DataMigration.allowPersonalPath(dir)) return new Scan(before, before, List.of(), List.of());
+        List<Preset> cards = loadAll(before, issues, unfinished);
+        return new Scan(before, cards == null ? before : List.copyOf(cards), List.copyOf(issues),
+                List.copyOf(unfinished));
+    }
+
+    public synchronized boolean publish(Scan scan) {
+        if (cache != scan.before()) return false;
+        if (!cache.equals(scan.cards())) cache = scan.cards();
+        return true;
+    }
+
     private List<Preset> loadAll() {
+        return loadAll(cache == null ? List.of() : cache, null, null);
+    }
+
+    private List<Preset> loadAll(List<Preset> previous, List<ImportIssue> issues, List<FileState> unfinished) {
         List<Preset> out = new ArrayList<>();
         if (!Files.isDirectory(dir)) {
             return out;
         }
         try (Stream<Path> entries = Files.list(dir)) {
-            entries.filter(Files::isDirectory)
-                    .filter(p -> validId(p.getFileName().toString()))
+            entries.filter(path -> Files.isDirectory(path, java.nio.file.LinkOption.NOFOLLOW_LINKS))
                     .forEach(path -> {
-                        Preset preset = read(path, path.getFileName().toString(), false);
-                        if (preset != null) {
-                            out.add(preset);
+                        String id = path.getFileName().toString();
+                        if (id.startsWith(".")) return;
+                        if (!validId(id)) {
+                            if (issues != null) issues.add(new ImportIssue("folder", id));
+                            return;
                         }
+                        CheckedImage checked = new CheckedImage();
+                        Preset preset = read(path, id, checked);
+                        if (preset == null) {
+                            if (issues == null) {
+                                if (checked.file != null) {
+                                    // Keep a previously verified preview of the declared image.
+                                    // A legacy entry with no digest cannot establish a match for corrupt bytes.
+                                    boolean absent = Files.notExists(checked.file, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+                                    previous.stream().filter(old -> old.id().equals(id) && (absent
+                                            || checked.expectedIdentity != null
+                                            && checked.expectedIdentity.equals(old.source().identity())))
+                                            .findFirst().ifPresent(out::add);
+                                }
+                                return;
+                            }
+                            Path file = checked.file != null ? checked.file : path.resolve(MANIFEST);
+                            boolean missing = Files.notExists(file, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+                            String reason = checked.file == null ? (missing ? "missing" : "manifest")
+                                    : (missing ? "wallpaper" : "image");
+                            issues.add(new ImportIssue(reason, checked.label == null ? id : checked.label));
+                            unfinished.add(FileState.capture(file));
+                            unfinished.add(FileState.capture(path));
+                            // A disappearing manifest removes its entry. A damaged replacement does
+                            // not evict an existing preview. Applying it still rechecks the disk.
+                            if (checked.file != null || !missing) {
+                                previous.stream().filter(old -> old.id().equals(id)).findFirst().ifPresent(out::add);
+                            }
+                            return;
+                        }
+                        out.add(preset);
                     });
-        } catch (IOException ignored) {
+        } catch (IOException | java.io.UncheckedIOException failure) {
+            com.atom.chat.AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message(
+                    "resource", "Could not list appearance presets at {}"), dir, failure);
+            if (issues != null) {
+                issues.add(new ImportIssue("directory", ""));
+                return null;
+            }
             return List.of();
         }
         out.sort(Comparator.comparingInt(Preset::order)
@@ -462,7 +550,7 @@ public final class AppearancePresetStore {
         return out;
     }
 
-    private static Preset read(Path presetDir, String id, boolean applying) {
+    private static Preset read(Path presetDir, String id, CheckedImage checked) {
         Path manifest = presetDir.resolve(MANIFEST);
         if (!DataMigration.allowPersonalPath(manifest)) return null;
         if (!Files.isRegularFile(manifest)) {
@@ -526,13 +614,16 @@ public final class AppearancePresetStore {
                     if (root.has("wallpaperIdentity")) {
                         identity = string(root, "wallpaperIdentity");
                         if (!identity.matches("[0-9a-f]{64}")) return null;
-                        if (applying) {
-                            DataMigration.noLinks(image);
-                            if (!identity.equals(WallpaperStore.validatedIdentity(image))) return null;
-                        }
-                    } else {
-                        DataMigration.noLinks(image);
-                        identity = WallpaperStore.validatedIdentity(image);
+                    }
+                    if (checked != null) {
+                        checked.file = image;
+                        checked.expectedIdentity = identity;
+                        if (root.has("name")) checked.label = normalizedName(string(root, "name"));
+                        checked.image = WallpaperStore.validateImage(image, identity);
+                        identity = checked.image.identity();
+                        checked.file = null;
+                    } else if (identity == null) {
+                        identity = WallpaperStore.validateImage(image, null).identity();
                     }
                 }
             }

@@ -87,6 +87,8 @@ final class GuiBlurProgram implements AutoCloseable {
         glUniform1i(location("Sampler0"), 0);
     }
 
+    boolean hasUniform(String name) { return location(name) >= 0; }
+
     void set(String name, float value) { glUniform1f(location(name), value); }
     void setInt(String name, int value) { glUniform1i(location(name), value); }
     void set(String name, float x, float y) { glUniform2f(location(name), x, y); }
@@ -111,8 +113,13 @@ final class GuiBlurProgram implements AutoCloseable {
             glBindVertexArray(vao);
             glBindBuffer(GL_ARRAY_BUFFER, vbo);
             glBufferSubData(GL_ARRAY_BUFFER, 0, vertices.flip());
-            glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
+            drawBoundQuad();
         }
+    }
+
+    // Valid only within one pass sequence with this program and VAO still bound.
+    void drawBoundQuad() {
+        glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
     }
 
     private static void vertex(java.nio.FloatBuffer vertices, Matrix4f pose, float x, float y, float u, float v, float alpha) {

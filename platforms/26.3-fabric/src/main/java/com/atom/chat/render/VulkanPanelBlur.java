@@ -121,11 +121,13 @@ final class VulkanPanelBlur {
         boolean ordinaryPanel = !closing && masks == null && !AtomChatConfig.get().needsSeparateCardBlur(true);
         java.util.function.BiFunction<Image, Image, com.atom.lib.client.render.BorrowedFramePainter> paintBlur =
                 (world, atlas) -> (canvas, frame) -> {
-            if (resizing) SCRATCH.close();
-            boolean reuse = REUSE_SCRATCH && !resizing && left >= 0 && top >= 0
+            // Several drag frames can round to the same sample grid. prepare()
+            // checks the actual grid and context, even while the pointer is down.
+            boolean reuse = REUSE_SCRATCH && left >= 0 && top >= 0
                     && left + deviceWidth <= target.width && top + deviceHeight <= target.height;
             // A source rectangle that extends beyond the world image can
             // leave part of the first target unwritten.
+            if (resizing && !reuse) SCRATCH.close();
             try (var fresh = reuse ? null : new VulkanBlurScratch()) {
                 var scratch = reuse ? SCRATCH : fresh;
                 scratch.prepare(frame.context(), sampleWidth, sampleHeight);

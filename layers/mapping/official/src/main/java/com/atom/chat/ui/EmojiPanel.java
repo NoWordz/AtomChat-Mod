@@ -181,13 +181,22 @@ public final class EmojiPanel {
         return new EmoteGridLayout(UiTokens.EMOTE_COLS, emoteStore.count(), emoteStore.serverCount());
     }
 
-    /** Re-scans the local folder and re-points the server half at the installed pack. */
+    private java.util.function.Consumer<EmoteStore.Sticker> uploadSticker;
+
+    /** Bind the active screen's uploader and return its resource refresh callback. */
+    public Runnable bindStickerUpload(java.util.function.Consumer<EmoteStore.Sticker> upload) {
+        uploadSticker = upload;
+        return this::localEmotesChanged;
+    }
+
+    /** Retain published thumbnails while the new local or server inventory is being checked. */
+    public void localEmotesChanged() {
+        if (open && tab == 2) refreshEmotes();
+    }
+
     private void refreshEmotes() {
         if (sandboxMode || com.atom.chat.onboarding.TutorialSandbox.active()) return;
-        ServerPackStore store = ServerPackStore.current();
-        // A pack with nothing to show is treated as "no distribution": no
-        // server rows, no header, no status line.
-        emoteStore.setServerDir(store.hasContent() ? store.emotesDir() : null);
+        emoteImageCache.refresh(emoteStore);
     }
 
     public void close() {
@@ -470,11 +479,11 @@ public final class EmojiPanel {
         canvas.restore();
     }
 
-    /** Adding an emote may overwrite an existing file of the same name, so the decode cache clears wholesale — ten entries, so it is cheap. */
+    /** Keep a replaced sticker visible until its new thumbnail is ready. */
     public void addEmote(Path file) {
         if (sandboxMode || com.atom.chat.onboarding.TutorialSandbox.active()) return;
-        if (emoteStore.add(file.toFile())) {
-            emoteImageCache.clear();
+        if (emoteStore.copy(file.toFile())) {
+            refreshEmotes();
             cellHover.clear();
             cellScale.clear();
             pressedCellKey = -1;
@@ -848,8 +857,8 @@ public final class EmojiPanel {
         StickerHit hit = stickerHit(layout, mx, my);
         if (hit == null) return "";
         if (hit.remove()) {
-            emoteStore.remove(hit.file());
-            emoteImageCache.invalidate(hit.file());
+            if (!emoteStore.delete(hit.file())) return "";
+            refreshEmotes();
             cellHover.clear();
             cellScale.clear();
             pressedCellKey = -1;
@@ -857,8 +866,10 @@ public final class EmojiPanel {
             pulseCell(gridHoverKey(2, hit.index()));
             host.pickEmoteFile();
         } else {
+            var selected = emoteImageCache.accepted(hit.file());
+            if (selected == null || uploadSticker == null) return "";
             close();
-            host.sendSticker(hit.file().toPath());
+            uploadSticker.accept(selected);
         }
         return "";
     }

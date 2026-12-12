@@ -17,7 +17,7 @@ public final class NativeDialogBridge {
         Minecraft client();
     }
 
-    public interface NativeWindow {
+    public interface NativeWindow extends PickerFocus.Window {
         void setAutoIconify(boolean value);
 
         void focus();
@@ -37,6 +37,12 @@ public final class NativeDialogBridge {
     private static NativeWindow sdlWindow(Host host) {
         return new NativeWindow() {
             private static final String MINIMIZE_HINT = SDLHints.SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS;
+            @Override
+            public boolean focused() {
+                return (SDLVideo.SDL_GetWindowFlags(host.client().getWindow().handle())
+                        & SDLVideo.SDL_WINDOW_INPUT_FOCUS) != 0;
+            }
+
             private boolean suspended;
             private String previousHint;
 
@@ -45,9 +51,14 @@ public final class NativeDialogBridge {
                 if (!value && !suspended) {
                     previousHint = SDLHints.SDL_GetHint(MINIMIZE_HINT);
                     suspended = SDLHints.SDL_SetHint(MINIMIZE_HINT, "0");
+                    if (!suspended && SDLHints.SDL_GetHintBoolean(MINIMIZE_HINT, true)) {
+                        throw new IllegalStateException("SDL refused to disable fullscreen minimization");
+                    }
                 } else if (value && suspended) {
-                    if (previousHint == null) SDLHints.SDL_ResetHint(MINIMIZE_HINT);
-                    else SDLHints.SDL_SetHint(MINIMIZE_HINT, previousHint);
+                    boolean restored = previousHint == null ? SDLHints.SDL_ResetHint(MINIMIZE_HINT)
+                            : SDLHints.SDL_SetHint(MINIMIZE_HINT, previousHint);
+                    if (!restored) AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message(
+                            "compat", "SDL could not restore the fullscreen minimize hint"));
                     suspended = false;
                     previousHint = null;
                 }
@@ -81,6 +92,7 @@ public final class NativeDialogBridge {
     }
 
     private final NativeWindow nativeWindow;
+    private final PickerFocus dialogs;
     /**
      * The hop onto the render thread. The production value is
      * {@code host.client().execute(task)} — the same handle, the same null
@@ -89,7 +101,7 @@ public final class NativeDialogBridge {
     private final Consumer<Runnable> renderHop;
 
     public NativeDialogBridge(Host host) {
-        this(host, sdlWindow(host), task -> host.client().execute(task));
+        this(host, sdlWindow(host), task -> host.client().execute(task), PickerFocus.GAME);
     }
 
     /**
@@ -97,6 +109,11 @@ public final class NativeDialogBridge {
      * the production values are the ones the public constructor passes in.
      */
     NativeDialogBridge(Host host, NativeWindow nativeWindow, Consumer<Runnable> renderHop) {
+        this(host, nativeWindow, renderHop, new PickerFocus());
+    }
+
+    private NativeDialogBridge(Host host, NativeWindow nativeWindow, Consumer<Runnable> renderHop, PickerFocus dialogs) {
+        this.dialogs = dialogs;
         this.nativeWindow = nativeWindow;
         this.renderHop = renderHop;
     }
@@ -124,15 +141,11 @@ public final class NativeDialogBridge {
 
     /** Temporarily keeps exclusive fullscreen visible when the picker owns focus. */
     public void suppressAutoIconify() {
-        setAutoIconify(false);
+        dialogs.prepare(renderHop, nativeWindow);
     }
 
     public void restoreAutoIconify() {
-        setAutoIconify(true);
-    }
-
-    private void setAutoIconify(boolean value) {
-        runOnRender(() -> nativeWindow.setAutoIconify(value));
+        runOnRender(dialogs::finish);
     }
 
     /**
@@ -145,6 +158,7 @@ public final class NativeDialogBridge {
             nativeWindow.releaseKeys();
             nativeWindow.clearMousePress();
             nativeWindow.focus();
+            dialogs.restoreIfFocused();
         });
     }
 

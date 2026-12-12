@@ -30,17 +30,14 @@ if (comparisonLib.isPresent()) {
     def platformSources = file('src/main/java')
     repositories {
         mavenCentral()
-        maven {
-            url = file('../../third_party/maven').toURI()
-            content { includeGroup('com.atom.chat.bundled') }
-        }
     }
     dependencies {
         modCompileOnly files(lib)
         // Client lifecycle tests need the paired library and real Skija, just like the other targets.
-        testImplementation files(lib)
-        testRuntimeOnly "io.github.humbleui:skija-shared:${identity.getProperty('skija_version')}"
-        testRuntimeOnly 'io.github.humbleui:types:0.2.0'
+        // Loom remaps the production intermediary names into the test JVM's official mappings.
+        modLocalRuntime files(lib)
+        testImplementation "io.github.humbleui:skija-shared:${identity.getProperty('skija_version')}"
+        testImplementation 'io.github.humbleui:types:0.2.0'
         def hostOs = System.getProperty('os.name').toLowerCase(Locale.ROOT)
         def hostArch = System.getProperty('os.arch').toLowerCase(Locale.ROOT)
         def nativeOs = hostOs.startsWith('windows') ? 'windows' : hostOs.contains('mac') ? 'macos' : 'linux'
@@ -49,7 +46,6 @@ if (comparisonLib.isPresent()) {
         compileOnly "io.github.humbleui:skija-shared:${identity.getProperty('skija_version')}"
         compileOnly 'io.github.humbleui:types:0.2.0'
         compileOnly 'org.lwjgl:lwjgl-yoga:3.3.3'
-        include(implementation("com.atom.chat.bundled:flatlaf-atomchat:${flatlaf_version}"))
     }
     loom.accessWidenerPath = file('src/renderComparison/resources/atomchat-client-port.accesswidener')
     sourceSets.main.java.srcDir(comparisonSources)
@@ -164,7 +160,18 @@ sourceSets.test {
         java.include('**/ConfiguredChatRolesTest.java', '**/MessageCaptureTest.java', '**/TemplateParserTest.java', '**/SenderAvatarPresentationTest.java', '**/MessageMergeTest.java', '**/NativeStartupRecoveryTest.java')
     }
     resources.srcDir '../../shared/src/test/resources'
-    resources.include 'wire-goldens.txt'
+    if (comparisonLib.isPresent()) {
+        java.include(
+            '**/ImageLoaderTest.java', '**/ImageLoaderAnimatedTest.java', '**/CompanionMaintenanceTest.java',
+            '**/ServerResourcesTest.java', '**/ProfileRepositoryTest.java', '**/ConfigFileWatcherTest.java',
+            '**/ConfigReloadIoTest.java', '**/PlayerCopyTest.java',
+            '**/ClientImageReloadTest.java', '**/EditorReloadTest.java', '**/PackReceptionTest.java',
+            '**/ProfilePageWiringTest.java', '**/PickerFocusTest.java', '**/QuickPhraseWiringTest.java',
+            '**/DesktopPickerTest.java', '**/WallpaperImmediateTest.java', '**/ThemeRevealSelectionTest.java',
+            '**/ServerReloadTest.java', '**/ServerConflictTest.java', '**/ServerHotReloadTest.java'
+        )
+    }
+    resources.include 'wire-goldens.txt', 'atomchat/animated_3frames.gif', 'com/atom/chat/config/sample-emote.jpg'
 }
 
 tasks.named('test', Test) {

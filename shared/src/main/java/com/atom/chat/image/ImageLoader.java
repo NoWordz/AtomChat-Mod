@@ -21,8 +21,11 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
 import java.time.Duration;
@@ -192,6 +195,7 @@ public final class ImageLoader {
     // Admission, removal and hot cache publication share this monitor. I/O and decode run outside it.
     private final ConcurrentHashMap<String, LoadTask> pending = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Long> failedUntil = new ConcurrentHashMap<>();
+    private final Object diskMutation = new Object();
     private volatile Path diskDir;
     private volatile long diskBytes = -1L;
     private volatile long diskBytesAt = Long.MIN_VALUE / 2L;
@@ -618,7 +622,9 @@ public final class ImageLoader {
             Files.createDirectories(disk.getParent());
             tmp = stage;
             Files.write(tmp, bytes);
-            Files.move(tmp, disk, StandardCopyOption.REPLACE_EXISTING);
+            synchronized (diskMutation) {
+                Files.move(tmp, disk, StandardCopyOption.REPLACE_EXISTING);
+            }
         } catch (Exception e) {
             AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("resource", "Failed to write image cache for {}"), disk, e);
         } finally {
@@ -655,19 +661,80 @@ public final class ImageLoader {
         }
         try {
             com.atom.chat.util.DataMigration.noLinks(disk);
-            Files.setLastModifiedTime(disk, FileTime.fromMillis(now));
+            synchronized (diskMutation) {
+                Files.setLastModifiedTime(disk, FileTime.fromMillis(now));
+            }
         } catch (IOException ignored) {
             // Nothing to do: the entry keeps its previous stamp.
         }
     }
 
-    /**
-     * Keeps the disk cache inside the file-count / byte caps and drops anything
-     * unused for {@link #MAX_DISK_AGE_MS}. Oldest files by last-modified time
-     * are deleted first. Cache loss is always acceptable — a deleted entry is
-     * simply downloaded again on the next visible request.
-     */
+    record CacheEntry(Path path, BasicFileAttributes snapshot) {
+        boolean unchanged(BasicFileAttributes current) {
+            // NTFS may preserve the old creation time on replacement. Without a file key,
+            // a changed access time is also a reason to defer eviction until the next pass.
+            return current.isRegularFile() && current.size() == snapshot.size()
+                    && current.lastModifiedTime().equals(snapshot.lastModifiedTime())
+                    && current.creationTime().equals(snapshot.creationTime())
+                    && java.util.Objects.equals(current.fileKey(), snapshot.fileKey())
+                    && (current.fileKey() != null || current.lastAccessTime().equals(snapshot.lastAccessTime()));
+        }
+    }
+
+    static class DiskAccess {
+        BasicFileAttributes attributes(Path path) throws IOException {
+            return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        }
+
+        void sort(List<CacheEntry> files) {
+            files.sort(Comparator.comparing((CacheEntry e) -> e.snapshot().lastModifiedTime())
+                    .thenComparing(e -> e.path().getFileName().toString()));
+        }
+
+        void delete(Path path) throws IOException {
+            Files.deleteIfExists(path);
+        }
+    }
+
+    /** A failed or refreshed victim still counts towards both limits. */
+    private final class DiskUsage {
+        long bytes;
+        int count;
+
+        void remove(CacheEntry entry, DiskAccess access, String failure) {
+            Path path = entry.path();
+            if (!com.atom.chat.util.DataMigration.allowPersonalPath(path)) return;
+            try {
+                // Serialize just the check and delete with this loader's touches and replacements.
+                synchronized (diskMutation) {
+                    var current = access.attributes(path);
+                    if (!entry.unchanged(current)) {
+                        if (current.isRegularFile()) bytes += current.size() - entry.snapshot().size();
+                        return;
+                    }
+                    access.delete(path);
+                }
+            } catch (NoSuchFileException gone) {
+                // Another worker already removed this entry.
+            } catch (IOException e) {
+                AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("resource", failure), path, e);
+                return;
+            }
+            bytes -= entry.snapshot().size();
+            count--;
+        }
+
+        boolean overLimit() {
+            return count > MAX_DISK_FILES || bytes > MAX_DISK_BYTES;
+        }
+    }
+
+    /** Expire old files first, then evict the least recently used until both caps fit. */
     public void trimDiskCache() {
+        trimDiskCache(new DiskAccess());
+    }
+
+    void trimDiskCache(DiskAccess access) {
         Path dir = diskDir;
         if (!com.atom.chat.util.DataMigration.allowPersonalPath(dir) || !Files.isDirectory(dir)) {
             diskBytes = 0L;
@@ -675,47 +742,46 @@ public final class ImageLoader {
             return;
         }
         long cutoff = System.currentTimeMillis() - MAX_DISK_AGE_MS;
+        List<CacheEntry> files = new ArrayList<>();
+        List<CacheEntry> expired = new ArrayList<>();
+        DiskUsage usage = new DiskUsage();
         try (var stream = Files.list(dir)) {
-            List<Path> files = new ArrayList<>();
-            long total = 0L;
-            for (Path p : (Iterable<Path>) stream::iterator) {
-                if (!com.atom.chat.util.DataMigration.allowPersonalPath(p)
-                        || !p.getFileName().toString().endsWith(".bin")) {
-                    continue;
-                }
-                long modified = modifiedOrZero(p);
-                if (modified > 0L && modified < cutoff) {
-                    try {
-                        Files.deleteIfExists(p);
-                    } catch (IOException e) {
-                        AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("resource", "Failed to expire image cache file {}"), p, e);
-                    }
-                    continue;
-                }
-                total += sizeOrZero(p);
-                files.add(p);
-            }
-            files.sort(Comparator.comparingLong(ImageLoader::modifiedOrZero));
-            int removeFrom = 0;
-            while (files.size() - removeFrom > MAX_DISK_FILES || total > MAX_DISK_BYTES) {
-                if (removeFrom >= files.size()) {
-                    break;
-                }
-                Path oldest = files.get(removeFrom++);
-                long size = sizeOrZero(oldest);
+            for (Path path : (Iterable<Path>) stream::iterator) {
+                if (!path.getFileName().toString().endsWith(".bin")) continue;
+                BasicFileAttributes attrs;
                 try {
-                    Files.deleteIfExists(oldest);
-                    total -= size;
-                } catch (IOException e) {
-                    AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("resource", "Failed to trim image cache file {}"), oldest, e);
+                    attrs = access.attributes(path);
+                } catch (NoSuchFileException gone) {
+                    continue;
                 }
+                // The parent chain was checked above. Never follow a link at the leaf.
+                if (attrs.isSymbolicLink() || attrs.isOther()) {
+                    com.atom.chat.util.DataMigration.allowPersonalPath(path);
+                    continue;
+                }
+                if (!attrs.isRegularFile()) continue;
+                usage.bytes += attrs.size();
+                usage.count++;
+                long modified = attrs.lastModifiedTime().toMillis();
+                var entry = new CacheEntry(path, attrs);
+                if (modified > 0L && modified < cutoff) expired.add(entry);
+                else files.add(entry);
             }
-            diskBytes = total;
-            diskBytesAt = clock.getAsLong();
-        } catch (IOException e) {
+        } catch (IOException | java.io.UncheckedIOException e) {
             diskBytes = -1L;
             AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("resource", "Failed to scan image cache directory {}"), dir, e);
+            return;
         }
+        for (var entry : expired) usage.remove(entry, access, "Failed to expire image cache file {}");
+        if (usage.overLimit()) {
+            access.sort(files);
+            for (var entry : files) {
+                if (!usage.overLimit()) break;
+                usage.remove(entry, access, "Failed to trim image cache file {}");
+            }
+        }
+        diskBytes = usage.bytes;
+        diskBytesAt = clock.getAsLong();
     }
 
     /** Total bytes currently stored in the disk cache (0 when not initialised). */
@@ -771,22 +837,6 @@ public final class ImageLoader {
         diskBytes = 0L;
         diskBytesAt = clock.getAsLong();
         return deleted;
-    }
-
-    private static long sizeOrZero(Path p) {
-        try {
-            return Files.size(p);
-        } catch (IOException e) {
-            return 0L;
-        }
-    }
-
-    private static long modifiedOrZero(Path p) {
-        try {
-            return Files.getLastModifiedTime(p).toMillis();
-        } catch (IOException e) {
-            return 0L;
-        }
     }
 
     /** Test seam: injectable byte source, clock and executor (direct = sync). */

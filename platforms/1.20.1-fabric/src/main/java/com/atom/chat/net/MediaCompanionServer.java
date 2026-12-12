@@ -63,8 +63,7 @@ public final class MediaCompanionServer {
 
     /** C2S state request; also the point where a hand-edited config is picked up. */
     public static void handleStateRequest(MediaPayloads.StateRequest payload, ServerPlayer player) {
-        AtomChatServerConfig.reload();
-        sendState(player);
+        ServerHotReload.mediaHello(player, () -> sendState(player));
     }
 
     public static void handleUploadStart(MediaPayloads.UploadStart payload, ServerPlayer player) {

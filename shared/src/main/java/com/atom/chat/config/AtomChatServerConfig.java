@@ -3,6 +3,9 @@ package com.atom.chat.config;
 import com.atom.chat.AtomChat;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -71,7 +74,26 @@ public class AtomChatServerConfig {
     }
 
     /** Re-reads the file so hand-edits take effect without a restart. */
-    public static void reload() {
+    public static synchronized void reload() {
+        if (instance == null) {
+            instance = load();
+            return;
+        }
+        try {
+            publish(read(path()));
+        } catch (IOException error) {
+            warn(error);
+        }
+    }
+
+    public static synchronized boolean publish(AtomChatServerConfig candidate) {
+        if (ServerConfigValues.of(candidate).equals(ServerConfigValues.of(get()))) return false;
+        instance = candidate;
+        return true;
+    }
+
+    /** A new world can use a different platform root. Only startup may create a missing file. */
+    public static synchronized void start() {
         instance = load();
     }
 
@@ -104,57 +126,128 @@ public class AtomChatServerConfig {
         return Math.min(ServerConfigValues.MAX_PACK_MB_LIMIT,Math.max(1L, packMaxMb)) * 1024L * 1024L;
     }
 
-    private static Path path() {
+    public static Path path() {
         // 「没有加载器可问」的兜底属于加载器事实，住在各目标的 Platform.Provider 里
         // （见 NeoForgePlatform.configDir）；共享层只需要问一句路。
         return com.atom.chat.platform.Platform.configDir().resolve("atomchat/atomchat-server.json");
     }
 
     private static AtomChatServerConfig load() {
-        Path path = path();
-        if (Files.exists(path)) {
-            try {
-                AtomChatServerConfig config = GSON.fromJson(
-                        Files.readString(path, StandardCharsets.UTF_8), AtomChatServerConfig.class);
-                if (config != null) {
-                    // Write the merged instance back: options added in newer
-                    // builds are absent from an older file, and Gson drops
-                    // unknown keys, so without this a new option could never be
-                    // switched on by editing the file. Existing values survive
-                    // the round trip.
-                    config.normalizeFileLimit();
-                    save(config);
-                    return config;
+        Path file = path();
+        var defaults = new AtomChatServerConfig();
+        try {
+            if (Files.notExists(file)) {
+                Files.createDirectories(file.getParent());
+                try {
+                    Files.writeString(file, GSON.toJson(defaults), java.nio.file.StandardOpenOption.CREATE_NEW);
+                    return defaults;
+                } catch (java.nio.file.FileAlreadyExistsException concurrentCreation) {
+                    // Read the file that won the race.
                 }
-            } catch (Exception e) {
-                AtomChat.LOGGER.error(com.atom.chat.diagnostics.AtomChatLog.message("config", "Failed to load AtomChat server config, using defaults"), e);
             }
+            return read(file);
+        } catch (IOException error) {
+            AtomChat.LOGGER.error(com.atom.chat.diagnostics.AtomChatLog.message("config",
+                    "Cannot load server config at startup, using defaults without replacing {}"), file, error);
+            return defaults;
         }
-        AtomChatServerConfig config = new AtomChatServerConfig();
-        save(config);
-        return config;
+    }
+
+    private static void warn(IOException error) {
+        AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("config",
+                "Keeping the last valid server config for {}"), path(), error);
+    }
+
+    /** Gson's regular fromJson accepts unquoted keys and coerces strings to booleans. */
+    public static AtomChatServerConfig read(Path file) throws IOException {
+        try (var input = Files.newInputStream(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            byte[] bytes = input.readNBytes(1024 * 1024 + 1);
+            if (bytes.length > 1024 * 1024) throw new IOException("too_large");
+            String text = StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+            var reader = new JsonReader(new java.io.StringReader(text));
+            var json = GSON.getAdapter(JsonElement.class).read(reader);
+            if (reader.peek() != JsonToken.END_DOCUMENT || !json.isJsonObject()) throw new IOException("bad_config");
+            var object = json.getAsJsonObject();
+            for (var field : GSON.toJsonTree(DEFAULT).getAsJsonObject().entrySet()) {
+                var value = object.get(field.getKey());
+                if (value == null) continue; // Missing fields in legacy files take their declared defaults.
+                var type = field.getValue();
+                if (type.isJsonArray()) {
+                    if (!value.isJsonArray()) throw new IOException(field.getKey());
+                    for (var element : value.getAsJsonArray()) {
+                        if (field.getKey().equals("phrases")) {
+                            if (!isString(element)) throw new IOException("bad_phrases");
+                        } else {
+                            if (!element.isJsonObject()) throw new IOException("bad_template");
+                            var template = element.getAsJsonObject();
+                            for (String key : List.of("id", "name", "kind", "format"))
+                                if (!isString(template.get(key))) throw new IOException("bad_template");
+                            var enabled = template.get("enabled");
+                            if (enabled != null && (!enabled.isJsonPrimitive() || !enabled.getAsJsonPrimitive().isBoolean()))
+                                throw new IOException("bad_template");
+                        }
+                    }
+                } else if (!value.isJsonPrimitive()
+                        || type.getAsJsonPrimitive().isBoolean() != value.getAsJsonPrimitive().isBoolean()
+                        || type.getAsJsonPrimitive().isNumber() != value.getAsJsonPrimitive().isNumber()) {
+                    throw new IOException(field.getKey());
+                } else if (type.getAsJsonPrimitive().isNumber()) {
+                    value.getAsBigDecimal().intValueExact();
+                }
+            }
+            var config = GSON.fromJson(json, AtomChatServerConfig.class);
+            if (config.maxFileKb > 0 && config.packMaxMb > 0) config.normalizeFileLimit();
+            var error = ServerConfigValues.of(config).validate();
+            if (error != null) throw new IOException(error);
+            return config;
+        } catch (RuntimeException malformed) {
+            throw new IOException("bad_config", malformed);
+        }
+    }
+
+    private static boolean isString(JsonElement value) {
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString();
+    }
+
+    /** Detect edits made during watcher debounce or while staging an administrator upload. */
+    public static synchronized boolean currentOnDisk() {
+        try {
+            return ServerConfigValues.of(get()).equals(ServerConfigValues.of(read(path())));
+        } catch (IOException error) {
+            warn(error);
+            return false;
+        }
     }
 
     public static void save(AtomChatServerConfig config) {
-        saveChecked(config);
+        saveChecked(config, false);
+    }
+
+    public static synchronized boolean saveCurrent(ServerConfigValues values) {
+        return saveValues(values, true);
     }
 
     /** Publish the new live config only after its durable write succeeds. */
     public static synchronized boolean saveValues(ServerConfigValues values) {
+        return saveValues(values, false);
+    }
+
+    private static boolean saveValues(ServerConfigValues values, boolean compare) {
         AtomChatServerConfig candidate = GSON.fromJson(GSON.toJson(get()), AtomChatServerConfig.class);
         values.applyTo(candidate);
-        if (!saveChecked(candidate)) return false;
+        if (!saveChecked(candidate, compare)) return false;
         instance = candidate;
         return true;
     }
 
-    private static boolean saveChecked(AtomChatServerConfig config) {
+    private static boolean saveChecked(AtomChatServerConfig config, boolean compare) {
         Path path = path();
         Path staged = null;
         try {
             Files.createDirectories(path.getParent());
             staged = Files.createTempFile(path.getParent(), "server-config-", ".tmp");
             Files.writeString(staged, GSON.toJson(config), StandardCharsets.UTF_8);
+            if (compare && !currentOnDisk()) throw new java.util.ConcurrentModificationException("conflict");
             try {
                 Files.move(staged, path, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
                         java.nio.file.StandardCopyOption.REPLACE_EXISTING);

@@ -1,20 +1,25 @@
 package com.atom.chat.wallpaper;
 
-import com.atom.chat.config.AtomChatConfig;
 import com.atom.chat.AtomChat;
+import com.atom.chat.config.AtomChatConfig;
+import com.atom.chat.diagnostics.AtomChatLog;
 import io.github.humbleui.skija.*;
 import io.github.humbleui.types.Rect;
+
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.file.Path;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
-/** Raster-only static preset generation; no GPU object crosses frames or threads. */
+/** A choice is visible immediately. Its raster, PNG and file transaction finish independently. */
 public final class WallpaperPresets {
     public record Preset(String id, int mode, int previewColor) { }
     private static final Preset[] PRESETS = {
@@ -26,102 +31,239 @@ public final class WallpaperPresets {
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r,"AtomChat-WallpaperPreset"); thread.setDaemon(true); return thread;
     });
-    private static final AtomicInteger GENERATION = new AtomicInteger();
     private static final Map<String, Image> PREVIEWS = new ConcurrentHashMap<>();
-    private static final java.util.Set<String> REQUESTED = ConcurrentHashMap.newKeySet();
+    private static final Set<String> REQUESTED = ConcurrentHashMap.newKeySet();
     private static final WallpaperViewport VIEWPORT = new WallpaperViewport();
     private static volatile WallpaperViewport.Size renderSize = new WallpaperViewport.Size(576,1024,false);
-    private static final java.util.concurrent.atomic.AtomicBoolean SIZE_REFRESH_QUEUED = new java.util.concurrent.atomic.AtomicBoolean();
-    private static String requestedId="";
-    private static Executor publication = Runnable::run;
-    private static BooleanSupplier commitConfig = () -> true;
-    private static volatile boolean loading;
-    private static volatile String error = "";
-    private static final WallpaperGeneration QUEUE = new WallpaperGeneration(WallpaperStore.class, WORKER,
-            WallpaperPresets::renderCurrentSize, (id,png) -> {
-                boolean ok=WallpaperStore.setPresetPng(id,png,GENERATION.get(),commitConfig);
-                if(!ok)error="atomchat.feedback.wallpaperPresetFailed";
-                publication = Runnable::run;
-                commitConfig = () -> true;
-                loading=false;return ok;
-            }, failure -> {
-                error="atomchat.feedback.wallpaperPresetFailed";loading=false;
-                publication = Runnable::run;
-                commitConfig = () -> true;
-                AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("resource", "Static preset generation failed"),failure);
-            });
-    private WallpaperPresets() { }
-    public static Preset[] presets() { return PRESETS.clone(); }
-    public static boolean loading() { return loading; }
-    public static String error() { return error; }
-    public static String selectedId() { return WallpaperStore.presetId(); }
-    public static void cancelPending() {
-        synchronized (WallpaperStore.class) {
-            GENERATION.incrementAndGet(); QUEUE.cancel(); requestedId=""; loading=false; error="";
-            publication = Runnable::run;
-            commitConfig = () -> true;
+    private static final AtomicBoolean SIZE_REFRESH_QUEUED = new AtomicBoolean();
+    private static final String FAILED = "atomchat.feedback.wallpaperPresetFailed";
+
+    /** Single-owner handoff. Cancellation can close an unclaimed raster, never an image being drawn. */
+    static final class Frame {
+        final Preset preset;
+        final WallpaperViewport.Size size;
+        final AtomicReference<Image> ready = new AtomicReference<>();
+        final AtomicReference<Image> encoder = new AtomicReference<>();
+
+        Frame(Preset preset, WallpaperViewport.Size size) {
+            this.preset = preset;
+            this.size = size;
+        }
+
+        void discard() {
+            Image image = ready.getAndSet(null);
+            if (image != null) image.close();
+            image = encoder.getAndSet(null);
+            if (image != null) image.close();
         }
     }
-    static boolean isCurrentRequest(int generation) { return GENERATION.get()==generation; }
+
+    private record Request(Frame frame, Path directory, Executor publication, BooleanSupplier config,
+                           WallpaperStore.Source resizeSource) {}
+    private static volatile Request pending;
+    private static volatile Frame committed;
+    private static volatile String error = "";
+    private static final WallpaperGeneration<Request, WallpaperStore.Prepared> QUEUE = new WallpaperGeneration<>(
+            WallpaperStore.class, WORKER, WallpaperPresets::prepare, WallpaperPresets::publish,
+            WallpaperPresets::failed, prepared -> {
+                if (prepared != null) WORKER.execute(prepared::discard);
+            });
+
+    private WallpaperPresets() { }
+    public static Preset[] presets() { return PRESETS.clone(); }
+    public static boolean loading() { return pending != null; }
+    public static String error() { return error; }
+    public static String selectedId() {
+        Request selection = pending;
+        return selection == null ? WallpaperStore.presetId() : selection.frame.preset.id();
+    }
+
+    static Frame visible() {
+        Request selection = pending;
+        return selection == null ? committed : selection.frame;
+    }
+
+    static boolean pending(Frame frame) {
+        Request selection = pending;
+        return selection != null && selection.frame == frame;
+    }
+
+    public static void cancelPending() {
+        synchronized (WallpaperStore.class) {
+            QUEUE.cancel();
+            replacePending(null);
+            error = "";
+        }
+    }
+
+    static void forget() {
+        if (committed != null) committed.discard();
+        committed = null;
+    }
+
+    static void restored(String id, int width, int height) {
+        forget();
+        if (width <= WallpaperViewport.MAX_SIDE && height <= WallpaperViewport.MAX_SIDE) {
+            committed = new Frame(find(id), new WallpaperViewport.Size(width, height, false));
+        }
+    }
 
     private static Preset find(String id) {
         for (Preset p : PRESETS) if (p.id().equals(id)) return p;
         throw new IllegalArgumentException("Unknown wallpaper preset: " + id);
     }
 
-    /** Compiles and renders once to a CPU raster and returns an encoded PNG. */
-    public static byte[] renderPng(String id, int width, int height) {
-        Preset preset=find(id);
-        if(width<1 || height<1 || width>WallpaperViewport.MAX_SIDE || height>WallpaperViewport.MAX_SIDE || (long)width*height>WallpaperViewport.MAX_PIXELS) throw new IllegalArgumentException("Invalid raster dimensions");
-        byte[] values=ByteBuffer.allocate(12).order(ByteOrder.nativeOrder())
+    // RuntimeEffect is immutable and context independent. No GPU image survives a frame.
+    private static final class Program {
+        static final RuntimeEffect EFFECT = RuntimeEffect.makeForShader(WallpaperShader.SOURCE);
+    }
+
+    static void draw(Canvas canvas, Preset preset, int width, int height, Paint paint) {
+        draw(Program.EFFECT, canvas, preset, width, height, paint);
+    }
+
+    private static void draw(RuntimeEffect effect, Canvas canvas, Preset preset, int width, int height, Paint paint) {
+        byte[] values = ByteBuffer.allocate(12).order(ByteOrder.nativeOrder())
                 .putFloat(width).putFloat(height).putFloat(preset.mode()).array();
-        try (RuntimeEffect effect=RuntimeEffect.makeForShader(WallpaperShader.SOURCE);
-             Data data=Data.makeFromBytes(values);
-             Shader shader=effect.makeShader(data,new Shader[0]);
-             Surface surface=Surface.makeRasterN32Premul(width,height);
-             Paint paint=new Paint().setShader(shader)) {
-            surface.getCanvas().drawRect(Rect.makeWH(width,height),paint);
-            try(Image image=surface.makeImageSnapshot();Data png=image.encodeToData()) {
-                if(png==null) throw new IllegalStateException("Wallpaper PNG encoding failed");
-                return png.getBytes();
-            }
+        try (Data data = Data.makeFromBytes(values);
+             Shader shader = effect.makeShader(data, new Shader[0])) {
+            canvas.drawRect(Rect.makeWH(width, height), paint.setShader(shader));
         }
     }
 
-    /** Coalesce rapid selections without queueing stale full-size renders. */
+    static byte[] legacyPng(String id, int width, int height) {
+        try (RuntimeEffect effect = RuntimeEffect.makeForShader(WallpaperShader.legacySource());
+             Image image = raster(effect, find(id), width, height)) {
+            return encode(image);
+        }
+    }
+
+    private static Image raster(Preset preset, int width, int height) {
+        return raster(Program.EFFECT, preset, width, height);
+    }
+
+    private static Image raster(RuntimeEffect effect, Preset preset, int width, int height) {
+        if (width < 1 || height < 1 || width > WallpaperViewport.MAX_SIDE || height > WallpaperViewport.MAX_SIDE
+                || (long) width * height > WallpaperViewport.MAX_PIXELS) {
+            throw new IllegalArgumentException("Invalid raster dimensions");
+        }
+        try (Surface surface = Surface.makeRasterN32Premul(width, height); Paint paint = new Paint()) {
+            draw(effect, surface.getCanvas(), preset, width, height, paint);
+            return surface.makeImageSnapshot();
+        }
+    }
+
+    private static byte[] encode(Image image) {
+        try (Data png = image.encodeToData()) {
+            if (png == null) throw new IllegalStateException("Wallpaper PNG encoding failed");
+            return png.getBytes();
+        }
+    }
+
+    public static byte[] renderPng(String id, int width, int height) {
+        try (Image image = raster(find(id), width, height)) {
+            return encode(image);
+        }
+    }
+
     public static void apply(String id) {
         apply(id, Runnable::run, () -> true);
     }
 
-    /** Publish a static choice and its config change together on the client thread. */
+    /** The render thread only selects a shader. File installation and config remain one transaction. */
     public static void apply(String id, Executor publishOn, BooleanSupplier saveConfig) {
-        find(id);
+        Preset preset = find(id);
         synchronized (WallpaperStore.class) {
-            publication = publishOn;
-            commitConfig = saveConfig;
-            request(id);
+            request(preset, publishOn, saveConfig, null);
         }
     }
 
-    private static void request(String id) {
-        GENERATION.incrementAndGet(); requestedId=id; loading=true; error=""; QUEUE.request(id, publication);
+    private static void request(Preset preset, Executor publishOn, BooleanSupplier saveConfig,
+                                WallpaperStore.Source resizeSource) {
+        error = "";
+        var next = new Request(takeFrame(preset, renderSize), WallpaperStore.directory(), publishOn, saveConfig, resizeSource);
+        replacePending(next);
+        QUEUE.request(next, publishOn);
     }
 
-    private static byte[] renderCurrentSize(String id) {
-        WallpaperViewport.Size size=renderSize;
-        return renderPng(id,size.width(),size.height());
+    // Publish the new identity before releasing handles. A worker that loses the encoder
+    // to discard() must also observe that its request is no longer current.
+    private static void replacePending(Request next) {
+        Request old = pending;
+        pending = next;
+        if (old != null) old.frame.discard();
+    }
+
+    private static WallpaperStore.Prepared prepare(Request request) {
+        Frame frame = request.frame;
+        Image cached = frame.encoder.getAndSet(null);
+        if (cached == null) {
+            if (pending != request) return null;
+            renderFrame(frame);
+            cached = frame.encoder.getAndSet(null);
+        }
+        try (Image image = cached) {
+            if (pending != request) {
+                frame.discard();
+                return null;
+            }
+            byte[] png = encode(image);
+            return pending == request ? WallpaperStore.preparePreset(request.directory, frame.preset.id(), png, request.resizeSource) : null;
+        }
+    }
+
+    private static void renderFrame(Frame frame) {
+        int w = frame.size.width(), h = frame.size.height();
+        int bands = WallpaperRaster.bands(w, h);
+        if (bands > 1) {
+            try (Bitmap bitmap = new Bitmap()) {
+                WallpaperRaster.render(bitmap, frame.preset, w, h, bands);
+                // Independent image handles share the completed, immutable pixel buffer.
+                frame.encoder.set(Image.makeFromBitmap(bitmap));
+                frame.ready.set(Image.makeFromBitmap(bitmap));
+            }
+        } else {
+            try (Surface surface = Surface.makeRasterN32Premul(w, h); Paint paint = new Paint()) {
+                draw(surface.getCanvas(), frame.preset, w, h, paint);
+                frame.encoder.set(surface.makeImageSnapshot());
+                frame.ready.set(surface.makeImageSnapshot());
+            }
+        }
+    }
+
+    private static boolean publish(Request request, WallpaperStore.Prepared prepared) {
+        if (!WallpaperStore.installPreset(request.frame.preset.id(), prepared, request.config)) {
+            if (request.resizeSource != null) WORKER.execute(WallpaperStore::refresh);
+            failed(new IllegalStateException("Wallpaper transaction rejected for " + request.frame.preset.id()));
+            return false;
+        }
+        forget();
+        committed = request.frame;
+        pending = null;
+        return true;
+    }
+
+    private static void failed(RuntimeException failure) {
+        error = FAILED;
+        replacePending(null);
+        AtomChat.LOGGER.warn(AtomChatLog.message("resource", "Static preset generation failed"), failure);
     }
 
     /** Resting physical panel size only. Hot frames never acquire the publication/IO lock. */
-    public static void viewport(int physicalWidth,int physicalHeight,long nowMs) {
-        WallpaperViewport.Size size=VIEWPORT.update(physicalWidth,physicalHeight,nowMs);
-        if(size==null)return;
-        renderSize=size;
-        if(SIZE_REFRESH_QUEUED.compareAndSet(false,true))WORKER.execute(() -> {
+    public static void viewport(int physicalWidth, int physicalHeight, long nowMs) {
+        WallpaperViewport.Size size = VIEWPORT.update(physicalWidth, physicalHeight, nowMs);
+        if (size != null) {
+            renderSize = size;
+            releasePrepared();
+        } else if (!WallpaperStore.needsLegacyCheck()) return;
+        if (SIZE_REFRESH_QUEUED.compareAndSet(false, true)) WORKER.execute(() -> {
             SIZE_REFRESH_QUEUED.set(false);
-            synchronized(WallpaperStore.class) {
-                String id=loading?requestedId:WallpaperStore.presetId();
-                if(!id.isEmpty())request(id);
+            WallpaperStore.verifyLegacy();
+            synchronized (WallpaperStore.class) {
+                Frame current = visible();
+                if (current == null || current.size.equals(renderSize)) return;
+                if (pending == null) request(current.preset, Runnable::run, () -> true, WallpaperStore.currentSource());
+                else request(current.preset, pending.publication, pending.config, pending.resizeSource);
             }
         });
     }
@@ -137,15 +279,65 @@ public final class WallpaperPresets {
         }
     }
 
-    /** Small immutable raster thumbnails share the strip's existing card interaction. */
+    // Prepare only while the picker is in use. Each task yields the worker to real selections.
+    // Cap speculative N32 storage at half a maximum-size wallpaper (32 MiB).
+    private static final Map<String, Frame> PREPARED = new java.util.HashMap<>();
+    private record Warmup(WallpaperViewport.Size size) {}
+    private static volatile Warmup warming;
+
+    private static Frame takeFrame(Preset preset, WallpaperViewport.Size size) {
+        synchronized (PREPARED) {
+            Frame frame = PREPARED.remove(preset.id());
+            if (frame != null && frame.size == size) return frame;
+            if (frame != null) frame.discard();
+            return new Frame(preset, size);
+        }
+    }
+
+    static void releasePrepared() {
+        synchronized (PREPARED) {
+            warming = null;
+            PREPARED.values().forEach(Frame::discard);
+            PREPARED.clear();
+        }
+    }
+
+    private static void warm(Warmup batch, int index) {
+        WallpaperViewport.Size size = batch.size;
+        if (warming != batch || index == PRESETS.length
+                || (long) size.width() * size.height() * (index + 1) > WallpaperViewport.MAX_PIXELS / 2) return;
+        Frame frame = new Frame(PRESETS[index], size);
+        try {
+            if (!frame.preset.id().equals(selectedId())) {
+                renderFrame(frame);
+                synchronized (PREPARED) {
+                    if (warming == batch && !frame.preset.id().equals(selectedId())) {
+                        PREPARED.put(frame.preset.id(), frame);
+                    } else frame.discard();
+                }
+            }
+            WORKER.execute(() -> warm(batch, index + 1));
+        } catch (RuntimeException failure) {
+            frame.discard();
+            AtomChat.LOGGER.warn(AtomChatLog.message("resource", "Preset preparation failed"), failure);
+        }
+    }
+
+    /** The cards themselves never sample the full-size buffer. */
     public static Image preview(String id) {
-        find(id);
-        Image ready=PREVIEWS.get(id);
-        if(ready!=null || !REQUESTED.add(id)) return ready;
+        Preset preset = find(id);
+        if (WallpaperStore.needsLegacyCheck() && preset == PRESETS[0]) WORKER.execute(WallpaperStore::verifyLegacy);
+        if (warming == null && preset == PRESETS[PRESETS.length - 1]) {
+            Warmup batch = new Warmup(renderSize);
+            warming = batch;
+            WORKER.execute(() -> warm(batch, 0));
+        }
+        Image ready = PREVIEWS.get(id);
+        if (ready != null || !REQUESTED.add(id)) return ready;
         WORKER.execute(() -> {
-            try { PREVIEWS.put(id,Image.makeFromEncoded(renderPng(id,144,256))); }
-            catch(RuntimeException failure) {
-                AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("resource", "Preset preview failed: {}"),id,failure);
+            try { PREVIEWS.put(id, raster(preset, 144, 256)); }
+            catch (RuntimeException failure) {
+                AtomChat.LOGGER.warn(AtomChatLog.message("resource", "Preset preview failed: {}"), id, failure);
             }
         });
         return null;

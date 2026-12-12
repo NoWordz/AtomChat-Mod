@@ -157,53 +157,6 @@ sourceSets.main.resources.srcDirs += mainRes
 sourceSets.test.java.srcDirs += testJava
 sourceSets.test.resources.srcDirs += testRes
 
-// ---- 3b. 内嵌的 FlatLaf（重定位产物，随仓库分发） ----
-//
-// 【为什么不用公共 Maven 坐标】FlatLaf 住在全局包名 com.formdev.flatlaf 下。别的 mod
-// 也内嵌同一份时，谁先被类加载器解析到谁赢 —— 实测发生过（一个叫 Mcpatch 的 mod
-// 赢了，我们的图片选择器跑在它的副本上，Forge 的类转换器随即在一个它没有的类上报错）。
-// 重定位到私有包名之后这种竞争就不存在了。
-//
-// 【为什么随仓库分发、不在构建期重定位】构建期重定位要把 ASM 挂上构建脚本类路径、
-// 再和 include/jarJar 的取件时机对齐，三端各一套；入库一份产物则离线、确定、不碰
-// 构建管线。代价是仓库多一个约 1 MB 的二进制（与既有 bundled.otf 3.89 MB 同量级）。
-//
-// 【为什么是本地 Maven 目录而不是裸 jar 文件】裸文件依赖两边都不收：Fabric 的
-// `include` 会拒绝"not a module component and has no capabilities"的产物，Forge 的
-// JarJar 要求产物有明确模块名（由 Relocate 写进 manifest 的 Automatic-Module-Name）。
-// 目录仓库给出真正的坐标，两端都当普通模块处理。
-//
-// 重新生成：tools/relocate-flatlaf.sh <path-to-flatlaf.jar> [version]
-def bundledGroup = 'com.atom.chat.bundled'
-def bundledArtifact = 'flatlaf-atomchat'
-def bundledVersion = project.flatlaf_version
-def bundledRepoDir = new File(repoRoot, 'third_party/maven')
-def bundledJar = new File(bundledRepoDir,
-        "${bundledGroup.replace('.', '/')}/$bundledArtifact/$bundledVersion/$bundledArtifact-${bundledVersion}.jar")
-if (!bundledJar.isFile()) {
-    throw new GradleException(
-        "找不到内嵌的 FlatLaf 重定位产物：${bundledJar.path}\n" +
-        "各平台 gradle.properties 里 flatlaf_version=${bundledVersion}，third_party/maven 下没有对应产物。\n" +
-        "重新生成：tools/relocate-flatlaf.sh <path-to-flatlaf.jar> ${bundledVersion}")
-}
-repositories {
-    maven {
-        name = 'atomchatBundled'
-        url = uri(bundledRepoDir)
-    }
-}
-ext.atomchatBundledFlatLaf = "${bundledGroup}:${bundledArtifact}:${bundledVersion}"
-
-// Forge's JarJar rejects a plain version ("The given version specification is
-// invalid: 3.7.2 ... convert this to a maven compatible format") — what it
-// records in jarjar metadata is a RANGE. Derive "3.7.2" -> "[3.7.2,3.8)" so the
-// upper bound follows the version instead of being hardcoded somewhere.
-def vParts = bundledVersion.tokenize('.')
-def vUpper = vParts.size() >= 2
-        ? "${vParts[0]}.${(vParts[1] as int) + 1}"
-        : "${bundledVersion}-"
-ext.atomchatBundledFlatLafRange = "${bundledGroup}:${bundledArtifact}:[${bundledVersion},${vUpper})"
-
 // ---- 3c. 构建戳（运行期环境摘要要能唯一定位构建） ----
 //
 // 【为什么要有它】玩家报 bug 时给的是日志，日志里只有 "v0.2.11" —— 而那个版本号

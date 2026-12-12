@@ -1,5 +1,6 @@
 package com.atom.chat.banner;
 
+import com.atom.chat.image.ClientImageFile;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,10 +23,22 @@ import java.util.stream.Stream;
  */
 public final class BannerStore {
     private static final String[] EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"};
+    private static final java.util.concurrent.atomic.AtomicLong revision = new java.util.concurrent.atomic.AtomicLong();
+    public static long revision() { return revision.get(); }
+
+    public static Path scanExternal(Path directory) throws IOException {
+        return ClientImageFile.find(directory, name -> name.toLowerCase(java.util.Locale.ROOT).startsWith(BASE_NAME)
+                && isSupportedName(name));
+    }
+
     private static final String BASE_NAME = "banner";
 
     private static Path dir;
-    private static Path current;
+    private static volatile Path current;
+
+    public static void publish(Path file) {
+        current = file;
+    }
 
     private BannerStore() {
     }
@@ -51,6 +64,7 @@ public final class BannerStore {
 
     /** Re-scans the banner dir for a {@code banner.*} file. */
     public static void refresh() {
+        revision.incrementAndGet();
         current = null;
         if (!com.atom.chat.util.DataMigration.allowPersonalPath(dir) || !Files.isDirectory(dir)) {
             return;

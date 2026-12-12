@@ -80,11 +80,6 @@ mixin {
     config 'atomchat.screen.mixins.json'
 }
 
-// Skija and FlatLaf are embedded with Forge's JarJar (nested jars in
-// META-INF/jarjar). ModDevGradle does the same for the NeoForge branch, and
-// unlike a fat jar it lets the runtime pick one copy when two mods ship Skija.
-jarJar.enable()
-
 repositories {
     mavenCentral()
     // China mirrors last: fallback for local builds; overseas CI resolves from the canonical repos above
@@ -99,13 +94,6 @@ dependencies {
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
     compileOnly 'org.spongepowered:mixin:0.8.5'
 
-    // FlatLaf gives the Swing image picker a modern flat look instead of the
-    // dated default Metal one. Bundled as a RELOCATED copy (private package, see
-    // third_party/ and gradle/atomchat-layers.gradle): another mod shipping
-    // com.formdev.flatlaf.* used to win the class loading race, and our picker
-    // then ran on that copy. Regenerate with tools/relocate-flatlaf.sh.
-    jarJar(implementation(project.atomchatBundledFlatLafRange))
-
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testImplementation 'org.junit.platform:junit-platform-launcher'
@@ -113,7 +101,7 @@ dependencies {
     testImplementation "io.github.humbleui:${project.atomchatTestNativeArtifact}:${project.skija_version}"
 }
 
-tasks.named('jarJar') {
+tasks.named('jar') {
     archiveFileName = "${project.mod_id}-Forge-${project.minecraft_version}-v${project.mod_version}.jar"
 }
 
@@ -137,14 +125,8 @@ tasks.named('processResources', ProcessResources).configure {
     }
 }
 
-// The JarJar jar takes the plain name; the un-embedded jar keeps a classifier
-// so the two never write to the same file (Gradle rejects that).
-tasks.named('jarJar', Jar).configure {
-    archiveClassifier = ''
-}
-
 tasks.named('jar', Jar).configure {
-    archiveClassifier = 'slim'
+    archiveClassifier = ''
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     manifest {
         attributes([
@@ -210,9 +192,6 @@ tasks.register('writeDevManifest') {
 }
 processResources.finalizedBy 'writeDevManifest'
 jar.dependsOn 'verifyRefmap'
-// The JarJar jar is the shippable artifact: it carries the embedded Skija and
-// FlatLaf jars as nested jars.
-tasks.named('jarJar') { dependsOn 'verifyRefmap' }
 compileTestJava.dependsOn 'copyRefmap'
 
 tasks.withType(Test).configureEach {
@@ -292,7 +271,7 @@ modrinth {
     projectId = (project.findProperty('modrinth_project_id') ?: '').toString()
     versionNumber = storeVersion
     versionType = "release"
-    uploadFile = tasks.named('jarJar').get()
+    uploadFile = tasks.named('jar').get()
     gameVersions = [project.minecraft_version]
     loaders = ["forge"]
     changelog = changelogFor(project.version)
@@ -311,7 +290,7 @@ tasks.register('curseforge', net.darkhax.curseforgegradle.TaskPublishCurseForge)
     onlyIf { cfConfigured && System.getenv("CURSEFORGE_TOKEN") }
 
     if (cfConfigured) {
-        def main = upload(cfProjectId as int, tasks.named('jarJar').get())
+        def main = upload(cfProjectId as int, tasks.named('jar').get())
         main.changelogType = 'markdown'
         main.changelog = changelogFor(project.version)
         main.releaseType = 'release'

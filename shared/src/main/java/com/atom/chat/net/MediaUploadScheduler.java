@@ -1,5 +1,6 @@
 package com.atom.chat.net;
 
+import com.atom.chat.emote.EmoteStore.Sticker;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -82,6 +83,11 @@ public final class MediaUploadScheduler {
     /** Reserve the server's worst-case file size BEFORE enqueueing any filesystem work. */
     public synchronized void upload(long expectedEpoch, Path file, int maxBytes,
                                     Consumer<String> success, Consumer<String> error) {
+        upload(expectedEpoch, file, maxBytes, success, error, null);
+    }
+
+    public synchronized void upload(long expectedEpoch, Path file, int maxBytes,
+                                    Consumer<String> success, Consumer<String> error, Sticker sticker) {
         if (!isCurrent(expectedEpoch)) {
             notify(error, "disconnected");
             return;
@@ -95,7 +101,7 @@ public final class MediaUploadScheduler {
             notify(error, "busy");
             return;
         }
-        Upload upload = new Upload(epoch, file, limit, success, error, clock.getAsLong() + TIMEOUT_MS);
+        Upload upload = new Upload(epoch, file, limit, success, error, clock.getAsLong() + TIMEOUT_MS, sticker);
         reservations++;
         reservedBytes += limit;
         uploads.put(upload.id, upload);
@@ -128,13 +134,14 @@ public final class MediaUploadScheduler {
         byte[] bytes = null;
         String failure = null;
         try {
-            bytes = reader.read(upload.file, upload.limit);
+            if (upload.sticker != null && upload.sticker.size() > upload.limit) throw new ReadFailure("too_large");
+            bytes = upload.sticker == null ? reader.read(upload.file, upload.limit) : upload.sticker.readVerified();
             if (bytes == null || bytes.length == 0) failure = "empty";
             else if (bytes.length > upload.limit) failure = "too_large";
         } catch (ReadFailure e) {
             failure = e.getMessage();
         } catch (Exception e) {
-            failure = "io";
+            failure = upload.sticker == null ? "io" : "sticker_changed";
         } finally {
             synchronized (this) {
                 upload.reading = false;
@@ -259,13 +266,15 @@ public final class MediaUploadScheduler {
         final UUID id = UUID.randomUUID();
         final long epoch;
         final Path file;
+        final Sticker sticker;
         final int limit;
         final Consumer<String> success, error;
         long deadline;
         int reserved, offset;
         boolean reading, started, finished, done, released;
         byte[] bytes;
-        Upload(long epoch, Path file, int limit, Consumer<String> success, Consumer<String> error, long deadline) {
+        Upload(long epoch, Path file, int limit, Consumer<String> success, Consumer<String> error, long deadline, Sticker sticker) {
+            this.sticker = sticker;
             this.epoch = epoch;
             this.file = file;
             this.limit = limit;

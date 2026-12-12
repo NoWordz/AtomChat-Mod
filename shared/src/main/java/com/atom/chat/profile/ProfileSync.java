@@ -14,6 +14,7 @@ public final class ProfileSync {
     private static ProfileTransport transport;
     private static ProfilePublication publication;
     private static UUID ownUuid;
+    private static long connection;
     private static final ProfileClientCache CACHE = new ProfileClientCache(
             uuid -> { if (transport != null && transport.available()) transport.request(uuid); },
             () -> System.nanoTime() / 1_000_000L);
@@ -24,6 +25,7 @@ public final class ProfileSync {
         BannerStore.init(com.atom.chat.util.CacheDirs.bannerDir());
     }
     public static void clearConnection() {
+        connection++;
         CACHE.clear();
         ownUuid = null;
         if (publication != null) publication.reset();
@@ -42,6 +44,13 @@ public final class ProfileSync {
         ProfileRecord data = record(uuid);
         String url = field == ProfileField.AVATAR ? data.avatar() : data.banner();
         return url.isEmpty() ? null : ImageLoader.get().get(url, true);
+    }
+    public static Runnable signatureCommit(String signature) {
+        long started = connection;
+        var owner = publication;
+        return () -> {
+            if (connection == started && publication == owner) signatureEdited(signature);
+        };
     }
     public static void signatureEdited(String signature) {
         if (publication != null) publication.text(ProfileField.SIGNATURE, signature);

@@ -7,7 +7,8 @@ import io.github.humbleui.skija.SamplingMode;
 import io.github.humbleui.skija.Surface;
 import io.github.humbleui.types.Rect;
 
-import java.nio.file.Files;
+import com.atom.chat.AtomChat;
+import com.atom.chat.diagnostics.AtomChatLog;
 import java.nio.file.Path;
 
 /**
@@ -32,7 +33,12 @@ public final class WallpaperImage {
 
     private static volatile Image decoded;
     private static volatile Path decodedFrom;
-    private static volatile boolean failed;
+    // Only the render thread owns adopted images. Keep the previous decode alive until commit,
+    // so a failed choice can immediately draw it again.
+    private static WallpaperPresets.Frame provisional;
+    private static Image candidate;
+    private static WallpaperPresets.Frame direct;
+    private static Image directKey;
     private static volatile long decodedRevision = -1;
     private static WallpaperComposition.Direction lastDirection = WallpaperComposition.Direction.PORTRAIT;
 
@@ -54,60 +60,129 @@ public final class WallpaperImage {
     }
 
     /**
-     * Returns the decoded wallpaper, kicking off a background decode the first
-     * time a file appears (and again whenever the file changes). Returns null
-     * while that is in flight — callers keep drawing the plain background.
+     * Borrowed until the next draw. Both panel and glass pass this handle to CardBackdrop.
+     * Before the immutable CPU image arrives the handle selects procedural drawing; its
+     * contents are never sampled. In particular it is independent of the card thumbnails.
      */
     public static Image current(Path path) {
+        WallpaperPresets.Frame frame = WallpaperPresets.visible();
+        if (frame != provisional) {
+            if (candidate != null) candidate.close();
+            candidate = null;
+            provisional = frame;
+        }
+        if (frame != null) {
+            if (candidate == null && frame.ready.get() != null) candidate = frame.ready.getAndSet(null);
+            if (WallpaperPresets.pending(frame)) {
+                return candidate != null ? candidate : direct(frame);
+            }
+            if (candidate != null) {
+                replaceDecoded(path, candidate);
+                candidate = null;
+            }
+        }
         if (path == null) {
-            release();
+            if (decodedFrom != null) release();
             return null;
         }
-        if (path.equals(decodedFrom) && decodedRevision == WallpaperStore.revision()) {
-            return decoded;
+        if (!path.equals(decodedFrom) || decodedRevision != WallpaperStore.revision()) startLoad(path);
+        Image image = decoded;
+        return image == null && frame != null ? direct(frame) : image;
+    }
+
+    private static Image direct(WallpaperPresets.Frame frame) {
+        direct = frame;
+        if (directKey == null) {
+            try (Surface key = Surface.makeRasterN32Premul(1, 1)) {
+                directKey = key.makeImageSnapshot();
+            }
         }
-        startLoad(path);
-        return null;
+        return directKey;
+    }
+
+    /** Resolve the procedural handle at the actual destination, including picture recording.
+     * Rendering to a sibling surface preserves the exact source grid and linear cover sampling. */
+    public static void drawDirect(Canvas canvas, Image image, float x, float y, float w, float h, Paint paint) {
+        if (!isDirect(image)) throw new IllegalArgumentException("Expected a procedural wallpaper");
+        int width = direct.size.width(), height = direct.size.height();
+        float scale = Math.max(w / width, h / height);
+        float left = x + (w - width * scale) / 2, top = y + (h - height * scale) / 2;
+        try (Surface target = canvas.getSurface();
+             Surface layer = target == null ? null : target.makeSurface(width, height)) {
+            if (layer != null) {
+                try (Paint source = new Paint()) {
+                    WallpaperPresets.draw(layer.getCanvas(), direct.preset, width, height, source);
+                }
+                try (Image raster = layer.makeImageSnapshot()) {
+                    canvas.drawImageRect(raster, Rect.makeWH(width, height),
+                            Rect.makeXYWH(left, top, width * scale, height * scale), SamplingMode.LINEAR, paint, false);
+                }
+                return;
+            }
+        }
+        int save = canvas.save();
+        try {
+            canvas.translate(left, top);
+            canvas.scale(scale, scale);
+            WallpaperPresets.draw(canvas, direct.preset, width, height, paint);
+        } finally {
+            canvas.restoreToCount(save);
+        }
+    }
+
+    static boolean hasDecoded(long revision) {
+        return decoded != null && decodedRevision == revision;
+    }
+
+    public static boolean isDirect(Image image) {
+        return image != null && image == directKey && direct != null;
+    }
+
+    private static synchronized void replaceDecoded(Path path, Image image) {
+        GENERATION.incrementAndGet();
+        if (decoded != null) decoded.close();
+        decoded = image;
+        decodedFrom = path;
+        decodedRevision = WallpaperStore.revision();
     }
 
     /** Drops the cached bitmap; the next frame re-decodes from disk. */
     public static synchronized void release() {
-        GENERATION.incrementAndGet();
-        decodedFrom = null;
-        failed = false;
-        if (decoded != null) {
-            decoded.close();
-            decoded = null;
-        }
+        replaceDecoded(null, null);
+        if (candidate != null) candidate.close();
+        candidate = null;
+        provisional = null;
+        direct = null;
+        if (directKey != null) directKey.close();
+        directKey = null;
     }
 
     private static synchronized void startLoad(Path path) {
         if (path.equals(decodedFrom) && decodedRevision == WallpaperStore.revision()) {
             return;
         }
-        release();
+        replaceDecoded(path, null);
         // Claimed synchronously so the next frame cannot re-trigger the load
         // while the decode is still in flight. Decodes are rare (user action),
         // so one thread per change is fine; the generation counter makes the
         // latest request win if the user swaps files mid-decode.
-        decodedFrom = path;
-        decodedRevision = WallpaperStore.revision();
-        failed = false;
-        int generation = GENERATION.incrementAndGet();
+
+        int generation = GENERATION.get();
+        String identity = WallpaperStore.currentSource().identity();
         int maxSide = WallpaperStore.isGeneratedImage() ? WallpaperViewport.MAX_SIDE : MAX_DIM;
         Thread worker = new Thread(() -> {
             Image result = null;
-            boolean ok = false;
             try {
-                result = downscale(Image.makeFromEncoded(Files.readAllBytes(path)), maxSide);
-                ok = result != null;
-            } catch (Throwable ignored) {
-                ok = false;
+                com.atom.chat.util.DataMigration.noLinks(path);
+                byte[] bytes = WallpaperStore.readThumbnailSource(path, identity);
+                result = downscale(Image.makeFromEncoded(bytes), maxSide);
+            } catch (java.io.IOException | RuntimeException | LinkageError failure) {
+                AtomChat.LOGGER.warn(AtomChatLog.message(
+                        "resource", "Wallpaper decode failed: {}"), path, failure);
             }
             synchronized (WallpaperImage.class) {
                 if (generation == GENERATION.get()) {
                     decoded = result;
-                    failed = !ok;
                 } else if (result != null) {
                     result.close();
                 }

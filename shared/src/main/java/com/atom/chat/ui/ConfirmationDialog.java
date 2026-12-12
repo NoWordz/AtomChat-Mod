@@ -30,7 +30,7 @@ public final class ConfirmationDialog {
     private boolean tutorial;
     private boolean dangerous;
     private final ConfirmationSurface.Button[] buttons={new ConfirmationSurface.Button(),new ConfirmationSurface.Button()};
-    private Runnable dismissAction;
+    private Runnable dismissAction, secondaryAction;
     private float progress, pulse;
     private final ScrollController bodyScroll = new ScrollController(false);
     private float bodyLineHeight;
@@ -45,7 +45,7 @@ public final class ConfirmationDialog {
     public boolean hasPendingAction() { return state.active(); }
     ConfirmationLayout geometry() { return geometry; }
     public void open(String title, String message, String cancelLabel, String confirmLabel, Runnable action) {
-        tutorial = false; dangerous = true; dismissAction = null;
+        tutorial = false; dangerous = true; dismissAction = secondaryAction = null;
         named = null;
         nameBounds = null;
         this.title = title; this.message = message; this.cancelLabel = cancelLabel; this.confirmLabel = confirmLabel;
@@ -103,6 +103,20 @@ public final class ConfirmationDialog {
     public void openDangerous(String title,String message,String cancel,String confirm,Runnable action) {
         open(title,message,cancel,confirm,action);dangerous=true;
     }
+    /** Only an explicit button choice discards the draft. Escape and backdrop clicks keep it. */
+    public void openConflict(String title, String message, String reloadLabel, String overwriteLabel,
+                             Runnable reload, Runnable overwrite) {
+        openDangerous(title, message, reloadLabel, overwriteLabel, () -> {
+            secondaryAction = null;
+            overwrite.run();
+        });
+        secondaryAction = reload;
+    }
+    private void secondary() {
+        Runnable action = state.active() ? secondaryAction : null;
+        cancel();
+        if (action != null) action.run();
+    }
     public void openTutorial(String title, String message, String cancelLabel, String confirmLabel,
                              Runnable dismiss, Runnable watch) {
         open(title, message, cancelLabel, confirmLabel, watch);
@@ -110,12 +124,13 @@ public final class ConfirmationDialog {
         state.key(258); // Watching is the primary tutorial action; destructive dialogs still focus Cancel.
     }
     public void cancel() {
+        secondaryAction = null;
         boolean run = tutorial && state.active();
         state.cancel();
         if (run && dismissAction != null) dismissAction.run();
     }
     public void reset() {
-        state.cancel(); visible = false; progress = 0; geometry = null; named = null; nameBounds = null;
+        secondaryAction = null; state.cancel(); visible = false; progress = 0; geometry = null; named = null; nameBounds = null;
     }
     public boolean scroll(float x,float y,double amount) {
         if(!tutorial||geometry==null||!geometry.surface().contains(x,y))return false;
@@ -125,17 +140,18 @@ public final class ConfirmationDialog {
     public void key(int key) {
         if (!state.active()) return;
         if (tutorial && key == 256) return;
+        if (secondaryAction != null && key == 256) { cancel(); return; }
         if (progress < 1 && (key == 257 || key == 335 || key == 32)) return;
         if (key == 257 || key == 335 || key == 32) press(state.confirmFocused() ? 1 : 0);
-        if (tutorial && (key == 257 || key == 335 || key == 32)) {
-            if (state.confirmFocused()) state.confirm(); else cancel();
+        if ((tutorial || secondaryAction != null) && (key == 257 || key == 335 || key == 32)) {
+            if (state.confirmFocused()) state.confirm(); else secondary();
         } else state.key(key);
     }
     private void press(int button) { pressed = button; pulse = UiMotion.POPUP_MS; buttons[button].press(); }
     public ClickTarget clickTarget(float x, float y, int button) {
         if (!visible) return null;
         if (button != 0 || geometry == null || !state.active() || progress < 1) return ClickTarget.blocked();
-        if (geometry.cancel().contains(x, y)) return buttonTarget(Action.CANCEL, 0, this::cancel);
+        if (geometry.cancel().contains(x, y)) return buttonTarget(Action.CANCEL, 0, this::secondary);
         if (geometry.confirm().contains(x, y)) {
             return buttonTarget(Action.CONFIRM, 1, named == null ? state::confirm : this::submitName);
         }

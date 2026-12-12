@@ -2,6 +2,7 @@ package com.atom.chat.ui;
 
 import com.atom.chat.render.CornerGeometry;
 import com.atom.chat.config.AtomChatConfig;
+import com.atom.chat.config.ClientHotReload;
 import com.atom.chat.font.FontManager;
 import com.atom.chat.render.SkiaFontRenderer;
 import com.atom.lib.design.atomchat.UiTokens;
@@ -16,11 +17,33 @@ import java.util.function.Function;
 public final class PanelEditor {
     public enum Result { PASS, CONSUMED, SAVE }
 
-    private final AtomChatConfig config;
+    private AtomChatConfig config;
+    private final boolean live;
     private final Function<String, String> translate;
-    private final float oldWidth, oldHeight, oldX, oldY;
-    private final boolean oldCustom, oldHalf, oldAutomatic, oldWidthAutomatic;
-    private final UiLayout.Rect initial;
+    private Geometry original;
+    private Geometry preview;
+
+    private record Geometry(float width, float height, float x, float y, boolean custom, boolean half,
+                            boolean autoWidth, boolean autoHeight) {
+        static Geometry of(AtomChatConfig cfg) {
+            return new Geometry(cfg.panelWidth, cfg.panelHeight, cfg.panelPositionX, cfg.panelPositionY,
+                    cfg.panelPositionCustom, cfg.halfScreenMode, cfg.panelWidthAutomatic, cfg.panelHeightAutomatic);
+        }
+
+        // Do not roll back changes made through other controls while the overlay was open.
+        void restore(AtomChatConfig cfg, Geometry last, Geometry before) {
+            if (last.width != before.width && cfg.panelWidth == last.width) cfg.panelWidth = width;
+            if (last.height != before.height && cfg.panelHeight == last.height) cfg.panelHeight = height;
+            if (last.x != before.x && cfg.panelPositionX == last.x) cfg.panelPositionX = x;
+            if (last.y != before.y && cfg.panelPositionY == last.y) cfg.panelPositionY = y;
+            if (last.custom != before.custom && cfg.panelPositionCustom == last.custom) cfg.panelPositionCustom = custom;
+            if (last.half != before.half && cfg.halfScreenMode == last.half) cfg.halfScreenMode = half;
+            if (last.autoWidth != before.autoWidth && cfg.panelWidthAutomatic == last.autoWidth) cfg.panelWidthAutomatic = autoWidth;
+            if (last.autoHeight != before.autoHeight && cfg.panelHeightAutomatic == last.autoHeight) cfg.panelHeightAutomatic = autoHeight;
+        }
+    }
+    private UiLayout.Rect initial;
+    private boolean rebaseOnNextFrame;
     private final ConfirmationSurface.Button[] buttons = new ConfirmationSurface.Button[2];
     private PanelEditorModel model;
     private final PressScale movePress = PressScale.bounce();
@@ -34,22 +57,28 @@ public final class PanelEditor {
     public PanelEditor(AtomChatConfig config, Function<String, String> translate,
                        float x, float y, float w, float h, float vw, float vh) {
         this.config = config;
+        live = com.atom.chat.platform.Platform.isInstalled() && config == AtomChatConfig.get();
         this.translate = translate;
-        oldWidth = config.panelWidth;
-        oldHeight = config.panelHeight;
-        oldX = config.panelPositionX;
-        oldY = config.panelPositionY;
-        oldCustom = config.panelPositionCustom;
-        oldHalf = config.halfScreenMode;
-        oldAutomatic = config.panelHeightAutomatic;
-        oldWidthAutomatic = config.panelWidthAutomatic;
+        original = Geometry.of(config);
         float zoom = zoom();
         initial = new UiLayout.Rect(x * zoom, y * zoom, w * zoom, h * zoom);
         model = new PanelEditorModel(initial.x(), initial.y(), initial.w(), initial.h(), vw * zoom, vh * zoom);
         for (int i = 0; i < buttons.length; i++) buttons[i] = new ConfirmationSurface.Button();
         for (int i = 0; i < gripPress.length; i++) gripPress[i] = PressScale.bounce();
-        config.halfScreenMode = false;
-        sync(vw * zoom, vh * zoom);
+        if (live) ClientHotReload.editing(true);
+        // A live phone already supplies the painted geometry. Merely opening the editor
+        // must not pin an automatic size or replace the saved anchor with snapped pixels.
+        // A detached preview or a docked panel needs an initial phone rectangle.
+        if (!live || config.halfScreenMode) sync(vw * zoom, vh * zoom, null);
+        else preview = original;
+    }
+
+    private Runnable hidePreview(AtomChatConfig persisted) {
+        var target = config;
+        var shown = Geometry.of(target);
+        Geometry.of(persisted).restore(target, preview, original);
+        var masked = Geometry.of(target);
+        return () -> shown.restore(target, masked, shown);
     }
 
     private float zoom() { return Math.max(.8F, Math.min(1.5F, config.contentScale)); }
@@ -64,6 +93,11 @@ public final class PanelEditor {
         if (closing || model.dragging()) return;
         float zoom = zoom();
         model = new PanelEditorModel(x * zoom, y * zoom, width * zoom, height * zoom, vw * zoom, vh * zoom);
+        if (rebaseOnNextFrame) {
+            original = preview = Geometry.of(config);
+            initial = box();
+            rebaseOnNextFrame = false;
+        }
     }
 
     private PanelEditorLayout layout(float width, float height) {
@@ -74,38 +108,60 @@ public final class PanelEditor {
         return layout.at(x, y);
     }
 
-    private void sync(float width, float height) {
+    private void sync(float width, float height, UiLayout.Rect before) {
         model.viewport(width, height);
+        boolean resizeX = before == null || before.w() != model.width();
+        boolean resizeY = before == null || before.h() != model.height();
+        boolean moveX = resizeX || before.x() != model.x();
+        boolean moveY = resizeY || before.y() != model.y();
+        if (!moveX && !moveY) return;
         config.halfScreenMode = false;
-        config.panelWidth = model.width() / UiTokens.SCALE;
-        config.panelHeight = model.height() / UiTokens.SCALE;
-        config.panelHeightAutomatic = false;
-        config.panelWidthAutomatic = false;
+        if (resizeX) {
+            config.panelWidth = model.width() / UiTokens.SCALE;
+            config.panelWidthAutomatic = false;
+        }
+        if (resizeY) {
+            config.panelHeight = model.height() / UiTokens.SCALE;
+            config.panelHeightAutomatic = false;
+        }
+        if (moveX || !config.panelPositionCustom)
+            config.panelPositionX = width > model.width() ? model.x() / (width - model.width()) : 0;
+        if (moveY || !config.panelPositionCustom)
+            config.panelPositionY = height > model.height() ? model.y() / (height - model.height()) : 0;
         config.panelPositionCustom = true;
-        config.panelPositionX = width > model.width() ? model.x() / (width - model.width()) : 0;
-        config.panelPositionY = height > model.height() ? model.y() / (height - model.height()) : 0;
+        preview = Geometry.of(config);
+        if (live) config.panelPreview(this::hidePreview);
     }
 
     public void cancel() {
         if (committed) return;
-        config.panelWidth = oldWidth;
-        config.panelHeight = oldHeight;
-        config.panelPositionX = oldX;
-        config.panelPositionY = oldY;
-        config.panelPositionCustom = oldCustom;
-        config.halfScreenMode = oldHalf;
-        config.panelHeightAutomatic = oldAutomatic;
-        config.panelWidthAutomatic = oldWidthAutomatic;
-        AtomChatConfig.save(config);
+        if (live) config.panelPreview(null);
+        original.restore(config, preview, original);
+        if (live) ClientHotReload.cancelPreview(AtomChatConfig.get());
+        committed = true;
+        model.end();
+        movingToolbar = false;
     }
 
     public boolean save() {
+        if (live) config.panelPreview(null);
         committed = AtomChatConfig.saveChecked(config);
+        if (!committed && live && config != AtomChatConfig.get()) {
+            // Conflict resolution publishes the external geometry while the overlay is
+            // still open. A second drag must edit that instance, not the rejected draft.
+            config = AtomChatConfig.get();
+            original = preview = Geometry.of(config);
+            model.end();
+            movingToolbar = false;
+            rebaseOnNextFrame = true;
+        }
+        if (!committed && live) config.panelPreview(this::hidePreview);
         return committed;
     }
 
     /** Persistence already succeeded; finish without another save or an old-snapshot rollback. */
     public void finishAfterSettingsReset() {
+        if (live) config.panelPreview(null);
         committed = true;
         model.end(); movingToolbar = false; closing = true;
     }
@@ -226,8 +282,9 @@ public final class PanelEditor {
             if (layout.save().contains(x, y)) { buttons[1].press(); return Result.SAVE; }
             if (layout.reset().contains(x, y)) {
                 buttons[0].press();
+                var before = box();
                 model = new PanelEditorModel(initial.x(), initial.y(), initial.w(), initial.h(), vw, vh);
-                sync(vw, vh);
+                sync(vw, vh, before);
             } else if (layout.title().contains(x, y)) {
                 movingToolbar = true; toolbarCustom = true;
                 toolbarX = layout.toolbar().x(); toolbarY = layout.toolbar().y();
@@ -258,9 +315,10 @@ public final class PanelEditor {
             return true;
         }
         if (!model.dragging()) return false;
+        var before = box();
         model.drag(x * zoom, y * zoom, vw * zoom, vh * zoom);
         if (model.moving()) model.snap(vw * zoom, vh * zoom, UiTokens.PANEL_TOP_GAP);
-        sync(vw * zoom, vh * zoom);
+        sync(vw * zoom, vh * zoom, before);
         return true;
     }
 
@@ -269,8 +327,9 @@ public final class PanelEditor {
         if (!model.dragging()) return false;
         float zoom = zoom();
         if (model.moving()) {
+            var before = box();
             model.snap(vw * zoom, vh * zoom, UiTokens.PANEL_TOP_GAP);
-            sync(vw * zoom, vh * zoom);
+            sync(vw * zoom, vh * zoom, before);
         }
         model.end();
         return true;

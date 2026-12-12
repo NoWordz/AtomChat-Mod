@@ -4,6 +4,7 @@ import com.atom.chat.render.CornerGeometry;
 import com.atom.chat.render.ChatHudPreview;
 import com.atom.chat.ui.AtomChatAppearance;
 import com.atom.chat.config.AtomChatConfig;
+import com.atom.chat.config.ClientHotReload;
 import com.atom.chat.font.FontManager;
 import com.atom.chat.render.SkiaFontRenderer;
 import com.atom.chat.ui.UiLayout;
@@ -21,6 +22,16 @@ public final class NotificationHudEditor {
     private final Function<String,String> translate;
     private NotificationHudEditorModel model;
     private NotificationHudEditorModel chatModel;
+    private Placement originalBanner, originalChat;
+    private record Placement(NotificationHudLayout.Anchor anchor, float x, float y, float scale) {
+        static Placement of(NotificationHudEditorModel model, float units) {
+            return new Placement(model.anchor(), model.offsetX() / units, model.offsetY() / units, model.scale());
+        }
+    }
+
+    private Placement chatPlacement() {
+        return chatCustomized ? Placement.of(chatModel, chatModelRatio) : new Placement(null, 0, 0, 1);
+    }
     private ChatHudPlacement.Metrics chatMetrics;
     private ChatHudPreview chatPreview;
     private float guiToCanvas = 1F;
@@ -72,6 +83,10 @@ public final class NotificationHudEditor {
             float scale=model==null?cfg.notificationHudScale:model.scale();
             baseWidth=next;
             model=new NotificationHudEditorModel(baseWidth,baseHeight,UiTokens.PANEL_TOP_GAP,anchor,x,y,scale);
+            if (originalBanner == null) {
+                ClientHotReload.editing(true);
+                originalBanner = Placement.of(model, UiTokens.SCALE);
+            }
         }
         if (!hasComponents()) return;
         if (!chatLoaded) {
@@ -96,6 +111,7 @@ public final class NotificationHudEditor {
             chatModelWidth = chatWidth;
             chatModelHeight = chatHeight;
             chatModelRatio = guiToCanvas;
+            if (originalChat == null) originalChat = chatPlacement();
         }
         if (chatPreview == null) chatPreview = new ChatHudPreview(translate);
     }
@@ -252,17 +268,29 @@ public final class NotificationHudEditor {
     }
     public void save() {
         if(model==null) return;
-        var cfg=AtomChatConfig.get(); cfg.notificationHudPosition=model.anchor();
-        cfg.notificationHudOffsetX=model.offsetX()/UiTokens.SCALE;
-        cfg.notificationHudOffsetY=model.offsetY()/UiTokens.SCALE;
-        cfg.notificationHudScale=model.scale();
-        if (chatLoaded && chatModel != null) {
-            cfg.chatHudPosition = chatCustomized ? chatModel.anchor() : null;
-            cfg.chatHudOffsetX = chatCustomized ? chatModel.offsetX() / guiToCanvas : 0F;
-            cfg.chatHudOffsetY = chatCustomized ? chatModel.offsetY() / guiToCanvas : 0F;
+        var banner = Placement.of(model, UiTokens.SCALE);
+        var chat = chatModel == null ? null : chatPlacement();
+        if (banner.equals(originalBanner) && java.util.Objects.equals(chat, originalChat)) return;
+        // A nudge of one component is not permission to restore the other component,
+        // or even the other axis, from the values shown when the editor opened.
+        var cfg = AtomChatConfig.get();
+        if (banner.anchor != originalBanner.anchor) cfg.notificationHudPosition = banner.anchor;
+        if (banner.x != originalBanner.x) cfg.notificationHudOffsetX = banner.x;
+        if (banner.y != originalBanner.y) cfg.notificationHudOffsetY = banner.y;
+        if (banner.scale != originalBanner.scale) cfg.notificationHudScale = banner.scale;
+        if (chat != null) {
+            if (chat.anchor != originalChat.anchor) cfg.chatHudPosition = chat.anchor;
+            if (chat.x != originalChat.x) cfg.chatHudOffsetX = chat.x;
+            if (chat.y != originalChat.y) cfg.chatHudOffsetY = chat.y;
         }
-        AtomChatConfig.save(cfg);
+        if (AtomChatConfig.saveChecked(cfg)) {
+            originalBanner = banner;
+            originalChat = chat;
+        }
     }
-    public void close() { if (chatPreview != null) chatPreview.clear(); }
+    public void close() {
+        if (originalBanner != null) ClientHotReload.editing(false);
+        if (chatPreview != null) chatPreview.clear();
+    }
     private String text(String name) { return translate.apply("atomchat.notify.editor."+name); }
 }

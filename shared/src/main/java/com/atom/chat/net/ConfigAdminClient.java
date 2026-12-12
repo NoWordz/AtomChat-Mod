@@ -14,27 +14,46 @@ public final class ConfigAdminClient {
     private static final Map<String,FileRequest> files=new HashMap<>();
     private static String detail="",pendingOpen,pendingSave,pendingStatus;
     private static ServerConfigPage saveOwner;
-    private record AvatarRequest(String id, ServerConfigPage owner, long deadline) {}
+    private record AvatarRequest(String id, ServerConfigPage owner, long deadline, byte[] png) {}
+    private record Conflict(String id, ServerConfigPage owner, AvatarRequest avatar) {}
+    private static Conflict conflict;
     private static AvatarRequest avatarRequest;
     private static final PublicAvatarSubscription publicAvatar = new PublicAvatarSubscription();
+    private static boolean joined, templatesSubscribed;
     private static ConfigAdminServer.SyncStatus sync;
     private static long pollUntil,lastPoll;
     public static ConfigAdminServer.SyncStatus sync(){return sync;}
     public static String detail(){return detail;}
     public static void onJoin(){
         onDisconnect();
-        if(AtomChatConfig.get().serverPacksEnabled&&ConfigAdminClientTransport.available())request("hello");
+        joined = true;
     }
+
+    // The admin channel is optional and may become available after the pack channel.
+    // The first tick after joining and each opt-in use the same handshake.
+    static void updateReception(boolean enabled, boolean available, Consumer<AdminProtocol.Request> enqueue) {
+        boolean subscribe = enabled && available;
+        if (templatesSubscribed != subscribe) {
+            templatesSubscribed = subscribe;
+            if (subscribe) enqueue.accept(new AdminProtocol.Request("hello", 0, null, null, null, null));
+            else ServerTemplateStore.clear();
+        }
+        var subscription = publicAvatar.update(enabled, available);
+        if (subscription != null) enqueue.accept(subscription);
+    }
+
     public static void onDisconnect(){
+        joined = templatesSubscribed = false;
         publicAvatar.reset();
         com.atom.chat.render.PublicChatAvatarPaint.clear();
-        avatarRequest=null;outgoing.clear();files.clear();receiver=new AdminProtocol.Receiver();ServerTemplateStore.clear();
+        conflict=null;avatarRequest=null;outgoing.clear();files.clear();receiver=new AdminProtocol.Receiver();ServerTemplateStore.clear();
         detail="";sync=null;pollUntil=lastPoll=0;pendingOpen=pendingSave=pendingStatus=null;saveOwner=null;
     }
     public static void tick(){
+        if (!joined) return;
         long now=System.currentTimeMillis();receiver.expire(now);
-        var subscription = publicAvatar.update(AtomChatConfig.get().serverPacksEnabled, ConfigAdminClientTransport.available());
-        if (subscription != null) send(subscription);
+        if (conflict != null && ConfigScreenClient.page() != conflict.owner()) conflict = null;
+        updateReception(AtomChatConfig.get().serverPacksEnabled, ConfigAdminClientTransport.available(), ConfigAdminClient::send);
         if (avatarRequest != null && now > avatarRequest.deadline()) {
             var request = avatarRequest;
             avatarRequest = null;
@@ -58,7 +77,7 @@ public final class ConfigAdminClient {
     }
     public static void save(int version,ServerConfigValues values,List<AdminAsset> assets,String fingerprint){
         var request=new AdminProtocol.Request("save",version,fingerprint,values,assets,null);
-        pendingSave=request.requestId();saveOwner=ConfigScreenClient.page();send(request);
+        conflict=null;pendingSave=request.requestId();saveOwner=ConfigScreenClient.page();send(request);
     }
     public static void savePublicAvatar(ServerConfigPage owner, String revision, byte[] png) {
         if (ConfigScreenClient.page() != owner || !ConfigAdminClientTransport.available()) {
@@ -68,7 +87,8 @@ public final class ConfigAdminClient {
         String action = png == null ? "public_avatar_reset" : "public_avatar_set";
         String data = png == null ? null : Base64.getEncoder().encodeToString(png);
         var request = new AdminProtocol.Request(action, 0, revision, null, null, data);
-        avatarRequest = new AvatarRequest(request.requestId(), owner, System.currentTimeMillis() + 45_000);
+        conflict = null;
+        avatarRequest = new AvatarRequest(request.requestId(), owner, System.currentTimeMillis() + 45_000, png);
         send(request);
     }
 
@@ -78,9 +98,30 @@ public final class ConfigAdminClient {
         avatarRequest = null;
         if (ConfigScreenClient.page() != request.owner()) return;
         request.owner().publicAvatarResult(reply.ok() ? reply.error() : null, reply.ok() ? "" : reply.error());
+        if (!reply.ok() && "conflict".equals(reply.error())) latest(request.owner(), request);
     }
 
-    public static void packAck(String hash,boolean ok){if(ConfigAdminClientTransport.available()&&AtomChatConfig.get().serverPacksEnabled)send(new AdminProtocol.Request(ok?"pack_ack":"pack_failed",0,hash,null,null,null));}
+    /** Use the existing permission-checked open action, including when talking to an older server. */
+    private static void latest(ServerConfigPage page, AvatarRequest avatar) {
+        var request = new AdminProtocol.Request("open", 0, null, null, null, null);
+        conflict = new Conflict(request.requestId(), page, avatar);
+        send(request);
+    }
+
+    private static void latestReply(AdminProtocol.Reply reply) {
+        var pending = conflict;
+        conflict = null;
+        if (pending.owner() != ConfigScreenClient.page()) return;
+        if (!reply.ok() || reply.snapshot() == null) {
+            ConfigScreenClient.managementError(reply.ok() ? "failed" : reply.error());
+        } else if (pending.avatar() != null) {
+            pending.owner().avatarConflict(reply.snapshot().publicAvatarRevision(), pending.avatar().png());
+        } else {
+            pending.owner().conflict(reply.snapshot());
+        }
+    }
+
+    public static void packAck(String hash,boolean ok){if(joined&&ConfigAdminClientTransport.available()&&AtomChatConfig.get().serverPacksEnabled)send(new AdminProtocol.Request(ok?"pack_ack":"pack_failed",0,hash,null,null,null));}
     public static void file(AdminAsset asset,Consumer<byte[]> callback){
         if(asset.data()!=null){callback.accept(asset.bytes());return;}
         var request=new AdminProtocol.Request("file",0,null,null,null,asset.name());
@@ -92,10 +133,15 @@ public final class ConfigAdminClient {
             String text=receiver.offer(chunk,System.currentTimeMillis());if(text==null)return;
             var reply=AdminProtocol.JSON.fromJson(text,AdminProtocol.Reply.class);if(reply==null)return;
             if (publicAvatar.receive(reply, AtomChatConfig.get().serverPacksEnabled)) return;
+            if (conflict != null && conflict.id().equals(reply.requestId())
+                    && ("snapshot".equals(reply.action()) || "open_error".equals(reply.action()))) {
+                latestReply(reply);
+                return;
+            }
             if(!reply.ok()){failure(reply);return;}
             switch(reply.action()){
                 case "snapshot"->{
-                    if(Objects.equals(reply.requestId(),pendingOpen)){pendingOpen=null;ConfigScreenClient.onAdministration(reply.snapshot());}
+                    if(pendingOpen != null && pendingOpen.equals(reply.requestId())){pendingOpen=null;ConfigScreenClient.onAdministration(reply.snapshot());}
                 }
                 case "saved"->{
                     var page=ConfigScreenClient.page();
@@ -120,9 +166,9 @@ public final class ConfigAdminClient {
                     }else if(waiting!=null&&waiting.owner()!=null)waiting.owner().assetFailure(waiting.expected().hash(),"conflict");
                 }
                 case "templates"->{
-                    if(!AtomChatConfig.get().serverPacksEnabled)break;
-                    boolean ok=ServerTemplateStore.install(reply.templates());detail=ok?"synced":"bad_template";
+                    if (!templatesSubscribed || !AtomChatConfig.get().serverPacksEnabled) break;
                     int revision=Integer.parseInt(reply.error());
+                    boolean ok=ServerTemplateStore.install(reply.templates());detail=ok?"synced":"bad_template";
                     send(new AdminProtocol.Request(ok?"templates_ack":"templates_failed",revision,null,null,null,null));
                 }
                 case "sync"->{
@@ -141,7 +187,10 @@ public final class ConfigAdminClient {
             publicAvatarReply(reply);
         } else if(reply.action().equals("save_error")&&Objects.equals(reply.requestId(),pendingSave)){
             var page=ConfigScreenClient.page();
-            if(page!=null&&page==saveOwner&&page.draft().saving())page.result(false,detail);
+            if(page!=null&&page==saveOwner&&page.draft().saving()) {
+                page.result(false,detail);
+                if ("conflict".equals(detail)) latest(page, null);
+            }
             pendingSave=null;saveOwner=null;
         }else if(reply.action().equals("file_error")){
             var file=files.remove(reply.requestId());if(file!=null&&file.owner()!=null)file.owner().assetFailure(file.expected().hash(),detail);

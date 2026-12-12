@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -255,6 +256,132 @@ class ImageLoaderTest {
         assertEquals(64, same.getWidth());
         assertEquals(32, same.getHeight());
         same.close();
+    }
+
+    private Path cached(String name, long bytes, long stamp) throws IOException {
+        Path path = tempDir.resolve(name);
+        try (var file = new java.io.RandomAccessFile(path.toFile(), "rw")) {
+            file.setLength(bytes);
+        }
+        Files.setLastModifiedTime(path, FileTime.fromMillis(stamp));
+        return path;
+    }
+
+    @Test void byteCapEvictsOldestThenBreaksTiesByFilename() throws Exception {
+        long stamp = 2_050_000_000_000L;
+        Path last = cached("a.bin", ImageLoader.MAX_DISK_BYTES, stamp);
+        Path first = cached("z.bin", 1, stamp - 1000);
+        Path second = cached("Zebra.bin", 1, stamp);
+        var loader = ImageLoader.forTest(u -> null, () -> stamp, Runnable::run);
+        loader.init(tempDir);
+        assertFalse(Files.exists(first));
+        assertFalse(Files.exists(second));
+        assertTrue(Files.exists(last));
+        assertEquals(ImageLoader.MAX_DISK_BYTES, loader.diskCacheBytes());
+    }
+
+    @Test void trimIgnoresDirectoriesAndUnrelatedFilesEvenWhenExpired() throws Exception {
+        Path dir = Files.createDirectory(tempDir.resolve("folder.bin"));
+        Files.setLastModifiedTime(dir, FileTime.fromMillis(1000));
+        Path other = cached("draft.tmp", 4, 1000);
+        var loader = ImageLoader.forTest(u -> null, () -> 1000L, Runnable::run);
+        loader.init(tempDir);
+        assertTrue(Files.isDirectory(dir));
+        assertTrue(Files.exists(other));
+        assertEquals(0L, loader.diskCacheBytes());
+    }
+
+    @Test void countCapSortsOnlyWhenNeededAndOnlyRechecksTheVictim() throws Exception {
+        long stamp = 2_050_000_000_000L;
+        var loader = ImageLoader.forTest(u -> null, () -> stamp, Runnable::run);
+        loader.init(tempDir);
+        for (int i = 0; i < ImageLoader.MAX_DISK_FILES; i++) cached(i + ".bin", 1, stamp);
+        var probe = new ImageLoader.DiskAccess() {
+            int reads, sorts;
+            @Override BasicFileAttributes attributes(Path path) throws IOException {
+                reads++;
+                return super.attributes(path);
+            }
+            @Override void sort(java.util.List<ImageLoader.CacheEntry> files) {
+                int before = reads;
+                sorts++;
+                super.sort(files);
+                assertEquals(before, reads);
+            }
+        };
+        loader.trimDiskCache(probe);
+        assertEquals(0, probe.sorts);
+        assertEquals(500, probe.reads);
+        Path victim = cached("old.bin", 6, stamp - 1000);
+        probe.reads = 0;
+        loader.trimDiskCache(probe);
+        assertEquals(1, probe.sorts);
+        assertEquals(502, probe.reads);
+        assertFalse(Files.exists(victim));
+        assertEquals(500, loader.diskCacheBytes());
+    }
+
+    @Test void expiredCandidatesAreRecheckedAndFailedDeletesRemainChargedUntilRetry() throws Exception {
+        long stamp = 2_050_000_000_000L;
+        var loader = ImageLoader.forTest(u -> null, () -> stamp, Runnable::run);
+        loader.init(tempDir);
+        Path fresh = cached("touch.bin", 3, 1000);
+        Path replaced = cached("replaced.bin", 4, 1000);
+        Path gone = cached("gone.bin", 5, 1000);
+        Path locked = cached("locked.bin", 6, 1000);
+        var probe = new ImageLoader.DiskAccess() {
+            final java.util.Set<Path> scanned = new java.util.HashSet<>();
+            @Override BasicFileAttributes attributes(Path path) throws IOException {
+                if (!scanned.add(path)) {
+                    if (path.equals(fresh)) Files.setLastModifiedTime(path, FileTime.fromMillis(stamp));
+                    if (path.equals(replaced)) {
+                        Path next = cached("replacement.tmp", 7, 1000);
+                        Files.move(next, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    }
+                    if (path.equals(gone)) Files.delete(path);
+                }
+                return super.attributes(path);
+            }
+            @Override void delete(Path path) throws IOException {
+                assertEquals(locked, path);
+                throw new IOException("locked");
+            }
+        };
+        loader.trimDiskCache(probe);
+        assertEquals(16, loader.diskCacheBytes());
+        assertFalse(Files.exists(gone));
+        assertTrue(Files.exists(locked));
+        assertEquals(7, Files.size(replaced));
+        loader.trimDiskCache();
+        assertFalse(Files.exists(locked));
+        assertFalse(Files.exists(replaced));
+        assertTrue(Files.exists(fresh));
+        assertEquals(3, loader.diskCacheBytes());
+    }
+
+    @Test void replacementWithSameSizeAndStampIsDeferredUntilTheNextScan() throws Exception {
+        var loader = ImageLoader.forTest(u -> null, () -> 1000L, Runnable::run);
+        loader.init(tempDir);
+        Path path = cached("old.bin", 7, 1000);
+        Path next = cached("new.tmp", 7, 1000);
+        // NTFS can copy the old creation time onto the replacement. Pin distinct access times too.
+        if (Files.readAttributes(path, BasicFileAttributes.class).fileKey() == null) {
+            Files.setAttribute(next, "basic:creationTime", FileTime.fromMillis(2000));
+            Files.setAttribute(next, "basic:lastAccessTime", FileTime.fromMillis(3000));
+        }
+        loader.trimDiskCache(new ImageLoader.DiskAccess() {
+            int reads;
+            @Override BasicFileAttributes attributes(Path candidate) throws IOException {
+                if (++reads == 2) Files.move(next, candidate, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                return super.attributes(candidate);
+            }
+        });
+        assertFalse(Files.exists(next));
+        assertTrue(Files.exists(path));
+        assertEquals(7, loader.diskCacheBytes());
+        loader.trimDiskCache();
+        assertFalse(Files.exists(path));
+        assertEquals(0, loader.diskCacheBytes());
     }
 
     /** Lays a cache file down by hand, stamped {@code ageDays} in the past. */

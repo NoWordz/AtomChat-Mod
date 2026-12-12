@@ -3,7 +3,7 @@ package com.atom.chat.wallpaper;
 /** Static compositions with analytic surfaces; edge AA is one logical raster pixel. */
 final class WallpaperShader {
     private WallpaperShader() { }
-    static final String SOURCE = """
+    private static final String TEMPLATE = """
         uniform float2 size;
         uniform float mode;
         float aa(float d,float px) { return smoothstep(-px,px,d); }
@@ -22,7 +22,7 @@ final class WallpaperShader {
                     float face=pow(clamp(1.-t*t,0.,1.),.7);
                     float3 sheet=mix(float3(.025,.075,.22),float3(.12,.31,.68),face);
                     sheet*=.80+.20*cos(p.y*.8+fi*.5);
-                    sheet+=float3(.10,.22,.35)*exp(-pow((t+.76)/.045,2.));
+                    sheet+=float3(.10,.22,.35)*exp(-pow(%1$s(t+.76)/.045%2$s,2.));
                     c*=1.-.35*exp(-max(0.,-d)/.022)*(1.-aa(d,px));
                     c=mix(c,sheet,aa(d,px));
                 }
@@ -50,7 +50,7 @@ final class WallpaperShader {
                     float face=pow(clamp(1.-t*t,0.,1.),.65);
                     float3 sheet=mix(float3(.015,.105,.064),float3(.12,.40,.24),face);
                     sheet*=.82+.18*cos(p.y*.9+fi*.6);
-                    float glint=exp(-pow((t+.78)/.039,2.));
+                    float glint=exp(-pow(%1$s(t+.78)/.039%2$s,2.));
                     sheet+=float3(.40,.33,.115)*glint*(.26+.28*cos(p.y*1.4+fi));
                     // Tight contact shadow belongs to the overlap, not the whole image.
                     c*=1.-.30*exp(-max(0.,-d)/.018)*(1.-aa(d,px));
@@ -67,7 +67,7 @@ final class WallpaperShader {
                     float face=.42+.58*pow(clamp(1.-t*t,0.,1.),.65);
                     float3 ribbon=hue*face;
                     ribbon+=mix(float3(.35,.12,.25),float3(.38,.25,.10),fi*.5)
-                            *exp(-pow((t+.55)/.069,2.));
+                            *exp(-pow(%1$s(t+.55)/.069%2$s,2.));
                     c+=hue*.045*exp(-max(0.,-d)/.018)*(1.-aa(d,px));
                     c=mix(c,ribbon,aa(d,px));
                 }
@@ -98,7 +98,7 @@ final class WallpaperShader {
                     float3 base=mix(float3(.43,.37,.46),float3(.48,.56,.44),fi*.25);
                     float face=.43+.57*pow(clamp(1.-t*t,0.,1.),.5);
                     float3 silk=base*face;
-                    silk+=float3(.13,.12,.12)*exp(-pow((t+.72)/.060,2.));
+                    silk+=float3(.13,.12,.12)*exp(-pow(%1$s(t+.72)/.060%2$s,2.));
                     c*=1.-.27*exp(-max(0.,-d)/.018)*(1.-aa(d,px));
                     c=mix(c,silk,aa(d,px));
                 }
@@ -107,4 +107,9 @@ final class WallpaperShader {
             return half4(clamp(c+(hash(xy)-.5)/510.,0.,1.),1.);
         }
         """;
+
+    // The pre-1.2 CPU generator passed the signed base to pow. Only that exact program
+    // can establish provenance. Live drawing needs the clamp for defined GPU behaviour.
+    static final String SOURCE = TEMPLATE.formatted("max(0.,", ")");
+    static String legacySource() { return TEMPLATE.formatted("", ""); }
 }

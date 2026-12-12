@@ -104,7 +104,7 @@ public final class ItemIconRenderer {
             prepared = keys;
         } catch (RuntimeException | LinkageError failure) {
             failed = true;
-            com.atom.chat.AtomChat.LOGGER.warn("AtomChat native item render failed", failure);
+            com.atom.chat.AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("render", "native item render failed"), failure);
         }
     }
 

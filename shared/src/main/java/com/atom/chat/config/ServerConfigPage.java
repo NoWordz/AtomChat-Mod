@@ -98,7 +98,7 @@ public final class ServerConfigPage {
     private AdminAsset shownImage;
     private Hit dragging;
     private String requestedFocus;
-    private boolean closed,requestedSnapshot;
+    private boolean closed,requestedSnapshot,legacyConflict;
     private volatile boolean importing;
     private long acknowledgedAt;
     private String publicAvatarRevision;
@@ -237,13 +237,51 @@ public final class ServerConfigPage {
     private String t(String key){return host.label("atomchat.admin."+key);}
     public void status(String summary){legacyPackSummary=summary;}
     public void result(boolean ok,String error){
+        boolean refresh = draft.saving() && !ok && "conflict".equals(error) && !host.administration();
         draft.result(ok,error);feedback=ok?"saved":error==null||error.isBlank()?"failed":error;acknowledgedAt=System.currentTimeMillis();
+        legacyConflict = refresh;
+        if (refresh) host.refresh();
     }
     public void assetFailure(String hash,String error){if(!closed){loading.remove(hash);failedImages.add(hash);feedback=error==null?"failed":error;}}
     public boolean acceptSnapshot(int v,ServerConfigValues values){
+        if (legacyConflict && !draft.saving()) {
+            legacyConflict = false;
+            conflict(new AdminProtocol.Snapshot(v, values, "", List.of()));
+            return true;
+        }
         if(!draft.saving()||!draft.acknowledged())return false;
         draft.confirm(v,values);feedback="saved";requestedSnapshot=false;blur();return true;
     }
+    public void conflict(AdminProtocol.Snapshot current) {
+        if (closed || draft.saving() || current == null || current.values() == null
+                || current.assets() == null || current.values().validate() != null) return;
+        confirmation.openConflict(t("conflict_title"), t("conflict_hint"), t("reload"), t("overwrite"), () -> {
+            if (closed || draft.saving()) return;
+            closeHostingContract();
+            fields.clear();
+            failedImages.clear();
+            draft.reload(current);
+            publicAvatarSnapshot(current.publicAvatarRevision());
+            feedback = publicAvatarFeedback = "";
+            show(View.ROOT);
+        }, () -> {
+            if (closed || !draft.beginSave(System.currentTimeMillis())) return;
+            host.saveDraft(current.version(), draft.values(), draft.overwriteAssets(current.assets()), current.fingerprint());
+        });
+    }
+
+    public void avatarConflict(String revision, byte[] png) {
+        if (closed || revision == null) return;
+        confirmation.openConflict(t("conflict_title"), t("avatar_conflict_hint"), t("reload"), t("overwrite"), () -> {
+            publicAvatarSnapshot(revision);
+            publicAvatarFeedback = "";
+        }, () -> {
+            if (closed || publicAvatarBusy) return;
+            publicAvatarBusy = true;
+            host.savePublicAvatar(this, revision, png);
+        });
+    }
+
     public void closeHostingContract() {
         blur();
         if (hostingMount != null) {

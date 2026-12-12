@@ -75,8 +75,12 @@ public class AtomChat {
         // Simulation harness for a single-player session: /atomchat test, which
         // can only be reached with the debug switch on (see the class docs).
         MinecraftForge.EVENT_BUS.addListener(com.atom.chat.net.TestCompanionServer::onRegisterCommands);
-        MinecraftForge.EVENT_BUS.addListener((ServerStartedEvent event) ->
-                com.atom.chat.net.CompanionMaintenance.onServerStarted());
+        MinecraftForge.EVENT_BUS.addListener((ServerStartedEvent event) -> {
+            com.atom.chat.net.ServerHotReload.start(event.getServer(), event.getServer()::execute);
+            com.atom.chat.net.CompanionMaintenance.onServerStarted();
+        });
+        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.server.ServerStoppedEvent event) ->
+                com.atom.chat.net.ServerHotReload.stop(event.getServer()));
         MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
             com.atom.chat.api.auth.AccountForms.disconnected(event.getEntity());
             if (event.getEntity() != null) {

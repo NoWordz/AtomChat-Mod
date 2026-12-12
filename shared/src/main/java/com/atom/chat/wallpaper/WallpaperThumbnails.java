@@ -72,5 +72,6 @@ public final class WallpaperThumbnails {
     public static synchronized void release() {
         CACHE.values().forEach(Entry::close);
         CACHE.clear();
+        WallpaperPresets.releasePrepared();
     }
 }

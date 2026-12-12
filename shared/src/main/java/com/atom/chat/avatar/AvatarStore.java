@@ -1,5 +1,6 @@
 package com.atom.chat.avatar;
 
+import com.atom.chat.image.ClientImageFile;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -23,14 +24,39 @@ import java.util.stream.Stream;
  */
 public final class AvatarStore {
     private static final String[] EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"};
+    private static final java.util.concurrent.atomic.AtomicLong revision = new java.util.concurrent.atomic.AtomicLong();
+    public static long revision() { return revision.get(); }
+
+    public static Path scanExternal(Path directory) throws IOException {
+        return ClientImageFile.find(directory, name -> name.toLowerCase(java.util.Locale.ROOT).startsWith(BASE_NAME)
+                && isSupportedName(name));
+    }
+
     private static final String BASE_NAME = "avatar";
 
     private final Path dir;
     private Path current;
+    private record Live(Path directory, Path file) {}
+    private static volatile Live live;
+
+    /** A newly opened screen reads the last good selection, even during a partial replacement. */
+    public static void watch(Path directory) {
+        live = directory == null ? null : new Live(directory, null);
+        revision.incrementAndGet();
+    }
+
+    public static void publish(Path directory, Path file) {
+        live = new Live(directory, file);
+    }
+
+    private boolean watching() {
+        Live snapshot = live;
+        return snapshot != null && snapshot.directory().equals(dir);
+    }
 
     public AvatarStore(Path avatarDir) {
         this.dir = avatarDir;
-        refresh();
+        if (!watching()) refresh();
     }
 
     public static boolean isSupportedName(String name) {
@@ -48,6 +74,14 @@ public final class AvatarStore {
 
     /** Re-scans the avatar dir for an {@code avatar.*} file. */
     public final void refresh() {
+        refreshLocal();
+        if (watching()) {
+            revision.incrementAndGet();
+            publish(dir, current);
+        }
+    }
+
+    private void refreshLocal() {
         current = null;
         if (!com.atom.chat.util.DataMigration.allowPersonalPath(dir) || !Files.isDirectory(dir)) {
             return;
@@ -69,11 +103,12 @@ public final class AvatarStore {
 
     /** The active avatar file, or null when the skin fallback is in use. */
     public Path current() {
-        return current;
+        Live snapshot = live;
+        return snapshot != null && snapshot.directory().equals(dir) ? snapshot.file() : current;
     }
 
     public boolean isSet() {
-        return current != null;
+        return current() != null;
     }
 
     /** Copies {@code source} in as the avatar, replacing any previous one. */

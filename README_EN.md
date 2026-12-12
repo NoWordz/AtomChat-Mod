@@ -71,7 +71,7 @@ The JAR goes to `build/atomlib-consumer/libs/` under the selected target. See th
 | [AtomLib](https://github.com/NoWordz/AtomLib-Mod) | UI rendering, layout, and native library loading |
 | [Skija](https://github.com/HumbleUI/Skija), [HumbleUI Types](https://github.com/HumbleUI/Types) | Skia drawing and geometry types provided by AtomLib |
 | [Yoga](https://www.yogalayout.dev/) and [LWJGL](https://www.lwjgl.org/) | Layout engine and Java bindings provided by AtomLib |
-| [FlatLaf](https://github.com/JFormDesigner/FlatLaf), [Native File Dialog Extended](https://github.com/btzy/nativefiledialog-extended) | File picker styling and native Windows file dialogs |
+| [Native File Dialog Extended](https://github.com/btzy/nativefiledialog-extended) | Native Windows x64 file dialogs |
 | [Tabler Icons](https://tabler.io/icons), [Lucide](https://lucide.dev/), [Feather](https://feathericons.com/) | Icons in chat and settings |
 | Rhea from the Android Open Source Project, GallerShades | Audio sources for notifications and vibration |
 | [ChatMiaoPT-Meow](https://github.com/ChatMiaoPT-Meow) | Share Card API and the first implementations of location, item, red packet, and interactive cards for Fabric, NeoForge, and Forge. [PR #3](https://github.com/NoWordz/AtomChat-Mod/pull/3) |

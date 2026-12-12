@@ -130,6 +130,21 @@ public final class ProfilePageWiring {
         host.profilePage().beginSignatureEdit();
     }
 
+    private static boolean commitSignature(String text, Runnable publish) {
+        AtomChatConfig cfg = AtomChatConfig.get();
+        String before = cfg.playerSignature;
+        boolean edited = cfg.profileSignatureEdited;
+        cfg.playerSignature = text;
+        cfg.profileSignatureEdited = true;
+        if (!AtomChatConfig.saveWithConflictRetry(cfg, () -> commitSignature(text, publish))) {
+            cfg.playerSignature = before;
+            cfg.profileSignatureEdited = edited;
+            return false;
+        }
+        publish.run();
+        return true;
+    }
+
     public void endSignatureEdit(boolean commit) {
         if(com.atom.chat.onboarding.TutorialSandbox.active())return;
         if (commit) {
@@ -139,11 +154,7 @@ public final class ProfilePageWiring {
                 // never be typed within Minecraft's chat limit anyway.
                 text = text.substring(0, 256);
             }
-            AtomChatConfig cfg = AtomChatConfig.get();
-            cfg.playerSignature = text;
-            cfg.profileSignatureEdited = true;
-            AtomChatConfig.save(cfg);
-            com.atom.chat.profile.ProfileSync.signatureEdited(text);
+            commitSignature(text, com.atom.chat.profile.ProfileSync.signatureCommit(text));
         }
         host.setComposerText(signatureSavedComposer);
         host.caretToEnd();

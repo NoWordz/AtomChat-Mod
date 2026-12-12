@@ -32,6 +32,24 @@ import java.util.function.IntSupplier;
  * is the separate {@link EmoteImageCache} concern.
  */
 public final class EmoteStore {
+    /** Metadata of one accepted original. Upload workers must verify the actual bytes they send. */
+    public record Sticker(Path file, String hash, int width, int height, int size) {
+        public byte[] readVerified() throws IOException {
+            com.atom.chat.util.DataMigration.noLinks(file);
+            if (size <= 0 || size > com.atom.chat.image.ImageBounds.MAX_BYTES
+                    || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) != size)
+                throw new IOException("sticker_changed");
+            byte[] bytes = new byte[size];
+            try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+                if (input.readNBytes(bytes, 0, size) != size || input.read() != -1)
+                    throw new IOException("sticker_changed");
+            }
+            if (!hash.equals(com.atom.chat.pack.ServerPack.sha256Hex(bytes)))
+                throw new IOException("sticker_changed");
+            return bytes;
+        }
+    }
+
     /** A local cap at or below this keeps every sticker the player adds. */
     public static final int UNLIMITED = 0;
     /** Emotes a downloaded server pack may contribute; read-only. */
@@ -119,49 +137,50 @@ public final class EmoteStore {
     }
 
     private static List<File> scan(Path source, int cap) {
-        List<File> files = new ArrayList<>();
-        if (!com.atom.chat.util.DataMigration.allowPersonalPath(source)) {
-            return files;
-        }
-        BasicFileAttributes before;
         try {
-            before = directoryAttributes(source);
+            return scanChecked(source).stream().limit(cap).toList();
         } catch (IOException | SecurityException unavailable) {
-            return files;
-        }
-        File[] listed = source.toFile().listFiles();
-        if (listed == null) {
-            return files;
-        }
-        for (File f : listed) {
-            if (!isSupportedName(f.getName())) continue;
-            Path child = f.toPath();
-            try {
-                // listFiles returns direct children of the directory already checked above.
-                BasicFileAttributes attrs = Files.readAttributes(child, BasicFileAttributes.class,
-                        LinkOption.NOFOLLOW_LINKS);
-                if (attrs.isSymbolicLink() || attrs.isOther()) {
-                    com.atom.chat.util.DataMigration.allowPersonalPath(child);
-                } else if (attrs.isRegularFile()) {
-                    files.add(f);
-                }
-            } catch (IOException | SecurityException ignored) {
-                // A file may disappear or become inaccessible during the scan.
-            }
-        }
-        try {
-            if (!com.atom.chat.util.DataMigration.allowPersonalPath(source)) return List.of();
-            BasicFileAttributes after = directoryAttributes(source);
-            if (!Objects.equals(before.fileKey(), after.fileKey())
-                    || !before.creationTime().equals(after.creationTime())) return List.of();
-        } catch (IOException | SecurityException changed) {
             return List.of();
         }
-        files.sort(Comparator.comparing(File::getName, String.CASE_INSENSITIVE_ORDER));
-        while (files.size() > cap) {
-            files.remove(files.size() - 1);
+    }
+
+    /** Unlike a confirmed deletion, an unavailable directory must not replace a live grid. */
+    static List<File> scanChecked(Path source) throws IOException {
+        if (source == null) return List.of();
+        com.atom.chat.util.DataMigration.noLinks(source);
+        if (Files.notExists(source, LinkOption.NOFOLLOW_LINKS)) return List.of();
+        BasicFileAttributes before = directoryAttributes(source);
+        File[] listed = source.toFile().listFiles();
+        if (listed == null) throw new IOException("Could not list " + source);
+        List<File> files = new ArrayList<>();
+        for (File file : listed) {
+            if (!isSupportedName(file.getName())) continue;
+            Path child = file.toPath();
+            var attrs = Files.readAttributes(child, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (attrs.isSymbolicLink() || attrs.isOther()) {
+                com.atom.chat.util.DataMigration.allowPersonalPath(child);
+            } else if (attrs.isRegularFile()) {
+                files.add(file);
+            }
         }
+        com.atom.chat.util.DataMigration.noLinks(source);
+        BasicFileAttributes after = directoryAttributes(source);
+        if (!Objects.equals(before.fileKey(), after.fileKey())
+                || !before.creationTime().equals(after.creationTime()))
+            throw new IOException("Sticker directory has changed: " + source);
+        files.sort(Comparator.comparing(File::getName, String.CASE_INSENSITIVE_ORDER));
         return files;
+    }
+
+    int limit() {
+        int cap = localMax.getAsInt();
+        return cap > UNLIMITED ? cap : Integer.MAX_VALUE;
+    }
+
+    void publish(Path server, List<File> local, List<File> remote) {
+        serverDir = server;
+        cached = List.copyOf(local);
+        serverCached = List.copyOf(remote);
     }
 
     private static BasicFileAttributes directoryAttributes(Path source) throws IOException {
@@ -186,6 +205,13 @@ public final class EmoteStore {
 
     /** Copies {@code source} into the emote dir. False when full or invalid. */
     public boolean add(File source) {
+        if (!copy(source)) return false;
+        refresh();
+        return true;
+    }
+
+    /** The panel schedules its own validated refresh after the copy. */
+    public boolean copy(File source) {
         if (source == null || !source.isFile() || !isSupportedName(source.getName())) {
             return false;
         }
@@ -200,11 +226,9 @@ public final class EmoteStore {
             // Re-picking a file that already lives in the emote dir is a no-op.
             if (source.toPath().toAbsolutePath().normalize()
                     .equals(dest.toAbsolutePath().normalize())) {
-                refresh();
                 return true;
             }
             Files.copy(source.toPath(), dest, StandardCopyOption.REPLACE_EXISTING);
-            refresh();
             return true;
         } catch (IOException e) {
             return false;
@@ -216,6 +240,12 @@ public final class EmoteStore {
      * local folder — which is what keeps a server's emotes read-only.
      */
     public boolean remove(File emote) {
+        if (!delete(emote)) return false;
+        refresh();
+        return true;
+    }
+
+    public boolean delete(File emote) {
         if (emote == null) {
             return false;
         }
@@ -225,11 +255,7 @@ public final class EmoteStore {
         }
         try {
             if (!com.atom.chat.util.DataMigration.allowPersonalPath(emotePath)) return false;
-            boolean deleted = emote.delete();
-            if (deleted) {
-                refresh();
-            }
-            return deleted;
+            return emote.delete();
         } catch (Exception e) {
             return false;
         }

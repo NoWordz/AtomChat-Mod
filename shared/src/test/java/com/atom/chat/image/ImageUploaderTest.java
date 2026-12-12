@@ -37,6 +37,29 @@ import static org.junit.jupiter.api.Assertions.*;
 class ImageUploaderTest {
     @TempDir Path temp;
 
+    @Test void stickerMultipartRejectsSameLengthReplacementAfterAdmission() throws Exception {
+        QueueExecutor queue = new QueueExecutor();
+        FakeClient client = new FakeClient();
+        ImageUploader uploader = new ImageUploader(client, queue);
+        Path path = Files.writeString(temp.resolve("same.gif"), "accepted");
+        var selected = new com.atom.chat.emote.EmoteStore.Sticker(path,
+                com.atom.chat.pack.ServerPack.sha256Hex(Files.readAllBytes(path)), 1, 1, 8);
+        List<String> errors = new ArrayList<>(), successes = new ArrayList<>();
+        uploader.upload(path, successes::add, errors::add, () -> true, selected);
+        Files.writeString(path, "replaced");
+        queue.runAll();
+        assertEquals(0, client.calls.get());
+        assertEquals(1, errors.size());
+        assertTrue(successes.isEmpty());
+
+        Files.writeString(path, "accepted");
+        uploader.upload(path, successes::add, errors::add, () -> true, selected);
+        queue.runAll();
+        assertEquals(1, client.calls.get());
+        assertEquals(1, successes.size());
+        assertTrue(readBody(client.request).contains("\r\n\r\naccepted\r\n"));
+    }
+
     @Test void obsoleteQueuedUploadsReleaseSlotsWithoutReadingOrSending() throws Exception {
         QueueExecutor executor=new QueueExecutor();FakeClient client=new FakeClient();
         ImageUploader uploader=new ImageUploader(client,executor);

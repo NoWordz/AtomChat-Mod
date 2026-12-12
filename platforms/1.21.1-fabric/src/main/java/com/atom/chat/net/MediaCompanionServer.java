@@ -52,9 +52,7 @@ public final class MediaCompanionServer {
     public static void register() {
         mediaDir = CacheDirs.mediaDataDir();
         ServerPlayNetworking.registerGlobalReceiver(MediaPayloads.StateRequest.ID, (payload, context) -> {
-            // Pick up hand-edits to the server config on the next join.
-            AtomChatServerConfig.reload();
-            sendState(context.player());
+            ServerHotReload.mediaHello(context.player(), () -> sendState(context.player()));
         });
         ServerPlayNetworking.registerGlobalReceiver(MediaPayloads.UploadStart.ID,
                 (payload, context) -> onStart(context.player(), payload));

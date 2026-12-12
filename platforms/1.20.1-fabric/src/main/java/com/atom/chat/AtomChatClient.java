@@ -127,6 +127,7 @@ public final class AtomChatClient implements ClientModInitializer {
         WallpaperStore.init(CacheDirs.wallpaperDir());
         com.atom.chat.theme.AppearancePresetStore.init(CacheDirs.presetsDir());
         BannerStore.init(CacheDirs.bannerDir());
+        com.atom.chat.config.ClientHotReload.start(task -> net.minecraft.client.Minecraft.getInstance().execute(task));
         ImageLoader.get().init(CacheDirs.imageCacheDir());
         com.atom.chat.net.PackNetClient.install();
         com.atom.chat.net.AccountFormClientTransport.initClient();

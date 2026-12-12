@@ -67,8 +67,7 @@ public final class MediaCompanionServer {
     public static void handleStateRequest(MediaPayloads.StateRequest payload, IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
             if (ctx.player() instanceof ServerPlayer player) {
-                AtomChatServerConfig.reload();
-                sendState(player);
+                ServerHotReload.mediaHello(player, () -> sendState(player));
             }
         });
     }

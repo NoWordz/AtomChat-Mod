@@ -11,8 +11,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * <p>纯 Java（只 import {@code java.*}），不引用 Minecraft / Skija / GL / SLF4J；
  * 宿主负责在首开路径上打点、在首帧末尾把 {@link #endFrame()} 的行写进日志。
  *
- * <p><b>口径。</b>{@code total} 从 {@code AtomChatScreen} 构造入口（{@code super()} 之后、
- * {@code AtomChatConfig.reload()} 之前）到首帧 {@code render()} 末尾。它不是单帧耗时，
+ * <p><b>口径。</b>{@code total} 从 {@code AtomChatScreen} 构造入口（{@code super()} 之后）到首帧 {@code render()} 末尾。它不是单帧耗时，
  * 而是「按下键 → 第一帧画完」的整段首开关键路径；构造、{@code init()}、首帧都算在内，
  * 所以它比 {@code frame_probe} 的相邻间隔大，二者不可相减。
  *

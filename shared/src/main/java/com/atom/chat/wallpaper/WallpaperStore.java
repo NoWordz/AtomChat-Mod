@@ -12,6 +12,7 @@ import io.github.humbleui.skija.ColorAlphaType;
 import io.github.humbleui.skija.Data;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -33,13 +34,17 @@ public final class WallpaperStore {
     private static final String[] EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"};
     private static final String BASE_NAME = "wallpaper";
     private static final String MARKER = "selected-preset.txt";
+    // Keep the id-only marker readable by older versions. Its companion binds it to the exact PNG.
+    private static final String MARKER_SOURCE = "selected-preset.identity";
     private static final String COMPOSITION = "composition.json";
     private static final Gson JSON = new Gson();
 
     public record Source(Path path, String identity, WallpaperComposition composition) {}
 
     private record Active(Path path, String identity, String presetId, boolean retired, long revision, WallpaperComposition composition) {}
+    private record Legacy(String id, int width, int height) {}
     private enum Outcome { FAILED, COMMITTED, REPLACED }
+    private static volatile Legacy legacyCheck;
 
     private static Path dir;
     private static volatile Active active = new Active(null, null, "", false, 0, null);
@@ -57,6 +62,7 @@ public final class WallpaperStore {
     /** Must be called from client init, before any UI reads the wallpaper. */
     public static synchronized void init(Path wallpaperDir) {
         WallpaperPresets.cancelPending();
+        WallpaperPresets.releasePrepared();
         dir = wallpaperDir;
         scan(true);
     }
@@ -70,63 +76,148 @@ public final class WallpaperStore {
         return false;
     }
 
-    /** Re-scans the wallpaper directory and refreshes the cached content identity. */
-    public static synchronized void refresh() {
+    /** Called by the resource watcher, never by a paint pass. Ignore echoes of our own commits. */
+    public static void refresh() {
         scan(false);
     }
 
-    private static void scan(boolean readMarker) {
+    private static void scan(boolean initial) {
+        Path directory;
+        Active before;
+        synchronized (WallpaperStore.class) {
+            directory = dir;
+            before = active;
+        }
         Path path = null;
         String identity = null;
-        String presetId = readMarker ? "" : active.presetId();
-        boolean retired = !readMarker && active.retired();
-        if (DataMigration.allowPersonalPath(dir) && Files.isDirectory(dir)) {
-            try (var files = Files.list(dir)) {
-                path = files.filter(WallpaperStore::isWallpaperName)
-                        .filter(Files::isRegularFile)
-                        .filter(DataMigration::allowPersonalPath)
-                        .sorted().findFirst().orElse(null);
-                // Active wallpaper decoding belongs to WallpaperImage. This scan only refreshes identity.
-                if (path != null) identity = digest(readBounded(path));
-            } catch (IOException ignored) {
-                // A legacy image may need to be cleared even if it cannot be read.
-            }
-            if (readMarker) {
-                Path marker = dir.resolve(MARKER);
-                if (DataMigration.allowPersonalPath(marker) && Files.isRegularFile(marker)) {
-                    try {
+        String presetId = "";
+        boolean retired = false;
+        WallpaperComposition composition = null;
+        int[] dimensions = null;
+        Legacy legacy = null;
+        try {
+            if (directory != null && !Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)) {
+                DataMigration.noLinks(directory);
+                try (var files = Files.list(directory)) {
+                    path = files.filter(WallpaperStore::isWallpaperName)
+                            .filter(Files::isRegularFile).sorted().findFirst().orElse(null);
+                }
+                if (path != null) {
+                    DataMigration.noLinks(path);
+                    byte[] bytes = readBounded(path);
+                    identity = digest(bytes);
+                    if (!initial && !identity.equals(before.identity()) && !decodesPixels(bytes)) {
+                        throw new IOException("Incomplete wallpaper image: " + path);
+                    }
+                    dimensions = ImageBounds.read(bytes);
+                    Path marker = directory.resolve(MARKER);
+                    DataMigration.noLinks(marker);
+                    if (Files.isRegularFile(marker)) {
+                        if (Files.size(marker) > 128) throw new IOException("Invalid wallpaper marker");
                         String stored = Files.readString(marker).trim();
-                        boolean available = Arrays.stream(WallpaperPresets.presets()).anyMatch(p -> p.id().equals(stored));
-                        if (path != null && available) presetId = stored;
-                        // A retired source keeps its decode size but cannot regenerate.
-                        else if (path != null && "graphite".equals(stored)) retired = true;
-                        else Files.deleteIfExists(marker);
-                    } catch (IOException ignored) { }
+                        if (Arrays.stream(WallpaperPresets.presets()).anyMatch(p -> p.id().equals(stored))) {
+                            Path binding = directory.resolve(MARKER_SOURCE);
+                            DataMigration.noLinks(binding);
+                            if (Files.notExists(binding, LinkOption.NOFOLLOW_LINKS)) {
+                                if (path.equals(directory.resolve(BASE_NAME + ".png"))
+                                        && dimensions[0] <= WallpaperViewport.MAX_SIDE
+                                        && dimensions[1] <= WallpaperViewport.MAX_SIDE) {
+                                    legacy = new Legacy(stored, dimensions[0], dimensions[1]);
+                                }
+                            } else if (matchesGeneratedSource(binding, stored, identity)) {
+                                presetId = stored;
+                            }
+                        } else if ("graphite".equals(stored)) {
+                            retired = true;
+                        } else if (!initial) {
+                            throw new IOException("Unknown wallpaper marker");
+                        }
+                    }
+                    if (presetId.isEmpty() && !retired) {
+                        composition = readComposition(directory.resolve(COMPOSITION), identity);
+                    }
                 }
             }
+        } catch (IOException | RuntimeException failure) {
+            AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message(
+                    "resource", "Could not read wallpaper in {}"), directory, failure);
+            if (!initial) return;
+            // Keep the clear action for unreadable legacy images, never for an unsafe path.
+            if (identity == null && path != null && !DataMigration.allowPersonalPath(path)) path = null;
         }
-        WallpaperComposition composition = presetId.isEmpty() && !retired && identity != null
-                ? readComposition(dir.resolve(COMPOSITION), identity) : null;
-        publish(path, identity, presetId, retired, composition);
+        synchronized (WallpaperStore.class) {
+            if (!initial && (before != active || !Objects.equals(directory, dir))) return;
+            if (!initial && Objects.equals(path, before.path()) && Objects.equals(identity, before.identity())
+                    && Objects.equals(composition, before.composition()) && presetId.equals(before.presetId())
+                    && retired == before.retired()) return;
+            if (!initial) WallpaperPresets.cancelPending();
+            publish(path, identity, presetId, retired, composition);
+            legacyCheck = legacy;
+            if (!presetId.isEmpty()) WallpaperPresets.restored(presetId, dimensions[0], dimensions[1]);
+        }
     }
 
-    private static WallpaperComposition readComposition(Path path, String identity) {
-        if (!DataMigration.allowPersonalPath(path) || !Files.isRegularFile(path)) return null;
+    static boolean needsLegacyCheck() { return legacyCheck != null; }
+
+    /** Defer Skija until the UI is available. Never render, encode or read a full image under the store lock. */
+    static void verifyLegacy() {
+        Legacy check;
+        Active source;
+        Path directory;
+        synchronized (WallpaperStore.class) {
+            check = legacyCheck;
+            if (check == null) return;
+            legacyCheck = null;
+            source = active;
+            directory = dir;
+        }
+        try {
+            byte[] original = WallpaperPresets.legacyPng(check.id(), check.width(), check.height());
+            if (!source.identity().equals(digest(original))) return;
+            Path marker = directory.resolve(MARKER);
+            Path binding = directory.resolve(MARKER_SOURCE);
+            DataMigration.noLinks(marker);
+            DataMigration.noLinks(source.path());
+            if (Files.size(marker) > 128 || !check.id().equals(Files.readString(marker).trim())
+                    || !Arrays.equals(original, readBounded(source.path(), LinkOption.NOFOLLOW_LINKS))) return;
+            synchronized (WallpaperStore.class) {
+                if (source != active || WallpaperPresets.loading()) return;
+                Files.writeString(binding, check.id() + " " + source.identity(), StandardOpenOption.CREATE_NEW);
+                publish(source.path(), source.identity(), check.id(), false, null);
+                WallpaperPresets.restored(check.id(), check.width(), check.height());
+            }
+        } catch (IOException | RuntimeException | LinkageError failure) {
+            AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message(
+                    "resource", "Could not verify legacy wallpaper {}, keeping the original image"), source.path(), failure);
+        }
+    }
+
+    private static boolean matchesGeneratedSource(Path binding, String id, String identity) throws IOException {
+        try (var input = Files.newInputStream(binding, LinkOption.NOFOLLOW_LINKS)) {
+            byte[] value = input.readNBytes(129);
+            return Arrays.equals(value, (id + " " + identity).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
+
+    private static WallpaperComposition readComposition(Path path, String identity) throws IOException {
+        DataMigration.noLinks(path);
+        if (!Files.isRegularFile(path)) return null;
         try {
             if (Files.size(path) > 4096) throw new IOException("Wallpaper composition is too large");
             JsonObject metadata = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
             if (identity.equals(metadata.get("source").getAsString())) {
                 return JSON.fromJson(metadata.get("crop"), WallpaperComposition.class);
             }
-        } catch (IOException | RuntimeException failure) {
-            AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message(
-                    "resource", "Could not read wallpaper composition {}"), path, failure);
+        } catch (RuntimeException failure) {
+            throw new IOException("Could not read wallpaper composition " + path, failure);
         }
         return null;
     }
 
     private static void publish(Path path, String identity, String presetId, boolean retired,
                                 WallpaperComposition composition) {
+        legacyCheck = null;
+        if (presetId.isEmpty()) WallpaperPresets.forget();
         active = new Active(path, identity, presetId, retired, active.revision() + 1, composition);
     }
 
@@ -140,7 +231,7 @@ public final class WallpaperStore {
     /** The active wallpaper file, or null when the default background is in use. */
     public static Path current() { return active.path(); }
 
-    public static boolean isSet() { return active.path() != null; }
+    public static boolean isSet() { return active.path() != null || WallpaperPresets.loading(); }
 
     /** Matches the cached content identity, or the absence of a static file for a null identity. */
     public static boolean matchesCurrent(String identity) {
@@ -162,18 +253,45 @@ public final class WallpaperStore {
         return replacePngWithConfig(bytes, () -> true);
     }
 
-    static synchronized boolean setPresetPng(String id, byte[] bytes, int generation) {
-        return setPresetPng(id, bytes, generation, () -> true);
+    static synchronized Path directory() { return dir; }
+
+    record Prepared(Path stage, String identity, Source resizeSource) {
+        void discard() { discardStage(stage); }
     }
 
-    static synchronized boolean setPresetPng(String id, byte[] bytes, int generation, BooleanSupplier commitConfig) {
-        return WallpaperPresets.isCurrentRequest(generation) && ImageBounds.rejection(bytes) == null
-                && replace(bytes, ".png", id, commitConfig) != Outcome.FAILED;
+    /** Large writes and hashing stay off the client thread and outside the store monitor. */
+    static Prepared preparePreset(Path directory, String id, byte[] bytes, Source resizeSource) {
+        if (directory == null) throw new IllegalStateException("Wallpaper store is not initialized");
+        String rejection = ImageBounds.rejection(bytes);
+        if (rejection != null) throw new IllegalArgumentException("Invalid generated wallpaper: " + rejection);
+        Path stage = null;
+        try {
+            DataMigration.noLinks(directory);
+            Files.createDirectories(directory);
+            stage = Files.createTempDirectory(directory, ".wallpaper-");
+            Files.write(stage.resolve("image"), bytes, StandardOpenOption.CREATE_NEW);
+            Files.writeString(stage.resolve("marker"), id, StandardOpenOption.CREATE_NEW);
+            String identity = digest(bytes);
+            Files.writeString(stage.resolve("binding"), id + " " + identity, StandardOpenOption.CREATE_NEW);
+            return new Prepared(stage, identity, resizeSource);
+        } catch (IOException failure) {
+            discardStage(stage);
+            throw new UncheckedIOException(failure);
+        } catch (RuntimeException failure) {
+            discardStage(stage);
+            throw failure;
+        }
+    }
+
+    static synchronized boolean installPreset(String id, Prepared prepared, BooleanSupplier commitConfig) {
+        return replace(null, ".png", id, null, commitConfig, prepared, prepared.identity()) != Outcome.FAILED;
     }
 
     /** Deletes the static wallpaper and reports whether an image was removed. */
     public static synchronized boolean clear() {
-        return replace(null, null, null, () -> true) == Outcome.REPLACED;
+        boolean pending = WallpaperPresets.loading();
+        Outcome result = replace(null, null, null, () -> true);
+        return result == Outcome.REPLACED || pending && result == Outcome.COMMITTED;
     }
 
     /**
@@ -196,6 +314,47 @@ public final class WallpaperStore {
         } catch (IOException | RuntimeException failure) {
             return false;
         }
+    }
+
+    /**
+     * Immutable snapshot for one preset application. Only the validator can construct it.
+     * Keep this out of the preset list: it owns the full original, including animated frames.
+     */
+    public static final class ValidatedImage {
+        private final byte[] bytes;
+        private final String extension;
+        private final String identity;
+
+        private ValidatedImage(byte[] bytes, String extension, String identity) {
+            this.bytes = bytes;
+            this.extension = extension;
+            this.identity = identity;
+        }
+
+        public String identity() { return identity; }
+    }
+
+    /** A null expected identity is for manifests predating wallpaperIdentity. */
+    public static ValidatedImage validateImage(Path image, String expectedIdentity) throws IOException {
+        if (image == null || image.getFileName() == null || !isSupportedName(image.getFileName().toString())) {
+            throw new IOException("Unsupported preset wallpaper: " + image);
+        }
+        DataMigration.noLinks(image);
+        byte[] bytes = readBounded(image, LinkOption.NOFOLLOW_LINKS);
+        String identity = digest(bytes);
+        if (expectedIdentity != null && !identity.equals(expectedIdentity)) {
+            throw new IOException("Preset wallpaper identity mismatch: " + image);
+        }
+        if (!decodesPixels(bytes)) throw new IOException("Cannot decode preset wallpaper: " + image);
+        String name = image.getFileName().toString();
+        return new ValidatedImage(bytes, name.substring(name.lastIndexOf('.')).toLowerCase(Locale.ROOT), identity);
+    }
+
+    /** Commit only the validated bytes. A missing snapshot is never a request to clear the wallpaper. */
+    public static synchronized boolean replaceValidatedWithConfig(ValidatedImage image,
+            WallpaperComposition composition, BooleanSupplier commitConfig) {
+        return image != null && replace(image.bytes, image.extension, null, composition, commitConfig, null,
+                image.identity) != Outcome.FAILED;
     }
 
     /** Reads and validates an image selected for composition before the editor decodes it. */
@@ -226,7 +385,13 @@ public final class WallpaperStore {
 
     private static Outcome replace(byte[] bytes, String extension, String generatedId, WallpaperComposition composition,
                                    BooleanSupplier commitConfig) {
-        Path stage = null;
+        return replace(bytes, extension, generatedId, composition, commitConfig, null, null);
+    }
+
+    private static Outcome replace(byte[] bytes, String extension, String generatedId, WallpaperComposition composition,
+                                   BooleanSupplier commitConfig, Prepared prepared, String identity) {
+        Path stage = prepared == null ? null : prepared.stage();
+        boolean clearing = bytes == null && prepared == null;
         var installed = new ArrayList<Path>();
 
         Map<Path, Path> displaced = new LinkedHashMap<>();
@@ -234,42 +399,51 @@ public final class WallpaperStore {
         try {
             Objects.requireNonNull(commitConfig);
             if (dir == null || Files.notExists(dir, LinkOption.NOFOLLOW_LINKS)) {
-                if (bytes == null && active.path() == null) {
+                if (clearing && active.path() == null) {
                     return commitWithoutFiles(commitConfig);
                 }
-                if (dir == null || bytes == null) return Outcome.FAILED;
+                if (dir == null || clearing) return Outcome.FAILED;
             }
             DataMigration.noLinks(dir);
             if (bytes != null) Files.createDirectories(dir);
-            Path destination = bytes == null ? null : dir.resolve(BASE_NAME + extension);
+            Path destination = clearing ? null : dir.resolve(BASE_NAME + extension);
             Path marker = dir.resolve(MARKER);
+            Path binding = dir.resolve(MARKER_SOURCE);
             Path crop = dir.resolve(COMPOSITION);
             var previous = new ArrayList<Path>();
             try (var files = Files.list(dir)) {
                 for (Path file : files.filter(WallpaperStore::isWallpaperName).toList()) {
-                    DataMigration.noLinks(file);
-                    if (Files.isRegularFile(file)) previous.add(file);
+                    if (!Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS) && checkReplaceable(file)) previous.add(file);
                 }
             }
             boolean hadWallpaper = !previous.isEmpty();
-            if (bytes == null && !hadWallpaper && active.path() == null) {
+            if (clearing && !hadWallpaper && active.path() == null) {
                 return commitWithoutFiles(commitConfig);
             }
             if (checkReplaceable(marker)) previous.add(marker);
+            if (checkReplaceable(binding)) previous.add(binding);
             if (checkReplaceable(crop)) previous.add(crop);
-            if (destination != null) checkReplaceable(destination);
+            if (destination != null && !previous.contains(destination)) checkReplaceable(destination);
 
-            String identity = null;
-            if (bytes != null || !previous.isEmpty()) {
-                stage = Files.createTempDirectory(dir, ".wallpaper-");
+            if (!clearing || !previous.isEmpty()) {
+                if (stage == null) stage = Files.createTempDirectory(dir, ".wallpaper-");
                 Path stagedImage = stage.resolve("image");
                 Path stagedMarker = stage.resolve("marker");
+                Path stagedBinding = stage.resolve("binding");
                 Path stagedCrop = stage.resolve("crop");
                 if (bytes != null) {
                     Files.write(stagedImage, bytes);
-                    identity = digest(bytes);
+                    if (identity == null) identity = digest(bytes);
                 }
-                if (generatedId != null) Files.writeString(stagedMarker, generatedId);
+                if (prepared != null) {
+                    var attrs = Files.readAttributes(stage, java.nio.file.attribute.BasicFileAttributes.class,
+                            LinkOption.NOFOLLOW_LINKS);
+                    if (!attrs.isDirectory() || attrs.isOther() || attrs.isSymbolicLink()
+                            || !checkReplaceable(stagedImage) || !checkReplaceable(stagedMarker)
+                            || !checkReplaceable(stagedBinding)) {
+                        throw new IOException("Invalid staged wallpaper: " + stage);
+                    }
+                }
                 if (composition != null) {
                     JsonObject metadata = new JsonObject();
                     metadata.addProperty("source", identity);
@@ -281,13 +455,24 @@ public final class WallpaperStore {
                     moveIntoPlace(file, backup);
                     displaced.put(file, backup);
                 }
-                if (bytes != null) {
+                if (prepared != null && prepared.resizeSource() != null) {
+                    // Resize runs on the worker. Check the actual displaced bytes, even if the
+                    // watcher has not seen an atomic file replacement yet. Roll back on mismatch.
+                    Source source = prepared.resizeSource();
+                    Path original = displaced.get(source.path());
+                    if (original == null || !source.identity().equals(digest(readBounded(original)))) {
+                        throw new IOException("Wallpaper changed while resizing: " + source.path());
+                    }
+                }
+                if (!clearing) {
                     moveIntoPlace(stagedImage, destination);
                     installed.add(destination);
                 }
                 if (generatedId != null) {
                     moveIntoPlace(stagedMarker, marker);
                     installed.add(marker);
+                    moveIntoPlace(stagedBinding, binding);
+                    installed.add(binding);
                 }
                 if (composition != null) {
                     moveIntoPlace(stagedCrop, crop);
@@ -301,14 +486,19 @@ public final class WallpaperStore {
             publish(destination, identity, generatedId == null ? "" : generatedId, false, composition);
             return hadWallpaper ? Outcome.REPLACED : Outcome.COMMITTED;
         } catch (IOException | RuntimeException failure) {
+            AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message(
+                    "resource", "Could not install wallpaper in {}"), dir, failure);
             return Outcome.FAILED;
         } finally {
             if (!committed && (!installed.isEmpty() || !displaced.isEmpty())) {
                 boolean restored = restore(displaced, installed);
                 if (!restored) stage = null; // Leave recovery copies in place.
-                // A background decode may have observed the tentative file.
-                Active before = active;
-                publish(before.path(), before.identity(), before.presetId(), before.retired(), before.composition());
+                // A decoder that started during the transaction may have rejected the tentative bytes.
+                // Keep an already displayed image if the exact file was restored.
+                if (!restored || !WallpaperImage.hasDecoded(active.revision())) {
+                    Active before = active;
+                    publish(before.path(), before.identity(), before.presetId(), before.retired(), before.composition());
+                }
             }
             discardStage(stage);
         }
@@ -326,10 +516,16 @@ public final class WallpaperStore {
     }
 
     private static boolean checkReplaceable(Path file) throws IOException {
-        DataMigration.noLinks(file);
-        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return false;
-        if (!Files.isRegularFile(file)) throw new IOException("Cannot replace wallpaper file: " + file);
-        return true;
+        // replace() already verified the parent chain once. Inspect each direct child
+        // without following links, including the files inside the private staging directory.
+        try {
+            var attrs = Files.readAttributes(file, java.nio.file.attribute.BasicFileAttributes.class,
+                    LinkOption.NOFOLLOW_LINKS);
+            if (attrs.isRegularFile() && !attrs.isOther() && !attrs.isSymbolicLink()) return true;
+            throw new IOException("Cannot replace wallpaper file: " + file);
+        } catch (java.nio.file.NoSuchFileException absent) {
+            return false;
+        }
     }
 
     private static boolean restore(Map<Path, Path> displaced, java.util.List<Path> files) {
@@ -393,9 +589,9 @@ public final class WallpaperStore {
         return bytes;
     }
 
-    private static byte[] readBounded(Path image) throws IOException {
-        if (!Files.isRegularFile(image)) throw new IOException("Not a wallpaper file: " + image);
-        try (var input = Files.newInputStream(image)) {
+    private static byte[] readBounded(Path image, LinkOption... options) throws IOException {
+        if (!Files.isRegularFile(image, options)) throw new IOException("Not a wallpaper file: " + image);
+        try (var input = Files.newInputStream(image, options)) {
             byte[] bytes = input.readNBytes(ImageBounds.MAX_BYTES + 1);
             if (ImageBounds.rejection(bytes) != null) throw new IOException("Invalid wallpaper image: " + image);
             return bytes;

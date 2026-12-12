@@ -85,6 +85,7 @@ public final class PackSyncServer {
             return;
         }
         DOWNLOADS.remove(id);
+        OFFERED.remove(id);
         if(RECIPIENTS.put(id,player)!=player)PUSHED.remove(id);
         SYNC_STATES.put(id,"pending");SYNC_PENDING.put(id,System.currentTimeMillis()+45_000);
         AtomChatServerConfig config = AtomChatServerConfig.get();
@@ -125,7 +126,6 @@ public final class PackSyncServer {
             offered.put(entry.name(), entry);
         }
         Download download = new Download();
-        Path dir = CacheDirs.serverEmotesDir();
         for (String name : names) {
             ServerPack.FileEntry entry = offered.get(name);
             if (entry == null) {
@@ -133,7 +133,7 @@ public final class PackSyncServer {
             }
             byte[] bytes;
             try {
-                bytes = com.atom.chat.config.ServerResources.read(dir,new com.atom.chat.config.AdminAsset(entry.name(),entry.sha256Hex(),entry.size(),null));
+                bytes = ServerHotReload.bytes(new com.atom.chat.config.AdminAsset(entry.name(),entry.sha256Hex(),entry.size(),null));
             } catch (IOException e) {
                 AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("pack", "Server pack file {} vanished before it could be sent"), name);
                 continue;
@@ -213,6 +213,28 @@ public final class PackSyncServer {
     public static void invalidate() {
         cached = null;
     }
+    static void forget(UUID id) {
+        DOWNLOADS.remove(id);
+        OFFERED.remove(id);
+        RECIPIENTS.remove(id);
+        SYNC_PENDING.remove(id);
+        SYNC_STATES.remove(id);
+        EXPECTED_HASH.remove(id);
+        PUSHED.remove(id);
+    }
+
+    static void clear() {
+        invalidate();
+        DOWNLOADS.clear();
+        OFFERED.clear();
+        RECIPIENTS.clear();
+        SYNC_PENDING.clear();
+        SYNC_STATES.clear();
+        EXPECTED_HASH.clear();
+        PUSHED.clear();
+        nextCleanup = 0;
+    }
+
     public static void pushUpdate(Object server) {
         for(var entry:new ArrayList<>(RECIPIENTS.entrySet())) {
             var player=Host.playerById(server,entry.getKey());
@@ -254,6 +276,11 @@ public final class PackSyncServer {
         if (current != null && now - current.builtAtMs() < CACHE_MS) {
             return current.pack();
         }
+        ServerPack validated = ServerHotReload.pack(server);
+        if (validated != null) {
+            cached = new Cached(validated, now);
+            return validated;
+        }
         carryOverLegacyServerEmotes();
         AtomChatServerConfig config = AtomChatServerConfig.get();
         ServerPack pack = PackBuilder.build(CacheDirs.serverEmotesDir(), config.phrases, config.packName,
@@ -263,7 +290,7 @@ public final class PackSyncServer {
     }
 
     /** Only an explicit legacy server-emotes folder qualifies; never infer from personal stickers. */
-    private static void carryOverLegacyServerEmotes() {
+    static void carryOverLegacyServerEmotes() {
         if (!LEGACY_CHECKED.compareAndSet(false, true)) {
             return;
         }

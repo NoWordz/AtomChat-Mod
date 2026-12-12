@@ -1,11 +1,11 @@
 package com.atom.chat.settings;
 
 import com.atom.chat.config.AtomChatConfig;
+import com.atom.chat.config.ClientHotReload;
 
 /**
- * One continuous setting row. Like {@link SettingsItem}, writing and
- * persisting are fused so a dragged value is on disk the moment the finger
- * lifts — and on every drag frame too, since the setter runs live.
+ * One continuous setting row. A pointer drag previews the value in memory,
+ * then commits once on release. Losing the pointer cancels that preview.
  */
 public final class SettingsSlider {
     public interface FloatGetter {
@@ -93,6 +93,53 @@ public final class SettingsSlider {
      */
     public void apply(float value) {
         if (available()) setter.set(clamp(value));
+    }
+
+    Drag beginDrag() {
+        ClientHotReload.editing(true);
+        return new Drag(AtomChatConfig.get());
+    }
+
+    /** Some sliders materialize an automatic size or change a paired toggle. */
+    final class Drag {
+        private final float original = getter.get();
+        private final float width, height, halfWidth, outline;
+        private final boolean autoWidth, autoHeight, half, customHalf, outlined;
+
+        Drag(AtomChatConfig cfg) {
+            width = cfg.panelWidth;
+            height = cfg.panelHeight;
+            halfWidth = cfg.halfScreenWidth;
+            autoWidth = cfg.panelWidthAutomatic;
+            autoHeight = cfg.panelHeightAutomatic;
+            half = cfg.halfScreenMode;
+            customHalf = cfg.halfScreenWidthCustomized;
+            outline = cfg.panelOutlineWidth;
+            outlined = cfg.panelOutline;
+        }
+
+        void cancel() {
+            AtomChatConfig cfg = AtomChatConfig.get();
+            if ("width".equals(id) && half) {
+                cfg.halfScreenWidth = halfWidth;
+                cfg.halfScreenWidthCustomized = customHalf;
+            } else if ("width".equals(id) || "height".equals(id)) {
+                if (autoWidth || "width".equals(id)) {
+                    cfg.panelWidth = width;
+                    cfg.panelWidthAutomatic = autoWidth;
+                }
+                if (autoHeight || "height".equals(id)) {
+                    cfg.panelHeight = height;
+                    cfg.panelHeightAutomatic = autoHeight;
+                }
+            } else if ("outline_width".equals(id)) {
+                cfg.panelOutlineWidth = outline;
+                cfg.panelOutline = outlined;
+            } else {
+                setter.set(original);
+            }
+            ClientHotReload.cancelPreview(cfg);
+        }
     }
 
     /** Flushes the in-memory value to {@code atomchat-client.json}. */

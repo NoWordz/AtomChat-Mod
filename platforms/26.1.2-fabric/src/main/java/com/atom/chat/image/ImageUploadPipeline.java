@@ -1,6 +1,7 @@
 package com.atom.chat.image;
 
 import com.atom.chat.AtomChat;
+import com.atom.chat.emote.EmoteStore.Sticker;
 import com.atom.chat.chat.ChatMessage;
 import com.atom.chat.chat.Cicodes;
 import com.atom.chat.config.AtomChatConfig;
@@ -73,6 +74,10 @@ public final class ImageUploadPipeline {
             if (valid.getAsBoolean()) upload(file,onSuccess,onError);
             else onError.accept("cancelled");
         }
+        /** A path-only adapter cannot guarantee that the sender sees the selected content. */
+        default void uploadSticker(Sticker sticker, Consumer<String> ok, Consumer<String> error, BooleanSupplier valid) {
+            error.accept("sticker_changed");
+        }
     }
 
     public enum AppendResult { DELIVERED, DEFERRED, STALE }
@@ -114,6 +119,9 @@ public final class ImageUploadPipeline {
             public void upload(Path file, Consumer<String> ok, Consumer<String> error, BooleanSupplier valid) {
                 ImageUploader.shared().upload(file,ok,error,valid);
             }
+            @Override public void uploadSticker(Sticker sticker, Consumer<String> ok, Consumer<String> error, BooleanSupplier valid) {
+                ImageUploader.shared().upload(sticker.file(), ok, error, valid, sticker);
+            }
         };
     }
 
@@ -124,7 +132,15 @@ public final class ImageUploadPipeline {
     ImageUploadPipeline(Host host, ActionToast.Translator translator, Uploader imageUploader,
                         Consumer<Runnable> renderHop) {
         this(host, translator, imageUploader, renderHop,
-                MediaCompanionClient::hostingEnabled, MediaCompanionClient::uploadFile);
+                MediaCompanionClient::hostingEnabled, new Uploader() {
+                    public void upload(Path file, Consumer<String> ok, Consumer<String> error) {
+                        MediaCompanionClient.uploadFile(file, ok, error);
+                    }
+                    @Override public void uploadSticker(Sticker sticker, Consumer<String> ok, Consumer<String> error, BooleanSupplier valid) {
+                        if (valid.getAsBoolean()) MediaCompanionClient.uploadFile(sticker.file(), ok, error, sticker);
+                        else error.accept("cancelled");
+                    }
+                });
     }
 
     ImageUploadPipeline(Host host, ActionToast.Translator translator, Uploader imageUploader,
@@ -176,24 +192,35 @@ public final class ImageUploadPipeline {
             return;
         }
         int[] size = inspection.dimensions();
-        renderHop.accept(() -> admitUpload(file,size,originEpoch));
+        renderHop.accept(() -> admitUpload(file,size,originEpoch,null));
+    }
+
+    /** A grid selection already has validated dimensions. Both transports verify the original on read. */
+    public void uploadSticker(Sticker sticker) {
+        if (com.atom.chat.onboarding.TutorialSandbox.active()) return;
+        long epoch = connectionEpoch.getAsLong();
+        renderHop.accept(() -> admitUpload(sticker.file(), new int[]{sticker.width(), sticker.height()}, epoch, sticker));
     }
 
     /** Screen/nav state and the connection identity are checked together on the client thread. */
-    private void admitUpload(Path file, int[] size, long originEpoch) {
+    private void admitUpload(Path file, int[] size, long originEpoch, Sticker sticker) {
         if (!host.active() || originEpoch != connectionEpoch.getAsLong()) {
             rejectImage("atomchat.input.image_cancelled"); return;
         }
         DraftTarget destination = host.captureDraft();
         if (destination == null) { rejectImage("atomchat.input.image_busy"); return; }
-        UploadRequest request = new UploadRequest(destination, originEpoch);
+        UploadRequest request = new UploadRequest(destination, originEpoch, sticker);
         requests.add(request);
         com.atom.chat.diagnostics.FaultTrace.upload(request.id,"start",request.epoch);
         if (hostingEnabled.getAsBoolean()) {
-            hostedUploader.upload(file, url -> appendImageCode(request, url, file, size), error -> {
+            Consumer<String> success = url -> appendImageCode(request, url, file, size);
+            Consumer<String> failure = error -> {
                 if (cancelled(error) || !request.current()) fail(request, "atomchat.input.image_cancelled");
+                else if ("sticker_changed".equals(error)) fail(request, "atomchat.input.image_invalid");
                 else if (request.fallback.compareAndSet(false, true)) uploadToUguu(request, file, size);
-            });
+            };
+            if (sticker == null) hostedUploader.upload(file, success, failure);
+            else hostedUploader.uploadSticker(sticker, success, failure, request::current);
         } else uploadToUguu(request, file, size);
     }
 
@@ -223,12 +250,13 @@ public final class ImageUploadPipeline {
     private void uploadToUguu(UploadRequest request, Path file, int[] size) {
         if (!request.current()) { fail(request, "atomchat.input.image_cancelled"); return; }
         com.atom.chat.diagnostics.FaultTrace.upload(request.id,"external",request.epoch);
-        imageUploader.upload(file,
-                url -> appendImageCode(request, url, file, size),
-                error -> {
-                    AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("resource", "Image upload failed: {}"), error);
-                    fail(request, "busy".equals(error) ? "atomchat.input.image_busy" : "atomchat.input.image_failed");
-                }, request::current);
+        Consumer<String> success = url -> appendImageCode(request, url, file, size);
+        Consumer<String> failure = error -> {
+            AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("resource", "Image upload failed: {}"), error);
+            fail(request, "busy".equals(error) ? "atomchat.input.image_busy" : "atomchat.input.image_failed");
+        };
+        if (request.sticker == null) imageUploader.upload(file, success, failure, request::current);
+        else imageUploader.uploadSticker(request.sticker, success, failure, request::current);
     }
 
     private void appendImageCode(UploadRequest request, String url, Path file, int[] size) {
@@ -263,7 +291,12 @@ public final class ImageUploadPipeline {
         final long epoch;
         final java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
         final java.util.concurrent.atomic.AtomicBoolean fallback = new java.util.concurrent.atomic.AtomicBoolean();
-        UploadRequest(DraftTarget destination, long epoch) { this.destination = destination; this.epoch = epoch; }
+        final Sticker sticker;
+        UploadRequest(DraftTarget destination, long epoch, Sticker sticker) {
+            this.destination = destination;
+            this.epoch = epoch;
+            this.sticker = sticker;
+        }
         boolean current() { return !done.get() && epoch == connectionEpoch.getAsLong(); }
         boolean finish() {
             if (!done.compareAndSet(false, true)) return false;

@@ -570,6 +570,7 @@ public class AtomChatConfig {
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static volatile AtomChatConfig instance;
+    private static Path loadedFrom;
 
     /**
      * The width the panel actually opens at, per mode. Half-screen only honours
@@ -635,8 +636,7 @@ public class AtomChatConfig {
     }
 
     /**
-     * Re-reads the config file. Called when a chat screen opens so hand-edited
-     * templates take effect without a game restart.
+     * Explicit reload for tools. In game, ClientHotReload monitors changes between frames.
      */
     public static void reload() {
         long token = com.atom.chat.diagnostics.FrameProfile.screenStage("CONFIG_RELOAD");
@@ -645,7 +645,6 @@ public class AtomChatConfig {
             instance = load();
             ok = true;
         } finally {
-            // Covers the synchronous config file read on every screen open, on all three loaders.
             com.atom.chat.diagnostics.FrameProfile.screenStageEnd("CONFIG_RELOAD", token, ok);
         }
     }
@@ -755,18 +754,26 @@ public class AtomChatConfig {
     private static AtomChatConfig load() {
         com.atom.chat.util.CacheDirs.migrateFromOldConfigPaths();
         Path path = com.atom.chat.platform.Platform.configDir().resolve("atomchat/atomchat-client.json");
+        boolean sameInstance = instance != null && path.equals(loadedFrom);
+        loadedFrom = path;
         try {
             try {
-                return load(ConfigSnapshot.read(path), true);
+                ConfigSnapshot snapshot = ConfigSnapshot.read(path);
+                if (snapshot.text() == null && sameInstance) return instance;
+                return load(snapshot, true, sameInstance);
             } catch (ConfigChanged changed) {
                 // Use the editor's observed contents and leave migration for the next reload.
                 ConfigSnapshot current = path.equals(changed.path)
                         ? ConfigSnapshot.parse(path, changed.current)
                         : ConfigSnapshot.read(path);
-                return load(current, false);
+                return load(current, false, sameInstance);
             }
         } catch (IOException | RuntimeException e) {
             com.atom.chat.util.DataMigration.noteWarning();
+            if (sameInstance) {
+                AtomChat.LOGGER.error(com.atom.chat.diagnostics.AtomChatLog.message("config", "Invalid client settings, keeping the last valid values"), e);
+                return instance;
+            }
             AtomChat.LOGGER.error(com.atom.chat.diagnostics.AtomChatLog.message("config", "Failed to load AtomChat config, using defaults"), e);
         }
         AtomChatConfig config = freshConfig();
@@ -775,7 +782,38 @@ public class AtomChatConfig {
         return config;
     }
 
-    private static AtomChatConfig load(ConfigSnapshot snapshot, boolean writeBack) throws ConfigChanged {
+    private static AtomChatConfig load(ConfigSnapshot snapshot, boolean writeBack, boolean sameInstance) throws ConfigChanged {
+        AtomChatConfig config = decode(snapshot);
+        ConfigSnapshot personal = PersonalDataStore.load(config);
+        if (personal == null && sameInstance) return instance;
+        seedGuiTip(config);
+        if (writeBack && personal != null) saveChecked(config, snapshot, personal);
+        return config;
+    }
+
+    static AtomChatConfig readExternal(ConfigSnapshot settings, ConfigSnapshot personal) throws IOException {
+        if (settings.text() == null || personal.text() == null) {
+            throw new IOException("Client settings or personal data temporarily missing");
+        }
+        ClientConfigSync.validate(settings);
+        ClientConfigSync.validate(personal);
+        AtomChatConfig config = decode(settings);
+        PersonalDataStore.apply(config, personal);
+        seedGuiTip(config);
+        return config;
+    }
+
+    static void publishExternal(AtomChatConfig config) {
+        // Another control may have raised the conflict during a live panel preview.
+        // The preview's restore callback and editor must still refer to the same object.
+        if (instance != null && instance.panelPreview != null) {
+            ClientConfigSync.copyValues(config, instance);
+        } else {
+            instance = config;
+        }
+    }
+
+    private static AtomChatConfig decode(ConfigSnapshot snapshot) {
         // Retain the original tree for comparison and legacy field detection.
         JsonObject settings = snapshot.original() == null ? null : snapshot.original().deepCopy();
         AtomChatConfig config;
@@ -792,7 +830,6 @@ public class AtomChatConfig {
             sanitizeAppearanceSelections(settings);
             config = GSON.fromJson(settings, AtomChatConfig.class);
         }
-        ConfigSnapshot personal = PersonalDataStore.load(config);
         if (settings != null) {
             if (config.blockedPlayers == null) {
                 config.blockedPlayers = new java.util.ArrayList<>();
@@ -811,9 +848,6 @@ public class AtomChatConfig {
             config.notifyVolume = com.atom.chat.audio.FeedbackSoundPolicy.volume(true,true,config.notifyVolume);
             config.feedbackVolume = com.atom.chat.audio.FeedbackSoundPolicy.volume(true,true,config.feedbackVolume);
         }
-        seedGuiTip(config);
-        // Write newly introduced settings so they are available for hand editing.
-        if (writeBack && personal != null) saveChecked(config, snapshot, personal);
         return config;
     }
 
@@ -871,10 +905,41 @@ public class AtomChatConfig {
 
     /** Reports persistence failure to actions that must roll back a live preview. */
     public static boolean saveChecked(AtomChatConfig config) {
+        return saveWithConflictRetry(config, null);
+    }
+
+    // An editor can preview a rectangle on the live config while controls inside
+    // the panel still persist their own values. Never serialize the preview owner.
+    private transient java.util.function.Function<AtomChatConfig, Runnable> panelPreview;
+
+    public void panelPreview(java.util.function.Function<AtomChatConfig, Runnable> preview) {
+        panelPreview = preview;
+    }
+
+    /** A confirmed retry must repeat any dependent work, such as a wallpaper transaction. */
+    public static boolean saveWithConflictRetry(AtomChatConfig config, java.util.function.BooleanSupplier retry) {
         if (ConfigPreviewTransaction.interceptSave(config)) return true;
         Path path = com.atom.chat.platform.Platform.configDir().resolve("atomchat/atomchat-client.json");
         try {
-            return saveChecked(config, ConfigSnapshot.read(path), null);
+            // A setting can be clicked before the queued watcher callback runs. Account
+            // for that edit before the saved rectangle is compared with the live draft.
+            if (config.panelPreview != null && ClientConfigSync.active()) {
+                ClientConfigSync.refresh(Runnable::run);
+            }
+            ConfigSnapshot settings = ConfigSnapshot.read(path);
+            // Exclude the preview before conflict detection and keep it excluded
+            // through saved(), which establishes the next synchronization baseline.
+            Runnable restore = config.panelPreview == null ? null : config.panelPreview.apply(decode(settings));
+            try {
+                ConfigSnapshot personal = null;
+                if (ClientConfigSync.active()) {
+                    personal = PersonalDataStore.snapshot();
+                    if (!ClientConfigSync.allowSave(config, settings, personal, retry)) return false;
+                }
+                return saveChecked(config, settings, personal);
+            } finally {
+                if (restore != null) restore.run();
+            }
         } catch (ConfigChanged changed) {
             return false;
         } catch (IOException | RuntimeException e) {
@@ -887,9 +952,12 @@ public class AtomChatConfig {
         Path path = snapshot.path();
         Path staged = null;
         try {
-            JsonObject settings = PersonalDataStore.saveAndStrip(config, snapshot, personal);
-            String json = GSON.toJson(settings);
-            if (JsonParser.parseString(json).equals(snapshot.original())) return true;
+            var saved = PersonalDataStore.saveAndStrip(config, snapshot, personal);
+            String json = GSON.toJson(saved.settings());
+            if (JsonParser.parseString(json).equals(snapshot.original())) {
+                ClientConfigSync.saved(config, snapshot.text(), saved.personalText());
+                return true;
+            }
             Files.createDirectories(path.getParent());
             staged = Files.createTempFile(path.getParent(), "atomchat-config-", ".tmp");
             Files.writeString(staged, json, StandardCharsets.UTF_8);
@@ -901,6 +969,7 @@ public class AtomChatConfig {
                 snapshot.requireCurrent();
                 Files.move(staged, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             }
+            ClientConfigSync.saved(config, json, saved.personalText());
             return true;
         } catch (ConfigChanged changed) {
             throw changed;

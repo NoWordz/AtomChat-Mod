@@ -41,7 +41,7 @@ public final class FrameTail {
         discardUnpaintedLayers();
         if (!logged) {
             logged = true;
-            com.atom.chat.AtomChat.LOGGER.info("AtomChat rendering comparison mode {}", MODE);
+            com.atom.chat.AtomChat.LOGGER.info(com.atom.chat.diagnostics.AtomChatLog.message("render", "rendering comparison mode {}"), MODE);
         }
     }
 
@@ -148,7 +148,7 @@ public final class FrameTail {
                     if (VulkanRetainedShortcutInk.reuse(layer.texture())) return true;
                 } catch (RuntimeException | LinkageError failure) {
                     VulkanRetainedShortcutInk.setRequested(false);
-                    com.atom.chat.AtomChat.LOGGER.warn("Vulkan retained shortcut playback failed", failure);
+                    com.atom.chat.AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("render", "Vulkan retained shortcut playback failed"), failure);
                     return false;
                 }
             }

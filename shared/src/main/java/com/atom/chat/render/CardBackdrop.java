@@ -128,6 +128,13 @@ public final class CardBackdrop implements AutoCloseable {
 
     public static void drawWallpaper(Canvas canvas, Image wallpaper, UiLayout.Rect panel, float opacity) {
 
+        if (com.atom.chat.wallpaper.WallpaperImage.isDirect(wallpaper)) {
+            try (Paint paint = wallpaperPaint(opacity, 1F)) {
+                com.atom.chat.wallpaper.WallpaperImage.drawDirect(canvas, wallpaper,
+                        panel.x(), panel.y(), panel.w(), panel.h(), paint);
+            }
+            return;
+        }
         var region = com.atom.chat.wallpaper.WallpaperImage.region(wallpaper, panel.w(), panel.h());
         if (region != null) {
             drawWallpaperRegion(canvas, wallpaper, panel, opacity, region);

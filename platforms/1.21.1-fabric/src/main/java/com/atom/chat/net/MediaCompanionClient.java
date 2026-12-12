@@ -116,6 +116,11 @@ public final class MediaCompanionClient {
 
     /** Admission and the connection snapshot are atomic; no disk work runs here. */
     public static void uploadFile(Path file, Consumer<String> onSuccess, Consumer<String> onError) {
+        uploadFile(file, onSuccess, onError, null);
+    }
+
+    public static void uploadFile(Path file, Consumer<String> onSuccess, Consumer<String> onError,
+                                  com.atom.chat.emote.EmoteStore.Sticker sticker) {
         synchronized (UPLOADS) {
             long epoch = connectionEpoch();
             if (!UPLOADS.isCurrent(epoch) || activeConnection == null || activeConnection != MinecraftClient.getInstance().getNetworkHandler()) {
@@ -127,7 +132,7 @@ public final class MediaCompanionClient {
                 onError.accept("hosting_disabled");
                 return;
             }
-            UPLOADS.upload(epoch, file, current.maxBytes(), onSuccess, onError);
+            UPLOADS.upload(epoch, file, current.maxBytes(), onSuccess, onError, sticker);
         }
     }
 

@@ -39,11 +39,12 @@ class WallpaperStoreTest {
     void unsuccessfulConfigCommitRestoresTheImageAndItsGeneratedMarker() throws IOException {
         Path dir = tmp.resolve("wallpaper");
         WallpaperStore.init(dir);
-        assertTrue(WallpaperStore.set(image("original.png", 1)));
+        // A hand-labelled 1x1 custom PNG cannot be a generated preset.
+        byte[] original = WallpaperPresets.renderPng("silk", 128, 256);
+        var prepared = WallpaperStore.preparePreset(dir, "silk", original, null);
+        assertTrue(WallpaperStore.installPreset("silk", prepared, () -> true));
         Path active = WallpaperStore.current();
-        byte[] original = Files.readAllBytes(active);
         Path marker = dir.resolve("selected-preset.txt");
-        Files.writeString(marker, "silk");
         WallpaperStore.init(dir);
 
         assertFalse(WallpaperStore.replaceWithConfig(null, () -> false));

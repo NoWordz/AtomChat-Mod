@@ -23,9 +23,9 @@ Put the same jar into the server's `mods/` and restart. The first start generate
 OP level 2 (**single-player needs no permission**; running it from the console tells you to do it in game, because a console has no screen to draw on). The screen is drawn by the **client of the player who ran the command**, so it works on a dedicated server, a hosted panel, single-player and LAN alike.
 
 - It is split into "server hosting" and "server-offered content" sections, with units written into the labels (KB / MB / milliseconds / "0 = forever"), and an out-of-range value is caught by **naming the offending field**;
-- after a successful save, **the person who changed it sees their own panel refresh immediately** (the client re-runs the handshake);
-- other online players pick the change up **on their next join**;
-- two admins editing at once do not overwrite each other: the server rejects stale edits by `configVersion`.
+- Since 1.2.0, single-player worlds, LAN hosts and dedicated servers reload valid settings and server assets from disk. If the settings file disappears or becomes invalid during play, the last valid settings stay active.
+- Connected compatible clients receive updates supported by their protocol. Player preferences still apply.
+- Concurrent edits keep your draft and display a conflict. Reload discards the draft. Overwrite still requires permission and a current revision.
 
 > A fresh client config is seeded with one quick phrase, `/atomchat gui`, so an owner who never reads the docs still finds this entry point (seeded once; deleting it sticks).
 
@@ -77,6 +77,6 @@ Cleaning runs **at server start, every five minutes, and after every upload**, t
 |---|---|
 | Players' images still go to the image host | Is AtomChat actually loaded on the server (does `/atomchat gui` open)? Is `hostingEnabled` true? Does the log contain `Stored hosted media`? |
 | The image reached the server but others cannot see it | Hosted media is cleaned after 7 days by default; check `retentionDays` and `maxTotalMb` |
-| A player says there is no "this server" section | The server's `packEnabled`; the client's `Settings → Privacy & Blocking → Accept server-offered content`; and whether they joined **before** the change (have them rejoin) |
+| A player says there is no "this server" section | The server's `packEnabled`; the client's `Settings → Privacy & Blocking → Accept server-offered content`; and client support for server packs and asset validation errors in the log |
 | The server log shows a transfer failure | Read the reason on that line: over `packMaxFiles` / `packMaxMb`, a single file too large, the 15-second manifest watchdog or the 30-second chunk watchdog |
 | Turn hosting off entirely | `hostingEnabled=false` (clients fall back to the image host and to skins), or simply do not install the server-side jar |

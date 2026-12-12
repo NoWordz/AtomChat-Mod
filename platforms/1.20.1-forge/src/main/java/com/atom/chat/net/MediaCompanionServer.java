@@ -69,8 +69,7 @@ public final class MediaCompanionServer {
         ServerPlayer player = ctx.get().getSender();
         if (player != null) {
             ctx.get().enqueueWork(() -> {
-                AtomChatServerConfig.reload();
-                sendState(player);
+                ServerHotReload.mediaHello(player, () -> sendState(player));
             });
         }
         ctx.get().setPacketHandled(true);

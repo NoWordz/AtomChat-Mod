@@ -7,7 +7,8 @@ import io.github.humbleui.skija.SamplingMode;
 import io.github.humbleui.skija.Surface;
 import io.github.humbleui.types.Rect;
 
-import java.nio.file.Files;
+import com.atom.chat.image.ClientImageFile;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -69,58 +70,63 @@ public final class BannerImage {
         return null;
     }
 
-    /** Drops the cached bitmap; the next frame re-decodes from disk. */
-    public static void release() {
-        synchronized (LOCK) {
-            decodedFrom = null;
-            failed = false;
-            if (decoded != null) {
-                decoded.close();
-                decoded = null;
-            }
+    public static Image prepare(Path path) throws IOException {
+        if (path == null) return null;
+        Image source = ClientImageFile.decode(ClientImageFile.read(path));
+        try {
+            return downscale(source);
+        } catch (RuntimeException failure) {
+            if (!source.isClosed()) source.close();
+            throw failure;
         }
     }
 
-    private static void startLoad(Path path) {
-        if (path.equals(decodedFrom)) {
-            return;
+    /** The new bitmap is ready before ownership of the old bitmap is released. */
+    public static void publish(Path path, Image image) {
+        synchronized (LOCK) {
+            GENERATION.incrementAndGet();
+            Image old = decoded;
+            decoded = image;
+            decodedFrom = path;
+            failed = false;
+            if (old != null) old.close();
         }
-        // Claimed synchronously so the next frame cannot re-trigger the load
-        // while the decode is still in flight; the generation counter makes
-        // the latest request win if the user swaps files mid-decode.
-        decodedFrom = path;
-        failed = false;
-        int generation = GENERATION.incrementAndGet();
+    }
+
+    public static void release() {
+        publish(null, null);
+    }
+
+    private static void startLoad(Path path) {
+        int generation;
+        synchronized (LOCK) {
+            if (path.equals(decodedFrom)) return;
+            decodedFrom = path;
+            failed = false;
+            generation = GENERATION.incrementAndGet();
+        }
         Thread worker = new Thread(() -> {
             Image result = null;
-            boolean ok = false;
             try {
-                result = downscale(Image.makeFromEncoded(Files.readAllBytes(path)));
-                ok = result != null;
-            } catch (Throwable ignored) {
-                ok = false;
+                result = prepare(path);
+            } catch (IOException | RuntimeException error) {
+                com.atom.chat.AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message(
+                        "resource", "Could not decode banner {}"), path, error);
             }
-            if (generation == GENERATION.get()) {
-                // Close the bitmap being replaced, under the same lock as
-                // release(): a set/clear during this decode can otherwise
-                // close the same already-closed object (Skija throws on
-                // double close, on the render thread).
-                synchronized (LOCK) {
-                    if (decoded != null) {
-                        decoded.close();
-                    }
-                    decoded = result;
-                    failed = !ok;
+            synchronized (LOCK) {
+                if (generation != GENERATION.get()) {
+                    if (result != null) result.close();
+                } else if (result != null) {
+                    publish(path, result);
+                } else {
+                    failed = decoded == null;
                 }
-            } else if (result != null) {
-                result.close();
             }
         }, "AtomChat-BannerDecode");
         worker.setDaemon(true);
         worker.start();
     }
 
-    /** Fits the image inside {@link #MAX_DIM} without ever upscaling it. */
     private static Image downscale(Image source) {
         if (source == null) {
             return null;

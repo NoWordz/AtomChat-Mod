@@ -66,7 +66,9 @@ Version, licence, repository links, third-party credits for the rendering and pi
 
 UI and behavior settings can also be edited in the config file. Personal phrases, signatures and blocklists belong in `atomchat/client/client-data.json`, which should not be included in a pack. The main config is **`.minecraft/config/atomchat/atomchat-client.json`** (generated on first launch).
 
-> Editing the file by hand needs a **game restart**, with one exception: `chatTemplates` / `whisperTemplates`, which are re-read every time the chat screen opens.
+Starting with 1.2.0, the client reloads valid settings when you save the file. If the main file disappears or becomes invalid during play, the last valid settings stay active. In a conflict, reload to discard your draft or overwrite to save your edits.
+
+Copy the complete preset folder into this instance’s `atomchat/client/presets/`. Keep its original folder name, `preset.json` and any bundled wallpaper. The list updates even while Appearance is open. Select the card again to apply a replacement.
 
 | Path | Contents |
 |---|---|
@@ -118,13 +120,13 @@ The server's own config and data live under the server's game directory; see the
 | `notifyVolume` | `1.0` | Notification volume, 0–1 |
 | `mentionRequireAt` | `false` | `true` counts only an explicit `@name` as a mention; `false` also counts a bare name |
 | `serverPacksEnabled` | `true` | Whether to accept server-offered emotes / phrases / identity |
-| `emoteMax` | `0` | Cap for your own sticker folder, `0` = unlimited; takes effect when the chat screen reopens |
+| `emoteMax` | `0` | Cap for your own sticker folder, `0` = unlimited |
 | `chatHistoryEnabled` / `historyRetentionDays` | `false` / `7` | Keep chat history / days to keep it (`0` = forever) |
 | `teleportCommandMode` | `"auto"` | Teleport command mode: `auto` / `tp` / `tpa` |
 | `quickPhrases` (personal data) | `[]` | Quick phrases (up to 20, each ≤256 characters); a fresh config is seeded with `/atomchat gui` once, and deleting it sticks |
 | `guiTipSeeded` (personal data) | `false` | Whether that seed has run (internal marker) |
 | `blockedPlayers` (personal data) | `[]` | Blocked list (real player names) |
-| `chatTemplates` / `whisperTemplates` | `[]` | Templates that recognise non-standard chat formats, with the placeholders `{name}` `{display_name}` `{prefix}` `{suffix}` `{sep}` `{content}`; reopen the chat screen after editing |
+| `chatTemplates` / `whisperTemplates` | `[]` | Templates that recognise non-standard chat formats, with the placeholders `{name}` `{display_name}` `{prefix}` `{suffix}` `{sep}` `{content}` |
 | `debug` | `false` | Debug output and avatar sampling PNGs |
 
 The table entries marked personal data are stored in `atomchat/client/client-data.json`, together with `playerSignature` and profile-choice flags, rather than in the client config.

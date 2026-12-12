@@ -7,19 +7,12 @@
     "【原版与加载器不在此列】net.minecraft.* / com.mojang.* / net.fabricmc.* / net.neoforged.* /",
     "net.minecraftforge.* / org.lwjgl.* / com.google.gson.* 由加载器或原版提供，不必声明；",
     "其中加载器包名本身就禁止出现在 shared/（由 verifySharedIsTargetNeutral 接住）。",
-    "",
-    "【本仓现状】AtomChat 的第三方依赖全部是「嵌进 jar」的，因此这条声明同时是打包清单：",
-    "改这里要同时改各平台的 build.gradle（Fabric 用 include()，NeoForge/Forge 用 jarJar()）。"
+    "【打包】原版提供的依赖不重复打包"
   ],
   "io.github.humbleui": {
     "artifact": "skija-shared / skija-windows-x64 / skija-linux-x64 / types",
     "license": "Apache-2.0",
     "why": "Skija：Skia 的 Java 绑定，整个界面由它矢量绘制；按操作系统分包，每个 jar 仅嵌入 windows-x64 或 linux-x64 的一份原生库"
-  },
-  "com.formdev.flatlaf": {
-    "artifact": "flatlaf",
-    "license": "Apache-2.0",
-    "why": "文件选择器（Swing JFileChooser）的现代外观；不嵌的话会退回 Metal 旧样式"
   },
   "_provided": [
     "《由 Java 运行时、原版或加载器提供，不额外打包》",
@@ -30,7 +23,7 @@
     "org.apache.commons.lang3 — commons-lang3（StringUtils.normalizeSpace），由原版捆绑",
     "org.slf4j      — 日志门面，由加载器提供",
     "org.lwjgl      — GLFW / OpenGL 绑定，由原版提供",
-    "com.sun.jna    — 原版捆绑的 JNA，Windows 系统文件选择器使用，不额外打包",
+    "com.sun.jna    — 原版捆绑的 JNA，桌面系统文件选择器使用，不额外打包",
     "it.unimi       — fastutil，由原版捆绑",
     "io.netty       — 网络栈，由原版捆绑；共享层用它的 DecoderException 表示「对端送来的东西坏了」",
     "org.objectweb  — ASM，mixin 运行时需要",

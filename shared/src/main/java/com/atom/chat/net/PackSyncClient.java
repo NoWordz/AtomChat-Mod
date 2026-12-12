@@ -2,6 +2,7 @@ package com.atom.chat.net;
 
 import com.atom.chat.AtomChat;
 import com.atom.chat.config.AtomChatConfig;
+import com.atom.chat.config.ClientHotReload;
 import com.atom.chat.pack.PackAssembler;
 import com.atom.chat.pack.PackDiff;
 import com.atom.chat.pack.PackKeys;
@@ -69,7 +70,7 @@ public final class PackSyncClient {
     private static final Map<String, PackAssembler.FileBuffer> buffers = new LinkedHashMap<>();
     private static final Map<String, byte[]> ready = new LinkedHashMap<>();
     private static long deadline;
-    private static boolean active, receivePacks;
+    private static boolean joined, active, receivePacks;
     private static volatile long epoch;
     /** Last thing that happened, for the panel. */
     private static volatile String detail = "";
@@ -80,6 +81,7 @@ public final class PackSyncClient {
     /** Join hook: ask this server what it offers, unless the player opted out. */
     public static void onJoin() {
         reset();
+        joined = true;
         receivePacks = AtomChatConfig.get().serverPacksEnabled;
         if (!receivePacks) {
             detail = "disabled";
@@ -97,7 +99,7 @@ public final class PackSyncClient {
             return;
         }
         // Show whatever is already installed while the handshake runs.
-        ServerPackStore.refresh(CacheDirs.packsRoot(), key);
+        refreshPack(key);
         active = true;
         deadline = System.currentTimeMillis() + HELLO_TIMEOUT_MS;
         Net.sendToServer(new PackMessage.Hello());
@@ -126,12 +128,25 @@ public final class PackSyncClient {
 
     /** Disconnect hook: nothing carries over between worlds. */
     public static void onDisconnect() {
+        joined = false;
         reset();
+    }
+
+    // Join, disconnect, packet handlers and the Host.execute completions run on the client thread.
+    private static void refreshPack(String installKey) {
+        ServerPackStore.refresh(CacheDirs.packsRoot(), installKey);
+        ClientHotReload.serverEmotesChanged();
+    }
+
+    private static void clearPack() {
+        ServerPackStore.clear();
+        ClientHotReload.serverEmotesChanged();
     }
 
     private static void reset() {
         epoch++;
-        ServerPackStore.clear();
+        // The settings switch can clear the store before the next client tick.
+        boolean hadPack = key != null || ServerPackStore.current().isPresent();
         key = null;
         expected = null;
         wanted = Set.of();
@@ -139,10 +154,12 @@ public final class PackSyncClient {
         ready.clear();
         deadline = 0L;
         active = false;
+        if (hadPack) clearPack();
     }
 
     /** Called every client tick: the only way a stalled sync ever ends. */
     public static void tick() {
+        if (!joined) return;
         if (receivePacks != AtomChatConfig.get().serverPacksEnabled) resync();
         if (active && deadline > 0L && System.currentTimeMillis() > deadline) {
             abort("timeout");
@@ -158,7 +175,7 @@ public final class PackSyncClient {
         if (!manifest.enabled()) {
             detail = "server_disabled";
             active = false;
-            ServerPackStore.clear();
+            clearPack();
             send(new PackMessage.Ack(true,"disabled"));
             ConfigAdminClient.packAck("",true);
             return;
@@ -181,14 +198,14 @@ public final class PackSyncClient {
             Map<String, String> hashes = PackManifestFile.localHashes(dir);
             PackDiff.Plan plan = PackDiff.plan(expectedPack, hashes);
             Host.execute(() -> {
-                if (!active || token!=epoch) {
+                if (!active || token!=epoch || !AtomChatConfig.get().serverPacksEnabled) {
                     return;
                 }
                 if (stored != null && stored.packHash().equals(expectedPack.packHash())
                         && plan.isUpToDate()) {
                     detail = "up_to_date";
                     active = false;
-                    ServerPackStore.refresh(CacheDirs.packsRoot(), key);
+                    refreshPack(key);
                     send(new PackMessage.Ack(true, "up_to_date"));
                     ConfigAdminClient.packAck(expectedPack.packHash(),true);
                 } else {
@@ -240,10 +257,10 @@ public final class PackSyncClient {
                 return;
             }
             Host.execute(() -> {
-                if(token!=epoch)return;
+                if(token!=epoch || !AtomChatConfig.get().serverPacksEnabled)return;
                 detail = "up_to_date";
                 active = false;
-                ServerPackStore.refresh(CacheDirs.packsRoot(), installKey);
+                refreshPack(installKey);
                 send(new PackMessage.Ack(true, "metadata"));
                 ConfigAdminClient.packAck(installPack.packHash(),true);
             });
@@ -322,10 +339,10 @@ public final class PackSyncClient {
                 return;
             }
             Host.execute(() -> {
-                if(token!=epoch)return;
+                if(token!=epoch || !AtomChatConfig.get().serverPacksEnabled)return;
                 detail = "synced";
                 active = false;
-                ServerPackStore.refresh(CacheDirs.packsRoot(), installKey);
+                refreshPack(installKey);
                 send(new PackMessage.Ack(true, count + " file(s) " + hash));
                 ConfigAdminClient.packAck(pack.packHash(),true);
                 AtomChat.LOGGER.info(com.atom.chat.diagnostics.AtomChatLog.message("pack", "Server pack {} synced ({} file(s), {} KB)"), hash, count,

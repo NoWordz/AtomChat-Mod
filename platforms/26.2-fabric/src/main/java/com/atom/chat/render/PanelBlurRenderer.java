@@ -626,19 +626,31 @@ public final class PanelBlurRenderer {
             GL30.glDisable(GL30.GL_DEPTH_TEST);
             GL30.glColorMaski(0, true, true, true, true);
             blit(mainFbo, x, glY0, x + w, glY1, inputFbo, 0, 0, sampleW, sampleH);
-            if (capacityMode) {
-                extendEdge(inputFbo, sampleW, sampleH, texW, texH);
-            }
+            // Older resource packs may lack the bounded sampling uniform. In
+            // that case keep filling the padding on every intermediate target.
+            var shader = kawaseShader;
+            shader.bind(inputTex);
+            boolean clamp = shader.hasUniform("u_ValidUv");
+            if (clamp) shader.set("u_ValidUv", capacityMode ? tmx : 0F, capacityMode ? tmy : 0F);
+            if (capacityMode && !clamp) extendEdge(inputFbo, sampleW, sampleH, texW, texH);
 
-            // Convert device-pixel offsets using the actual ratios, including odd dimensions.
             float scaleX = (float) sampleW / w;
             float scaleY = (float) sampleH / h;
             int srcTex = inputTex;
+            GL30.glViewport(0, 0, vpW, vpH);
             for (int i = 0; i < KawaseBlur.PASSES; i++) {
                 int dstFbo = (i % 2 == 0) ? tempFbo : resultFbo;
+                GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, dstFbo);
                 float spacing = KawaseBlur.spacing(i, strength);
-                kawasePass(dstFbo, srcTex, vpW, vpH, capacityMode, tmx, tmy, spacing * scaleX, spacing * scaleY);
-                if (capacityMode) {
+                shader.set("u_Spacing", spacing * scaleX, spacing * scaleY);
+                if (i == 0) {
+                    shader.quad(null, -1F, 2F * tmy - 1F, 2F * tmx - 1F, -1F, 0F, 0F, 1F, 1F, 1F);
+                } else {
+                    GL30.glBindTexture(GL30.GL_TEXTURE_2D, srcTex);
+                    shader.drawBoundQuad();
+                }
+                // The rounded composite still samples beyond the final edge.
+                if (capacityMode && (!clamp || i == KawaseBlur.PASSES - 1)) {
                     extendEdge(dstFbo, sampleW, sampleH, texW, texH);
                 }
                 srcTex = (i % 2 == 0) ? tempTex : resultTex;
@@ -650,21 +662,5 @@ public final class PanelBlurRenderer {
         }
 
         return lastBlurTex;
-    }
-
-    private static void kawasePass(int dstFbo, int srcTex, int viewportW, int viewportH,
-                                   boolean scaled, float texMaxX, float texMaxY, float spacingX, float spacingY) {
-        GuiBlurProgram sh = kawaseShader;
-        if (sh == null) {
-            return;
-        }
-
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, dstFbo);
-        GL30.glViewport(0, 0, viewportW, viewportH);
-        sh.bind(srcTex);
-        sh.set("u_Spacing", spacingX, spacingY);
-        float x1 = scaled ? 2F * texMaxX - 1F : 1F;
-        float y1 = scaled ? 2F * texMaxY - 1F : 1F;
-        sh.quad(null, -1F, y1, x1, -1F, 0F, 0F, 1F, 1F, 1F);
     }
 }

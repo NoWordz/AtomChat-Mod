@@ -27,13 +27,6 @@ dependencies {
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
     modCompileOnly "com.terraformersmc:modmenu:11.0.3"
 
-    // FlatLaf gives the Swing image picker a modern flat look instead of the
-    // dated default Metal one. Bundled as a RELOCATED copy (private package, see
-    // third_party/ and gradle/atomchat-layers.gradle): another mod shipping
-    // com.formdev.flatlaf.* used to win the class loading race, and our picker
-    // then ran on that copy. Regenerate with tools/relocate-flatlaf.sh.
-    include(implementation(project.atomchatBundledFlatLaf))
-
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     // Cross-build tests use the host JVM's native; test dependencies are not bundled.

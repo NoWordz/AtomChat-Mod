@@ -103,8 +103,36 @@ public final class CardRuleEngine {
 
     public static void reload() {
         Path p = boundPath;
-        if (p != null) {
-            loadFrom(p);
+        if (p == null) return;
+        try {
+            if (Files.size(p) > MAX_FILE_BYTES) throw new java.io.IOException("Card rules exceed size limit");
+            String json = Files.readString(p, StandardCharsets.UTF_8);
+            var reader = new com.google.gson.stream.JsonReader(new java.io.StringReader(json));
+            var root = GSON.getAdapter(com.google.gson.JsonElement.class).read(reader);
+            if (reader.peek() != com.google.gson.stream.JsonToken.END_DOCUMENT || !root.isJsonObject()
+                    || !root.getAsJsonObject().has("rules")) throw new java.io.IOException("Missing card rules");
+            var object = root.getAsJsonObject();
+            requireBoolean(object, "enabled");
+            if (!object.get("rules").isJsonArray()) throw new java.io.IOException("Invalid rule list");
+            for (var entry : object.getAsJsonArray("rules")) {
+                if (!entry.isJsonObject()) throw new java.io.IOException("Invalid rule");
+                requireBoolean(entry.getAsJsonObject(), "enabled");
+                requireBoolean(entry.getAsJsonObject(), "systemOnly");
+            }
+            RuleFileDto file = GSON.fromJson(root, RuleFileDto.class);
+            if (file.rules == null || file.rules.size() > MAX_RULES) throw new java.io.IOException("Invalid rule list");
+            var compiled = new ArrayList<CompiledRule>();
+            for (var rule : file.rules) {
+                if (rule != null && !rule.enabled) continue;
+                var candidate = compile(rule);
+                if (candidate == null) throw new java.io.IOException("Invalid card rule");
+                compiled.add(candidate);
+            }
+            compiled.sort(Comparator.comparingInt((CompiledRule r) -> r.dto().priority).reversed());
+            activeRules = file.enabled ? List.copyOf(compiled) : List.of();
+        } catch (java.io.IOException | RuntimeException failure) {
+            com.atom.chat.AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message(
+                    "config", "Could not reload {}, retaining the active card rules"), p, failure);
         }
     }
 
@@ -116,25 +144,36 @@ public final class CardRuleEngine {
         }
         try {
             RuleFileDto file = GSON.fromJson(json, RuleFileDto.class);
-            if (file == null || !file.enabled || file.rules == null || file.rules.isEmpty()) {
-                activeRules = List.of();
-                return 0;
-            }
-            List<CompiledRule> compiled = new ArrayList<>();
-            for (RuleDto dto : file.rules) {
-                if (compiled.size() >= MAX_RULES) break;
-                CompiledRule cr = compile(dto);
-                if (cr != null) {
-                    compiled.add(cr);
-                }
-            }
-            compiled.sort(Comparator.comparingInt((CompiledRule r) -> r.dto().priority).reversed());
-            activeRules = List.copyOf(compiled);
-            return activeRules.size();
+            return install(file);
         } catch (Throwable ignored) {
             activeRules = List.of();
             return 0;
         }
+    }
+
+    private static void requireBoolean(com.google.gson.JsonObject object, String key) throws java.io.IOException {
+        var value = object.get(key);
+        if (value != null && (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean())) {
+            throw new java.io.IOException("Invalid card rule flag " + key);
+        }
+    }
+
+    private static int install(RuleFileDto file) {
+        if (file == null || !file.enabled || file.rules == null || file.rules.isEmpty()) {
+            activeRules = List.of();
+            return 0;
+        }
+        List<CompiledRule> compiled = new ArrayList<>();
+        for (RuleDto dto : file.rules) {
+            if (compiled.size() >= MAX_RULES) break;
+            CompiledRule cr = compile(dto);
+            if (cr != null) {
+                compiled.add(cr);
+            }
+        }
+        compiled.sort(Comparator.comparingInt((CompiledRule r) -> r.dto().priority).reversed());
+        activeRules = List.copyOf(compiled);
+        return activeRules.size();
     }
 
     public static void clear() {

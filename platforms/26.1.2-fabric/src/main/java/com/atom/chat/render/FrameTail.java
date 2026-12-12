@@ -35,7 +35,7 @@ public final class FrameTail {
         LAYERS.clear();
         if (!logged) {
             logged = true;
-            com.atom.chat.AtomChat.LOGGER.info("AtomChat rendering comparison mode {}", MODE);
+            com.atom.chat.AtomChat.LOGGER.info(com.atom.chat.diagnostics.AtomChatLog.message("render", "rendering comparison mode {}"), MODE);
         }
     }
 

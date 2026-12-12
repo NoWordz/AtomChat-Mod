@@ -11,7 +11,6 @@ its own copyright and license. This file collects the required notices.
 | AtomLib 0.7.1 | Apache License 2.0 | Separate UI dependency providing Skija, Yoga and platform natives |
 | Skija 0.143.18 (Java bindings for Skia) | Apache License 2.0 | Distributed by AtomLib, not embedded in the AtomChat consumer JAR |
 | HumbleUI types 0.2.0 | Apache License 2.0 | Distributed by AtomLib for geometry types |
-| FlatLaf | Apache License 2.0 | Modern Swing look and feel for the image picker |
 | [Native File Dialog Extended 1.4.1](https://github.com/btzy/nativefiledialog-extended/releases/tag/v1.4.1) | zlib | Windows x64 system file chooser. Notice included in `META-INF/licenses/NFDe.txt` |
 | Tabler Icons | MIT | Selected [v3.34.1 Outline paths](https://github.com/tabler/tabler-icons/tree/v3.34.1) in `TablerIcons` and retained [settings icons](https://github.com/tabler/tabler-icons/tree/85e870dbe8680c2d6deefd062122d30ef1544a41) in `SettingsIcons`. License included in `META-INF/licenses/Tabler-Icons.txt` |
 | [Lucide](https://lucide.dev/) and [Feather](https://feathericons.com/) | ISC and MIT | Retained SVG adaptations include the Feather-derived Lucide mention icon and the Lucide lightning glyph in server settings. Notices included in `META-INF/licenses/Lucide.txt` and `META-INF/licenses/Feather.txt` |
@@ -25,22 +24,17 @@ MinGW-w64. From the upstream clone, build the resource with
 then run `strip --strip-unneeded atomchat-nfde.dll`. The JAR stores the DLL in
 `win32-x86-64/` and uses Minecraft's JNA runtime.
 
+## Historical acknowledgement
+
+Earlier versions used [FlatLaf](https://github.com/JFormDesigner/FlatLaf) for the file picker.
+Its credit remains on the About page. AtomChat 1.2.0 no longer loads or distributes the library.
+
 ## Apache License 2.0 components
 
 The following components are licensed under the Apache License, Version 2.0:
-Skija, HumbleUI types, FlatLaf, and the Android Material notification sound Rhea.
+Skija, HumbleUI types, and the Android Material notification sound Rhea.
 
 Copyright (c) their respective authors and contributors.
-
-**FlatLaf is redistributed in a modified form** (Apache-2.0 section 4(b): changes
-must be stated). Its classes are renamed from `com.formdev.flatlaf.*` into the
-private package `com.atom.chat.shaded.flatlaf` by a bytecode rename performed at
-packaging time; nothing else about the library is touched. The rename exists
-because several mods bundle the upstream package name, and whichever copy the
-class loader resolves first silently wins — our picker then ran on someone
-else's copy and broke when that copy was a different version. The relocated
-artifact, its Maven coordinates and the tool that produces it live under
-`third_party/` and `tools/relocate-flatlaf.sh` in this repository.
 
 Apache License
                            Version 2.0, January 2004

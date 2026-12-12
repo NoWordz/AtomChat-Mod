@@ -110,7 +110,7 @@ public final class AccountForms {
 
     private static void transportFailure(String stage, RuntimeException failure) {
         // Extension exception messages can contain input. Only record the stage and the type.
-        AtomChatLog.diagnostic("account-form", stage + " failed (" + failure.getClass().getSimpleName() + ")");
+        AtomChatLog.diagnostic("account.form", stage + " failed (" + failure.getClass().getSimpleName() + ")");
     }
 
     public static void disconnected(Object player) {

@@ -23,6 +23,36 @@ import static org.junit.jupiter.api.Assertions.*;
 class MediaUploadSchedulerTest {
     @TempDir Path temp;
 
+    @Test void hostedStickerRejectsReplacementAndSendsOnlyTheVerifiedBuffer() throws Exception {
+        QueueExecutor queue = new QueueExecutor();
+        var chunks = new ArrayList<byte[]>();
+        var sink = new Sink() {
+            @Override public void chunk(UUID id, int offset, byte[] data) { chunks.add(data); }
+        };
+        var scheduler = new MediaUploadScheduler(queue, MediaUploadScheduler::readFile, sink, () -> 0L);
+        scheduler.reset(true);
+        Path path = Files.writeString(temp.resolve("same.gif"), "accepted");
+        byte[] accepted = Files.readAllBytes(path);
+        var selected = new com.atom.chat.emote.EmoteStore.Sticker(path,
+                com.atom.chat.pack.ServerPack.sha256Hex(accepted), 1, 1, accepted.length);
+        List<String> errors = new ArrayList<>();
+        scheduler.upload(scheduler.connectionEpoch(), path, 64, s -> fail(), errors::add, selected);
+        Files.writeString(path, "replaced");
+        queue.runAll();
+        scheduler.tick();
+        assertEquals(List.of("sticker_changed"), errors);
+        assertTrue(sink.events.isEmpty());
+        assertTrue(chunks.isEmpty());
+
+        Files.write(path, accepted);
+        scheduler.upload(scheduler.connectionEpoch(), path, 64, s -> fail(), errors::add, selected);
+        queue.runAll();
+        Files.writeString(path, "replaced");
+        scheduler.tick();
+        assertEquals(1, chunks.size());
+        assertArrayEquals(accepted, chunks.get(0));
+    }
+
     @Test void changingServerBeforeReadCancelsWithoutReadingOrSending() {
         Fixture f = new Fixture();
         long first = f.scheduler.connectionEpoch();

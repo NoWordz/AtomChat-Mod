@@ -99,7 +99,7 @@ public final class EmojiWiring {
     }
 
     /**
-     * Opens the FlatLaf image picker (same one as the image button) and copies
+     * Opens the image picker (same one as the image button) and copies
      * the chosen file into the emote store. The picker blocks its own worker
      * thread; the store mutation hops back to the render thread.
      */

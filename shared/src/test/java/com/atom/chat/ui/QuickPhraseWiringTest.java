@@ -24,6 +24,31 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * and watch the accent ring while the field is borrowed.</p>
  */
 class QuickPhraseWiringTest {
+    private Object previousProvider, previousSettings;
+    private java.lang.reflect.Field provider, settings;
+
+    @org.junit.jupiter.api.BeforeEach
+    void install(@org.junit.jupiter.api.io.TempDir java.nio.file.Path root) throws Exception {
+        provider = com.atom.chat.platform.Platform.class.getDeclaredField("provider");
+        settings = com.atom.chat.config.AtomChatConfig.class.getDeclaredField("instance");
+        provider.setAccessible(true);
+        settings.setAccessible(true);
+        previousProvider = provider.get(null);
+        previousSettings = settings.get(null);
+        settings.set(null, null);
+        com.atom.chat.platform.Platform.install(new com.atom.chat.platform.Platform.Provider() {
+            public java.nio.file.Path gameDir() { return root; }
+            public java.nio.file.Path configDir() { return root.resolve("config"); }
+            public boolean isModLoaded(String id) { return false; }
+        });
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void restore() throws Exception {
+        provider.set(null, previousProvider);
+        settings.set(null, previousSettings);
+    }
+
     /** Records what the wiring asked of the shell, in order. */
     private static final class Composer implements QuickPhraseWiring.Host {
         final List<String> calls = new ArrayList<>();

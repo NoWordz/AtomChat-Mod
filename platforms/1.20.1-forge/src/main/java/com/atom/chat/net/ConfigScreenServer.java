@@ -87,8 +87,14 @@ public final class ConfigScreenServer {
             deny(player, error);
             return;
         }
-        if (!AtomChatServerConfig.saveValues(values)) { deny(player, "failed"); return; }
+        try {
+            if (!AtomChatServerConfig.saveCurrent(values)) { deny(player, "failed"); return; }
+        } catch (java.util.ConcurrentModificationException changed) {
+            deny(player, "conflict");
+            return;
+        }
         PackSyncServer.invalidate();
+        ServerHotReload.saved(null);
         int version = ConfigRevision.incrementAndGet();
         ConfigAdminServer.broadcast(player.getServer());PackSyncServer.pushUpdate(player.getServer());
         ConfigPayloads.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new ConfigPayloads.Result(true, ""));
@@ -107,7 +113,7 @@ public final class ConfigScreenServer {
         // Drop the cached pack so the folders are scanned again, then report the
         // new summary. The values are deliberately not resent: the screen may be
         // holding edits the operator has not saved yet.
-        PackSyncServer.invalidate();
+        ServerHotReload.rescan();
         ConfigPayloads.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new ConfigPayloads.Status(packStatus(player)));
     }
 

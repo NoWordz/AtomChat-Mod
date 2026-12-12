@@ -1,12 +1,6 @@
 """产物级断言：绿灯只证明零件接上了，这些断言看的是 **jar 里面**。
 
-单测跑的是类路径，构建闸盯的是源码目录与 AP 输出 —— 两者都拦不住「打包这一步
-少塞了一个嵌套 jar」或者「重定位只做了一半」。这些断言补的就是那一格：
-
-  1. 内嵌的 FlatLaf 是**重定位后**的那一份（而且确实内嵌了）；
-  2. 我们自己的类不再引用公共包 `com.formdev.flatlaf`（重定位的全部意义在这里）；
-  3. 内嵌那份带着 JarJar 要求的 `Automatic-Module-Name`；
-  4. Skija 共享库和指定平台的一个原生包都已内嵌；禁止混入其他系统的原生包。
+检查原生选取器、已移除的 FlatLaf、加载器依赖声明和运行库隔离。
 
 用法：
     python3 tools/verify_jars.py --platform windows-x64 platforms/1.21.1-fabric
@@ -27,12 +21,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 NESTED_PREFIXES = ("META-INF/jars/", "META-INF/jarjar/")
-SHADED = "com/atom/chat/shaded/flatlaf/"
-PLAIN = b"com/formdev/flatlaf"
-MODULE_NAME = "Automatic-Module-Name: com.atom.chat.shaded.flatlaf"
 PLATFORMS = ("windows-x64", "windows-arm64", "linux-x64")
 
 failures = []
+
+
+def has_flatlaf(name, data):
+    return 'flatlaf' in name.lower() or (name.endswith('.class') and any(
+        ref in data.replace(b'.', b'/') for ref in (b'com/formdev/flatlaf', b'com/atom/chat/shaded/flatlaf')))
 
 
 def properties(text):
@@ -77,10 +73,6 @@ def verify(project, platform="windows-x64"):
     with zipfile.ZipFile(jar_path) as jar:
         names = jar.namelist()
         nested = [n for n in names if n.startswith(NESTED_PREFIXES) and n.endswith(".jar")]
-        flatlaf_nested = [n for n in nested if "flatlaf" in n.lower()]
-        check(f"{project}: 重定位后的 FlatLaf 已内嵌", bool(flatlaf_nested),
-              ", ".join(flatlaf_nested) or f"内嵌的有: {nested}")
-
         jarjar = any(n.startswith("META-INF/jarjar/") for n in nested)
         registered_nested = set()
         if jarjar:
@@ -168,22 +160,8 @@ def verify(project, platform="windows-x64"):
                         check(f"{project}: PE 架构", machine == expected,
                               f"{dll}: {machine}, expected={expected}")
 
-        # 我们自己的类不许再提公共包 —— 重定位就是为了不再引用它。
-        own = [n for n in names if n.endswith(".class") and not n.startswith(NESTED_PREFIXES)]
-        hits = [n for n in own if PLAIN in jar.read(n)]
-        check(f"{project}: 自己的类不再引用 com.formdev.flatlaf", not hits,
-              f"{len(hits)} 处: {hits[:5]}")
-
-        if flatlaf_nested:
-            with zipfile.ZipFile(io.BytesIO(jar.read(flatlaf_nested[0]))) as inner_jar:
-                inner = inner_jar.namelist()
-                check(f"{project}: 内嵌那份装着重定位后的类",
-                      f"{SHADED}FlatLightLaf.class" in inner)
-                check(f"{project}: 内嵌那份不含公共包",
-                      not any(n.startswith("com/formdev/flatlaf") for n in inner))
-                manifest = inner_jar.read("META-INF/MANIFEST.MF").decode("utf-8", "replace")
-                check(f"{project}: 内嵌那份声明了 Automatic-Module-Name",
-                      MODULE_NAME in manifest)
+        check(f"{project}: 不再内嵌或引用 FlatLaf",
+              not any(has_flatlaf(n, jar.read(n) if n.endswith('.class') else b'') for n in names))
 
 
 def verify_consumer(project, lock_path=ROOT / "versions/atomlib.json"):
@@ -206,7 +184,7 @@ def verify_consumer(project, lock_path=ROOT / "versions/atomlib.json"):
     # 现在只认锁里的值，并且它必须非空 —— 空串就是那个 bug 的形状。
     expected_range = lock['compatibility_range']
     check(f'{project}: lock declares a dependency range', bool(str(expected_range).strip()), repr(expected_range))
-    classes, all_names, flatlaf, bad = set(), set(), [], []
+    classes, all_names, bad = set(), set(), []
 
     def scan(raw, location, depth=0):
         if depth > 8:
@@ -222,6 +200,8 @@ def verify_consumer(project, lock_path=ROOT / "versions/atomlib.json"):
                     continue
                 data = archive.read(info)
                 all_names.add(name)
+                if has_flatlaf(name, data):
+                    bad.append(f'FlatLaf dependency: {location}!{name}')
                 if name.startswith(('io/github/humbleui/skija/', 'io/github/humbleui/types/', 'org/lwjgl/', 'com/atom/lib/')):
                     bad.append(f'UI runtime payload: {location}!{name}')
                 if name.endswith('.jar'):
@@ -232,11 +212,6 @@ def verify_consumer(project, lock_path=ROOT / "versions/atomlib.json"):
                     if name in classes:
                         bad.append(f'duplicate class: {name}')
                     classes.add(name)
-                    if depth == 0 and PLAIN in data:
-                        bad.append(f'unrelocated FlatLaf reference: {name}')
-                    if name == SHADED+'FlatLightLaf.class':
-                        manifest = archive.read('META-INF/MANIFEST.MF').decode('utf-8','replace')
-                        flatlaf.append(MODULE_NAME in manifest and not any(n.startswith('com/formdev/flatlaf/') for n in names))
                 elif name.lower().endswith(('.dll','.so','.dylib')):
                     picker_dll = depth == 0 and name == 'win32-x86-64/atomchat-nfde.dll'
                     if picker_dll:
@@ -244,15 +219,15 @@ def verify_consumer(project, lock_path=ROOT / "versions/atomlib.json"):
                         if (not data.startswith(b'MZ') or data[pe_offset:pe_offset+6] != b'PE\x00\x00\x64\x86'
                                 or 'META-INF/licenses/NFDe.txt' not in names):
                             bad.append(f'invalid Windows picker native: {location}!{name}')
-                    elif (not name.startswith(SHADED+'natives/') or 'skija' in name.lower() or 'yoga' in name.lower()):
+                    else:
                         bad.append(f'foreign native: {location}!{name}')
 
     try:
         scan(path.read_bytes(), str(path))
         check(f'{project}: no duplicated UI Java/native payload', not bad, '; '.join(bad[:12]))
-        check(f'{project}: private relocated FlatLaf retained', len(flatlaf) == 1 and all(flatlaf))
         with zipfile.ZipFile(path) as archive:
             names = archive.namelist()
+            check(f'{project}: Windows picker native present', 'win32-x86-64/atomchat-nfde.dll' in names)
             nested = {n for n in names if n.startswith(NESTED_PREFIXES) and n.endswith('.jar')}
             if 'fabric.mod.json' in names:
                 meta = json.loads(archive.read('fabric.mod.json'))
@@ -267,7 +242,8 @@ def verify_consumer(project, lock_path=ROOT / "versions/atomlib.json"):
                          b'AtomLibDependencyCheck' in archive.read('com/atom/chat/AtomChatClient.class'))
             else:
                 import tomllib
-                metadata = json.loads(archive.read('META-INF/jarjar/metadata.json'))
+                metadata_path = 'META-INF/jarjar/metadata.json'
+                metadata = json.loads(archive.read(metadata_path)) if metadata_path in names else {}
                 registered = {j['path'] for j in metadata.get('jars', [])}
                 neo = 'META-INF/neoforge.mods.toml' in names
                 meta = tomllib.loads(archive.read('META-INF/neoforge.mods.toml' if neo else 'META-INF/mods.toml').decode('utf-8'))

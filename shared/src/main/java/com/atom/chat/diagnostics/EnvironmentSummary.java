@@ -27,9 +27,8 @@ import java.util.zip.ZipInputStream;
  *
  * <p><strong>为什么不能只有版本号</strong>：玩家交上来的日志里，
  * {@code "AtomChat client initialized"} 一个版本号都没带；即使带上 {@code 0.2.11}，
- * 也不知道那是哪一次构建。而"实际加载到的那份 FlatLaf 是从哪个 jar 里来的"、
- * "Skija 的原生库到底加载成功没有"、"GPU 是什么"这些恰恰是最常被追问、又最难从
- * 日志里推出来的三条。
+ * 也不知道那是哪一次构建。"Skija 的原生库到底加载成功没有"、"GPU 是什么"这些恰恰是最常被追问、又最难从
+ * 日志里推出来的两条。
  *
  * <p><strong>为什么身份行不受 debug 开关约束</strong>：需要它的正是
  * "玩家没开 debug 就报了个 bug" 的场景 —— 把唯一的定位手段藏在开关后面，等于没有。
@@ -42,11 +41,6 @@ import java.util.zip.ZipInputStream;
  * 诊断代码把游戏搞崩是绝对不能接受的 —— 那比没有诊断还坏。
  */
 public final class EnvironmentSummary {
-
-    /** 我们内嵌的那份 FlatLaf（重定位后）。见 third_party/ 与 atomchat-layers.gradle 的 3b 节。 */
-    private static final String SHADED_LAF = "com.atom.chat.shaded.flatlaf.FlatLightLaf";
-    /** 公共包名。别的模组内嵌的 FlatLaf 住在这里 —— 重定位就是为了不再和它撞车。 */
-    private static final String PUBLIC_LAF = "com.formdev.flatlaf.FlatLightLaf";
     private static final String SKIJA_OS_ENUM = "io.github.humbleui.skija.impl.OperatingSystem";
     private static final String SKIJA_ARCH_ENUM = "io.github.humbleui.skija.impl.Architecture";
 
@@ -137,7 +131,7 @@ public final class EnvironmentSummary {
         rows.put("build", stamp.version() + " | " + stamp.platform() + " | git " + stamp.git());
         rows.put("artifact", artifactLine(artifact, reportedVersion));
         rows.put("runtime", runtimeLine());
-        rows.put("laf", lafLine(loader));
+        rows.put("picker", com.atom.chat.util.DesktopPicker.diagnostic());
         rows.put("skija", skijaLine(loader, artifact));
         try {
             Class<?> bridge=Class.forName("com.atom.lib.client.render.MinecraftRenderBridge",false,loader);
@@ -171,39 +165,6 @@ public final class EnvironmentSummary {
     private static String runtimeLine() {
         return "Java " + prop("java.version") + " (" + prop("java.vendor") + ") | "
                 + prop("os.name") + " " + prop("os.version") + " | " + prop("os.arch");
-    }
-
-    /**
-     * 我们这份 FlatLaf 能不能从自己的类加载器里解析出来、来自哪个文件。
-     *
-     * <p><strong>只查解析，不实例化</strong>：{@code UIManager} 是进程级全局状态，
-     * 让它在这里被碰到，就等于把"谁先装 LAF"这件事提前到了启动期 —— 那是另一个
-     * 模组的窗口和我们抢外观的开始，不是这一版要做的事。真正的安装与它打出的类名
-     * 在 {@code FilePicker.installLookAndFeel()} 里，用到的时候自然会有。
-     *
-     * <p>反过来，公共包名在这里是**查得到也照样报**：重定位之后我们不再引用它，
-     * 但它可见与否直接解释了"隔壁模组的内嵌 FlatLaf 会不会再影响我们"，是排查
-     * 这类撞车时最该先看到的一行。
-     */
-    private static String lafLine(ClassLoader loader) {
-        StringBuilder sb = new StringBuilder();
-        Class<?> own = tryLoad(SHADED_LAF, loader);
-        if (own == null) {
-            // 这是真的异常：重定位产物没进来，选择器会退成系统外观。
-            AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("startup", "The bundled {}(relocated) FlatLaf is not on the classpath; "
-                    + "the file picker will fall back to the system look and feel"), SHADED_LAF);
-            sb.append(SHADED_LAF).append(" NOT RESOLVABLE");
-        } else {
-            sb.append(SHADED_LAF).append(" <- ").append(originOf(own));
-        }
-        Class<?> foreign = tryLoad(PUBLIC_LAF, loader);
-        if (foreign == null) {
-            sb.append(" | public com.formdev.flatlaf not visible");
-        } else {
-            sb.append(" | public com.formdev.flatlaf visible from ").append(originOf(foreign))
-                    .append(" (unused by us)");
-        }
-        return sb.toString();
     }
 
     /**
@@ -375,7 +336,6 @@ public final class EnvironmentSummary {
     private static Class<?> tryLoad(String name, ClassLoader loader) {
         try {
             // initialize=false：只问"能不能解析到、来自哪里"。跑静态初始化会碰 AWT，
-            // 见 lafLine 的说明。
             return Class.forName(name, false, loader);
         } catch (Throwable t) {
             return null;

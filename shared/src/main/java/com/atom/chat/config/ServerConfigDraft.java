@@ -30,6 +30,22 @@ public final class ServerConfigDraft {
     public void assets(List<AdminAsset> files){if(!saving){assets=List.copyOf(files);error="";}}
     public String fingerprint(){return fingerprint;}
     public void resourceBaseline(String fingerprint,List<AdminAsset> files){this.fingerprint=fingerprint;assets=List.copyOf(files);baselineAssets=assets;}
+    public void reload(AdminProtocol.Snapshot snapshot) {
+        confirm(snapshot.version(), snapshot.values());
+        resourceBaseline(snapshot.fingerprint(), snapshot.assets());
+    }
+
+    /** Reapply only explicit file additions/removals. Metadata alone cannot resurrect deleted bytes. */
+    public List<AdminAsset> overwriteAssets(List<AdminAsset> current) {
+        var updated = new LinkedHashMap<String, AdminAsset>();
+        for (var asset : current) updated.put(asset.name(), asset);
+        for (var original : baselineAssets)
+            if (!assets.contains(original)) updated.remove(original.name());
+        for (var asset : assets)
+            if (asset.data() != null) updated.put(asset.name(), asset);
+        return List.copyOf(updated.values());
+    }
+
     public boolean enabled(String id) { return "hostingEnabled".equals(id) ? hosting : pack; }
     public void toggle(String id) { if (!saving) { if ("hostingEnabled".equals(id)) hosting = !hosting; else pack = !pack; } }
     public boolean dirty() { return !Objects.equals(baseline, values())||!Objects.equals(assets,baselineAssets); }

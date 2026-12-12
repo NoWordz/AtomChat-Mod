@@ -15,7 +15,7 @@ import java.util.function.Consumer;
  * auto-iconify toggle while a dialog owns input, hand focus back when it
  * closes, and the clipboard write the menus use to report success or failure.
  *
- * <p>A native AWT dialog takes OS focus away from the game. Three consequences
+ * <p>A native dialog takes OS focus away from the game. Three consequences
  * are handled here, and each one is a contract, not a detail:</p>
  * <ul>
  *   <li><b>the iconify pairing.</b> GLFW iconifies a fullscreen window as soon
@@ -79,7 +79,7 @@ public final class NativeDialogBridge {
      * exists so the pairing, the call order and the clipboard failure can be
      * asserted offline.
      */
-    public interface NativeWindow {
+    public interface NativeWindow extends PickerFocus.Window {
         /** Writes {@code GLFW_AUTO_ICONIFY}; must be called from the render thread. */
         void setAutoIconify(boolean value);
 
@@ -101,13 +101,20 @@ public final class NativeDialogBridge {
     private static NativeWindow glfwWindow(Host host) {
         return new NativeWindow() {
             @Override
+            public boolean autoIconify() {
+                return GLFW.glfwGetWindowAttrib(host.client().getWindow().getHandle(), GLFW.GLFW_AUTO_ICONIFY) == GLFW.GLFW_TRUE;
+            }
+
+            @Override
+            public boolean focused() {
+                return GLFW.glfwGetWindowAttrib(host.client().getWindow().getHandle(), GLFW.GLFW_FOCUSED) == GLFW.GLFW_TRUE;
+            }
+
+            @Override
             public void setAutoIconify(boolean value) {
-                try {
-                    GLFW.glfwSetWindowAttrib(host.client().getWindow().getHandle(),
-                            GLFW.GLFW_AUTO_ICONIFY, value ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
-                } catch (Throwable t) {
-                    AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("resource", "Failed to toggle GLFW_AUTO_ICONIFY for the image picker"), t);
-                }
+                GLFW.glfwSetWindowAttrib(host.client().getWindow().getHandle(), GLFW.GLFW_AUTO_ICONIFY,
+                        value ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
+                if (!value && autoIconify()) throw new IllegalStateException("GLFW refused to disable auto-iconify");
             }
 
             @Override
@@ -141,6 +148,7 @@ public final class NativeDialogBridge {
 
     private final Host host;
     private final NativeWindow nativeWindow;
+    private final PickerFocus dialogs;
     /**
      * The hop onto the render thread. The production value is
      * {@code host.client().execute(task)} — the same handle, the same null
@@ -149,7 +157,7 @@ public final class NativeDialogBridge {
     private final Consumer<Runnable> renderHop;
 
     public NativeDialogBridge(Host host) {
-        this(host, glfwWindow(host), task -> host.client().execute(task));
+        this(host, glfwWindow(host), task -> host.client().execute(task), PickerFocus.GAME);
     }
 
     /**
@@ -157,6 +165,11 @@ public final class NativeDialogBridge {
      * the production values are the ones the public constructor passes in.
      */
     NativeDialogBridge(Host host, NativeWindow nativeWindow, Consumer<Runnable> renderHop) {
+        this(host, nativeWindow, renderHop, new PickerFocus());
+    }
+
+    private NativeDialogBridge(Host host, NativeWindow nativeWindow, Consumer<Runnable> renderHop, PickerFocus dialogs) {
+        this.dialogs = dialogs;
         this.host = host;
         this.nativeWindow = nativeWindow;
         this.renderHop = renderHop;
@@ -190,15 +203,11 @@ public final class NativeDialogBridge {
      * lasts exactly as long as the picker is open.
      */
     public void suppressAutoIconify() {
-        setAutoIconify(false);
+        dialogs.prepare(renderHop, nativeWindow);
     }
 
     public void restoreAutoIconify() {
-        setAutoIconify(true);
-    }
-
-    private void setAutoIconify(boolean value) {
-        runOnRender(() -> nativeWindow.setAutoIconify(value));
+        runOnRender(dialogs::finish);
     }
 
     /**
@@ -211,6 +220,7 @@ public final class NativeDialogBridge {
             nativeWindow.releaseKeys();
             nativeWindow.clearMousePress();
             nativeWindow.focus();
+            dialogs.restoreIfFocused();
         });
     }
 

@@ -1,20 +1,40 @@
 # Changelog
 
-## v1.1.1
+## v1.2.0
 
 > 待发布。
 
+**新增**
+
+- 在游戏运行时复制、修改或移除主题预设，设置页会自动刷新。导入失败会在面板内提示原因。更新预设文件不会覆盖当前外观。
+- 客户端和服务端自动加载配置变更。遇到同一项编辑冲突时，可以重新加载或确认覆盖。
+- 点击主题卡片后，新主题从卡片中心向外展开。自定义预设的壁纸、面板尺寸与圆角同步变化，关闭动效即可直接切换。
+
 **改进**
 
-- 专服清理托管图片和头像时，每个文件只读取一次大小和修改时间。排序和配额计算复用这次扫描的数据，修改时间相同的文件按文件名排序。 [PR #6](https://github.com/NoWordz/AtomChat-Mod/pull/6)
+- 内置壁纸选中即显示，后台保存原尺寸图片。
+- 桌面文件选取器优先使用系统对话框，移除 FlatLaf。原生对话框不可用时保留 Swing 备用路径。
+- 减少客户端图片缓存清理、服务端表情预览和个人资料图片配额统计中的重复磁盘访问。
+- 统一中英文界面提示的句尾标点。
+- 专服清理托管图片和头像时，每个文件只读取一次大小和修改时间。排序和配额计算复用这次扫描的数据，修改时间相同的文件按文件名排序。 [@rianfalltwilight-lab · PR #6](https://github.com/NoWordz/AtomChat-Mod/pull/6)
 
 ----
 
 > Unreleased.
 
+**Added**
+
+- The preset list refreshes as you copy, update or remove presets. Failed imports show a toast. Editing a saved preset leaves the current appearance intact.
+- Client and server settings reload automatically. Choose whether to reload or overwrite when an edit conflicts with a change on disk.
+- New themes spread from the centre of the selected card. Custom wallpapers, panel size and corners transition together. Disable animations to switch instantly.
+
 **Improved**
 
-- Read each file’s size and modification time once when cleaning up server-hosted media and avatars. Reuse those values for sorting and quota accounting, and sort files with matching timestamps by filename. [PR #6](https://github.com/NoWordz/AtomChat-Mod/pull/6)
+- Built-in wallpapers appear on selection while the full-size image is saved in the background.
+- Desktop file pickers prefer native dialogs. Removed FlatLaf and retained Swing as a fallback.
+- Reduced redundant disk access during image cache cleanup, server emote previews and profile image quota checks.
+- Standardised sentence endings in Chinese and English UI text.
+- Read each file’s size and modification time once when cleaning up server-hosted media and avatars. Reuse those values for sorting and quota accounting, and sort files with matching timestamps by filename. [@rianfalltwilight-lab · PR #6](https://github.com/NoWordz/AtomChat-Mod/pull/6)
 
 ## v1.1.0
 

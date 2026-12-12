@@ -13,7 +13,7 @@
 分组是编译期事实：甲组少一个类型，那个目标当场编不过。判据用简单名的词边界匹配
 （覆盖 import 全限定名与同包简单名两种写法），偏保守 —— 注释里的提及也算，宁可多列。
 
-当前：甲组 **580** 个，乙组 **402** 个。
+当前：甲组 **581** 个，乙组 **402** 个。
 
 ## 甲：共用代码引用了的（接缝）
 
@@ -153,6 +153,7 @@
 | `com.atom.chat.ui.ReactionProjectionTest` | 1.21.1-fabric |
 | `com.atom.chat.util.FilePicker` | 1.21.1-fabric, 1.21.11-fabric, 26.1.2-fabric, 26.2-fabric, 26.3-fabric |
 | `com.atom.chat.util.ImagePreview` | 1.21.1-fabric, 1.21.11-fabric, 26.1.2-fabric, 26.2-fabric, 26.3-fabric |
+| `com.atom.chat.util.NativeWindowOwner` | 26.3-fabric |
 | `io.github.reserveword.imblocker.common.gui.MinecraftTextFieldWidget` | 26.2-fabric |
 | `io.github.reserveword.imblocker.common.gui.mc.MinecraftTextFieldWidget` | 26.2-fabric |
 | `net.minecraft.client.gui.screen.AtomChatScreen` | 1.21.1-fabric, 1.21.11-fabric, 26.1.2-fabric, 26.2-fabric, 26.3-fabric |
@@ -562,7 +563,7 @@
 | 26.3-fabric | `com.atom.chat.render.HotbarBlurClip` |
 | 26.3-fabric | `com.atom.chat.render.VulkanPanelBlur` |
 | 26.3-fabric | `com.atom.chat.screen.CompletionVersionPolicy` |
-| 26.3-fabric | `com.atom.chat.util.NativeWindowOwner` |
+| 26.3-fabric | `com.atom.chat.util.SdlFileDialog` |
 | 26.3-fabric | `net.minecraft.client.gui.screen.ComposerIme` |
 | 26.3-fabric | `net.minecraft.client.gui.screen.SdlScreenInput` |
 | 26.3-fabric | `com.atom.chat.chat.SenderAvatarPresentationTest` |

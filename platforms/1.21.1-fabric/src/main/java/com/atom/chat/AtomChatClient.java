@@ -95,6 +95,7 @@ public class AtomChatClient implements ClientModInitializer {
         WallpaperStore.init(CacheDirs.wallpaperDir());
         com.atom.chat.theme.AppearancePresetStore.init(CacheDirs.presetsDir());
         BannerStore.init(CacheDirs.bannerDir());
+        com.atom.chat.config.ClientHotReload.start(task -> net.minecraft.client.MinecraftClient.getInstance().execute(task));
         ImageLoader.get().init(CacheDirs.imageCacheDir());
         net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(
                 (gui, ticks) -> com.atom.chat.notification.NotificationHudOverlay.render(gui));

@@ -7,6 +7,14 @@
 3. **Read the log:** search for `atomchat` and look for a load failure or a missing dependency (`fabric-api` is required on Fabric).
 4. **Key conflict:** under `Options → Controls → Key Binds → AtomChat`, check that `Open AtomChat` (default `Y`) has not been taken by another mod; the vanilla chat keys (`T` / `/`) can also stop working when another mod rewrites them.
 
+## The picker opens in fullscreen Sway but Esc does nothing
+
+With Sway 1.9 and the GTK portal, keyboard focus can stay on the fullscreen game. Click the picker to use the keyboard. For automatic focus, optionally add the rule below to your Sway config and reload it. The rule matches GTK portal windows with the default English or Chinese AtomChat open and save titles. Remove it and reload to restore the previous behavior. AtomChat never edits your desktop configuration.
+
+```text
+for_window [app_id="^xdg-desktop-portal-gtk$" title="^AtomChat - (Choose Image|Save Image|选择图片|保存图片)$"] focus
+```
+
 ## The file picker will not open (image / avatar / wallpaper buttons do nothing)
 
 This is a compatibility problem fixed in 0.2.9: some mods (in our testing, **TerraFirmaCraft / TFC**) initialise AWT very early, while Minecraft's client main class `Main` writes `java.awt.headless` to `true` — whoever touches AWT first locks that answer in. The result was AtomChat throwing `HeadlessException` when opening a file picker, with the log swallowing it, so the player saw a button that did nothing.
@@ -110,13 +118,13 @@ AtomChat environment summary (debug) — paste this whole block into a bug repor
   build    0.2.11 | Forge 47.4.10 / minecraft 1.20.1 | git 56122d9
   artifact ...\mods\atomchat-Forge-1.20.1-0.2.11.jar | ... | loader reports 0.2.11
   runtime  Java 17.0.9 (Eclipse Adoptium) | Windows 11 10.0 | amd64
-  laf      com.atom.chat.shaded.flatlaf.FlatLightLaf <- ...\mods\atomchat-....jar | ...
+  picker   NFDe
   skija    0.143.18 windows/x64 <- ...\skija-windows-x64-0.143.18.jar | natives loaded in 132 ms
   gpu      NVIDIA GeForce RTX 3060 | 4.6.0 NVIDIA 552.22 | NVIDIA Corporation
   switches blur=on (opacity 0.93) | wallpaper=none | imageMessages=on | animations=on | panel=440x780 @1.0x
 ```
 
-It answers the things that get asked most and are hardest to work out from a log: **which jar the FlatLaf in use came from** (that is where the old registry collision happened), **whether the Skija native library actually loaded**, **the GPU and driver**, and the switches as they stood. The whole block is **one** log record with embedded line breaks, so copy it as a unit — other mods' lines cannot land in the middle of it.
+It answers the things that get asked most and are hardest to work out from a log: **the last file picker backend and any fallback reason** (`not opened` before the first use), **whether the Skija native library actually loaded**, **the GPU and driver**, and the switches as they stood. The whole block is **one** log record with embedded line breaks, so copy it as a unit — other mods' lines cannot land in the middle of it.
 
 With `debug` on, input is logged line by line too: which key went down, which character was typed, and which point on screen was clicked together with the panel coordinates that point maps to. The UI is drawn by Skia, so none of the usual vanilla-widget debugging applies, and "this button does nothing" is decided entirely by those lines — did the click arrive, and what was under it. Search for `click:`, `keyPressed:`, `charTyped:`.
 

@@ -18,6 +18,7 @@ import com.atom.chat.chat.Cicodes;
 import com.atom.chat.chat.TeleportCommands;
 import com.atom.chat.chat.ChatStore;
 import com.atom.chat.config.AtomChatConfig;
+import com.atom.chat.config.ClientHotReload;
 import com.atom.chat.emote.EmoteStore;
 import com.atom.chat.image.DragDropPasteUpload;
 import com.atom.chat.image.ImageLoader;
@@ -2022,10 +2023,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         // single CAS with no clock read, no allocation and no output.
         FirstOpenBudget.beginFirstOpen(AtomChatConfig.get().debug);
         this.originalChatText = originalChatText;
-        // Screen objects are constructed fresh on every open (init() re-runs on
-        // resize), so this is the right hook for picking up hand-edited config
-        // — chat/whisper templates take effect without a game restart.
-        AtomChatConfig.reload();
+        // The client watcher publishes hand edits even when the screen remains open.
         panelProgress = com.atom.chat.ui.PanelCloseOverlay.INSTANCE.takeProgress(Minecraft.getInstance().level, System.nanoTime());
         panelMotion.snapTo(panelProgress);
         this.draftGeneration = DraftSessionStore.generation();
@@ -2131,6 +2129,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
      * and header the settled frame had, now the only draws there are.
      */
     private final PageTransitionComposite composite = new PageTransitionComposite(new ScreenTransitionHost());
+    private final com.atom.chat.ui.ThemeReveal themeReveal = settingsSectionPage.connectThemeReveal(composite::paintedBodyRect);
 
     private final class ScreenTransitionHost implements PageTransitionComposite.Host {
         @Override
@@ -2419,6 +2418,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
 
     @Override
     public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        checkExternalChanges();
         syncPointerFocus();
         syncNativeMessages();
         rememberPointer(mouseX, mouseY);
@@ -2432,6 +2432,16 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         }
         if (animationWorld != client.level) {
             composite.reset(); bottomChrome.reset(); animationWorld = client.level;
+        }
+        if (themeReveal.painting()) {
+            if (closing || topPage() != AppPage.SETTINGS_SECTION || !Animations.enabled()) {
+                themeReveal.close();
+            } else if (themeReveal.active()) {
+                var window = client.getWindow();
+                themeReveal.advance(System.nanoTime(), new UiLayout.Rect(ScreenMetrics.panelX(window),
+                        ScreenMetrics.panelY(window), ScreenMetrics.panelWidth(window), ScreenMetrics.panelHeight(window)),
+                        ScreenMetrics.uiDensity(window));
+            }
         }
         com.atom.chat.wallpaper.WallpaperPresets.viewport((int)Math.ceil(panelWidth()*uiDensity()), (int)Math.ceil(panelHeight()*uiDensity()), System.currentTimeMillis());
         composite.deviceDensity(uiDensity());
@@ -2500,7 +2510,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
             // 只在面板已稳定（settled）且不在关闭中才复用旧档：开合动画期间 panel 矩形每帧
             // 都在变，复用旧尺寸的结果纹理会把背景拉伸错位（A 档每帧重采，此处必须与之一致）。
             // 动画期照常每帧刷新，D 与 A 的差别因此只落在稳态——正是本实验要测的那一段。
-            final boolean reusePrevFrame = blurComposite && panelSettled
+            final boolean reusePrevFrame = blurComposite && panelSettled && !themeReveal.active()
                     && !truth3Mode.blurRefreshDue(nowNanos);
             preUi = () -> {
                 try {
@@ -2512,6 +2522,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
                             panelProgress, AtomChatConfig.get().pageNavStyle,
                             panelX(), panelY(), panelWidth(), panelHeight(), strokeWidth,
                             uiDensity(), this.client.getWindow().getGuiScale());
+                    capture = themeReveal.blur(capture, strokeWidth, client.getWindow().getGuiScale());
                     blurDrawnThisFrame = reusePrevFrame
                             ? PanelBlurRenderer.renderReuse(
                             context.pose().last().pose(),
@@ -2730,6 +2741,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
 
     @Override
     protected void init() {
+        ClientHotReload.attach(this, emojiPanel.bindStickerUpload(uploadPipeline::uploadSticker));
         com.atom.chat.chat.NativeMessageSync.listen(nativeDeletionListener);
         tutorial.initialize(com.atom.chat.util.CacheDirs.clientRoot().resolve("onboarding.json"));
         composite.reset();
@@ -2851,7 +2863,12 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
             clickRipples.begin(settingsSectionPage.confirmation().isActive() ? settingsSectionPage.confirmation()
                     : imagePreview.isActive() ? imagePreview : imageCropper.isActive() ? imageCropper
                     : colorPicker.isActive() ? colorPicker : this);
-            drawPanel(canvas, target, x, y, worldSnapshot, mouseX, mouseY, delta, exitBackground, true);
+            if (themeReveal.painting()) {
+                themeReveal.paint(canvas, target, layout().rect(), uiDensity(),
+                        layer -> drawPanel(layer, target, x, y, worldSnapshot, mouseX, mouseY, delta, exitBackground, true));
+            } else {
+                drawPanel(canvas, target, x, y, worldSnapshot, mouseX, mouseY, delta, exitBackground, true);
+            }
             drawNotificationBanners(canvas, mouseX, mouseY);
             suggestorWiring.renderSkia(canvas, mouseX, mouseY, canUseCompletions(), frameDt);
             composerTools.render(canvas, toVirtualX(mouseX), toVirtualY(mouseY), frameDt);
@@ -2906,6 +2923,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
 
     private void requestClose() {
         if (closing) return;
+        themeReveal.close();
         closing = true;
         // Freeze draw commands once; teardown and game input resume in this event.
         // No live Screen or mutable page state is retained by the HUD exit.
@@ -2992,10 +3010,12 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
 
     @Override
     public void removed() {
+        themeReveal.close();
         conversationListPage.channelFeed().close();
         cancelScreenPointer();
         com.atom.chat.chat.NativeMessageSync.unlisten(nativeDeletionListener);
         if (panelEditor != null) { panelEditor.cancel(); panelEditor = null; }
+        ClientHotReload.detach(this);
         if(!tutorial.suspended())tutorial.reset();
         composite.close();
         extensionPages.close();
@@ -3074,7 +3094,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         UiLayout.Rect panel = layout.rect();
         Canvas backdropCanvas = exitBackground == null ? canvas : exitBackground;
         boolean settledPanel = mainTarget && target != null && exitBackground == null && panelEditor == null;
-        PanelBackground.drawShadow(backdropCanvas, panel, settledPanel);
+        if (!themeReveal.painting()) PanelBackground.drawShadow(backdropCanvas, panel, settledPanel);
         // A custom wallpaper owns the panel background and beats the blur: one
         // shows the world through, the other covers it, so they never stack.
         WallpaperImage.observeViewport(panel.w(), panel.h());
@@ -3083,10 +3103,10 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
             // Solid base first, then the image on top at the configured
             // opacity — so the dark panel colour always shows through a little
             // and text stays readable over a bright photo.
-            PanelBackground.drawTint(backdropCanvas, panel, PanelBackground.opaque(AtomChatConfig.get().panelBgColor));
+            themeReveal.tint(backdropCanvas, panel, PanelBackground.opaque(AtomChatConfig.get().panelBgColor));
             backdropCanvas.save();
             try {
-                PanelBackground.clipBackdrop(backdropCanvas, panel);
+                if (!themeReveal.painting()) PanelBackground.clipBackdrop(backdropCanvas, panel);
                 com.atom.chat.render.CardBackdrop.drawWallpaper(backdropCanvas, wallpaper, panel, AtomChatConfig.get().panelOpacity);
             } finally {
                 backdropCanvas.restore();
@@ -3102,7 +3122,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
             // blur is deliberately off.
             int tint = PanelBackground.tintFor(AtomChatConfig.get().effectiveBlurEnabled(), blurDrawnThisFrame,
                     AtomChatConfig.get().panelBgColor, AtomChatConfig.get().panelOpacity);
-            PanelBackground.drawTint(backdropCanvas, panel, tint);
+            themeReveal.tint(backdropCanvas, panel, tint);
         }
 
         try (var cardBackdrop = target == null || !AtomChatConfig.get().needsSeparateCardBlur(blurDrawnThisFrame)
@@ -3171,7 +3191,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
             com.atom.chat.fun.ChatEffectRenderer.draw(canvas, layout, chatEffects.session(),
                     com.atom.chat.fun.ChatEffectPresentation.nowMs());
             // Bezel ring last: nothing at the panel edge can sit on top of it.
-            drawBezel(canvas, layout);
+            if (!themeReveal.painting()) drawBezel(canvas, layout);
         }
     }
 
@@ -3466,11 +3486,14 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
 
     /** A pushed settings sub-page: no composer, no tab bar, tallest possible list. */
     private UiLayout detailLayout() {
+        if (themeReveal.active()) return UiLayout.ofDetail(panelX(), panelY(), panelWidth(), panelHeight(),
+                AtomChatConfig.get().halfScreenMode);
         return ScreenMetrics.detailLayout(client.getWindow());
     }
 
     /** Layout and scroll controller of whatever list the top page is showing. */
     private UiLayout listLayout() {
+        if (themeReveal.active() && topPage() == AppPage.SETTINGS_SECTION) return detailLayout();
         return ScreenMetrics.listLayout(client.getWindow(), topPage());
     }
 
@@ -3711,7 +3734,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
     }
 
     /**
-     * Opens the FlatLaf image picker (same one as the image button) and copies
+     * Opens the image picker (same one as the image button) and copies
      * the chosen file into the emote store. The picker blocks its own worker
      * thread; the store mutation hops back to the render thread.
      */
@@ -3734,6 +3757,26 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
     }
 
     /** Raises a transient action acknowledgement in the panel's floating layer. */
+    private void checkExternalChanges() {
+        ClientHotReload.editing(quickPhrasePanel.isEditing() || profilePage.isSignatureEditing()
+                || panelEditor != null || settingsSectionPage.isDraggingSlider()
+                || settingsSectionPage.isEditingNumber() || colorPicker.isActive() || imageCropper.isActive());
+        if (com.atom.chat.onboarding.TutorialSandbox.active()) return;
+        var issue = ClientHotReload.takeIssue();
+        if (issue != null) {
+            String key = "atomchat.feedback.preset.import." + issue.key();
+            feedback(key, tr(key, issue.label()), false);
+        }
+        var dialog = settingsSectionPage.confirmation();
+        if (!dialog.isActive() && ClientHotReload.conflict()) {
+            dialog.openConflict(tr("atomchat.reload.conflict"), tr("atomchat.reload.description"),
+                    tr("atomchat.reload.external"), tr("atomchat.reload.overwrite"),
+                    ClientHotReload::discardDraft, () -> {
+                        if (!ClientHotReload.overwrite()) feedback("atomchat.reload.failed", false);
+                    });
+        }
+    }
+
     private void feedback(String key, boolean success) {
         notificationJump.feedback(key, success);
     }
@@ -3931,7 +3974,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
     }
 
     public void pickServerConfigImage(java.util.function.Consumer<java.nio.file.Path> receive) {
-        // The native AWT dialog grabs OS input; release MC's held keys/button so
+        // The native dialog grabs OS input; release MC's held keys/button so
         // the UI does not think the image button is still pressed when it returns.
         KeyMapping.releaseAll();
         if (this.client.mouseHandler != null) {
@@ -3946,7 +3989,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
     }
 
     private void pickAndUploadImage() {
-        // The native AWT dialog grabs OS input; release MC's held keys/button so
+        // The native dialog grabs OS input; release MC's held keys/button so
         // the UI does not think the image button is still pressed when it returns.
         KeyMapping.releaseAll();
         if (this.client.mouseHandler != null) {
@@ -4066,11 +4109,13 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
     // drift. Width/height are edge differences (snap(x+w) - snap(x)), not
     // independent snaps, so the right/bottom edges stay glued to the panel.
     private float panelWidth() {
+        if (themeReveal.active()) return themeReveal.frame().panel().w();
         return UiPixelSnap.snapToDevice(ScreenMetrics.panelX(client.getWindow()) + ScreenMetrics.panelWidth(client.getWindow()))
                 - UiPixelSnap.snapToDevice(ScreenMetrics.panelX(client.getWindow()));
     }
 
     private float panelHeight() {
+        if (themeReveal.active()) return themeReveal.frame().panel().h();
         return UiPixelSnap.snapToDevice(ScreenMetrics.panelY(client.getWindow()) + ScreenMetrics.panelHeight(client.getWindow()))
                 - UiPixelSnap.snapToDevice(ScreenMetrics.panelY(client.getWindow()));
     }
@@ -4082,6 +4127,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
 
     /** Design density (D10): the 1080p-anchored funnel every conversion goes through. */
     private float uiDensity() {
+        if (themeReveal.active()) return themeReveal.frame().density();
         return ScreenMetrics.uiDensity(client.getWindow());
     }
 
@@ -4095,10 +4141,12 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
 
     /** Panel anchor (D10): contentScale-invariant, see {@link ScreenMetrics#panelX()}. */
     private float panelX() {
+        if (themeReveal.active()) return themeReveal.frame().panel().x();
         return UiPixelSnap.snapToDevice(ScreenMetrics.panelX(client.getWindow()));
     }
 
     private float panelY() {
+        if (themeReveal.active()) return themeReveal.frame().panel().y();
         return UiPixelSnap.snapToDevice(ScreenMetrics.panelY(client.getWindow()));
     }
 
@@ -4171,6 +4219,11 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
     private float toVirtualX(double guiX) {
         float x = ScreenMetrics.toVirtualX(client.getWindow(), guiX);
         float y = ScreenMetrics.toVirtualY(client.getWindow(), pointerGuiY);
+        if (themeReveal.active()) {
+            float density = ScreenMetrics.uiDensity(client.getWindow());
+            x = themeReveal.pointer(x, density);
+            y = themeReveal.pointer(y, density);
+        }
         if (motionPointerExcluded()) return x;
         if(topPage()==AppPage.SERVER_CONFIG&&serverConfigPage!=null&&serverConfigPage.stationaryPointer(detailLayout(),y))return x;
         if (pointerInBottom(y)) return bottomChrome.inverseX(x);
@@ -4180,6 +4233,11 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
     private float toVirtualY(double guiY) {
         float x = ScreenMetrics.toVirtualX(client.getWindow(), pointerGuiX);
         float y = ScreenMetrics.toVirtualY(client.getWindow(), guiY);
+        if (themeReveal.active()) {
+            float density = ScreenMetrics.uiDensity(client.getWindow());
+            x = themeReveal.pointer(x, density);
+            y = themeReveal.pointer(y, density);
+        }
         if (motionPointerExcluded()) return y;
         if(topPage()==AppPage.SERVER_CONFIG&&serverConfigPage!=null&&serverConfigPage.stationaryPointer(detailLayout(),y))return y;
         if (pointerInBottom(y)) return bottomChrome.inverseY(y);

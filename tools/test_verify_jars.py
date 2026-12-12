@@ -44,17 +44,12 @@ def elf(machine=62):
 def artifact(path, natives, prefix='META-INF/jars/', include_types=True, register_types=True,
              machine=None, shared_version='0.143.18', native_version='0.143.18',
              embedded_version=None, register_native=True, linux_bytes=None):
-    flatlaf = archive({
-        'com/atom/chat/shaded/flatlaf/FlatLightLaf.class': b'relocated',
-        'META-INF/MANIFEST.MF': 'Automatic-Module-Name: com.atom.chat.shaded.flatlaf\n',
-    })
-    entries = {prefix + 'flatlaf-private.jar': flatlaf,
-               prefix + f'skija-shared-{shared_version}.jar': archive({
+    entries = {prefix + f'skija-shared-{shared_version}.jar': archive({
                    'Shared.class': b'shared',
                    'META-INF/maven/io.github.humbleui/skija-shared/pom.properties':
                        f'version={shared_version}\n',
                })}
-    registered = [prefix + 'flatlaf-private.jar', prefix + f'skija-shared-{shared_version}.jar']
+    registered = [prefix + f'skija-shared-{shared_version}.jar']
     if include_types:
         entries[prefix + 'types-0.2.0.jar'] = archive({
             'io/github/humbleui/types/Rect.class': b'types',
@@ -197,25 +192,19 @@ class ArtifactVariantsTest(unittest.TestCase):
 
 
 def consumer_artifact(path, loader='Fabric', dependency=True, side='CLIENT', extra=None, range_override=None):
-    prefix = 'META-INF/jars/' if loader == 'Fabric' else 'META-INF/jarjar/'
-    flatlaf = archive({
-        'com/atom/chat/shaded/flatlaf/FlatLightLaf.class': b'relocated',
-        'com/atom/chat/shaded/flatlaf/natives/flatlaf-windows-x86_64.dll': pe(0x8664),
-        'META-INF/MANIFEST.MF': 'Automatic-Module-Name: com.atom.chat.shaded.flatlaf\n',
-    })
-    entries = {prefix+'flatlaf-private.jar': flatlaf,
+    entries = {'win32-x86-64/atomchat-nfde.dll': pe(0x8664),
+               'META-INF/licenses/NFDe.txt': b'NFDe',
                'atomchat-atomlib.properties': f'version={LOCK_VERSION}\nfabricRange={FABRIC_RANGE}\n'.encode(),
                'com/atom/chat/compat/AtomLibDependencyCheck.class': b'client bootstrap',
                'com/atom/chat/AtomChatClient.class': b'AtomLibDependencyCheck'}
     if loader == 'Fabric':
-        meta = {'id':'atomchat', 'environment':'*', 'jars':[{'file':prefix+'flatlaf-private.jar'}]}
+        meta = {'id':'atomchat', 'environment':'*'}
         if dependency:
             range_value = FABRIC_RANGE if range_override is None else range_override
             meta['suggests'] = {'atomlib': range_value}
             meta['custom'] = {'atomlib:client-required': range_value}
         entries['fabric.mod.json'] = json.dumps(meta).encode()
     else:
-        entries[prefix+'metadata.json'] = json.dumps({'jars':[{'path':prefix+'flatlaf-private.jar'}]}).encode()
         kind = 'mandatory=true' if loader=='Forge' else 'type="required"'
         text = '[[mods]]\nmodId="atomchat"\n'
         if dependency:
@@ -232,7 +221,7 @@ class AtomLibConsumerTest(unittest.TestCase):
     def run_verifier(self,path):
         return subprocess.run([sys.executable,str(VERIFIER),'--profile','atomlib-consumer',str(path)],text=True,capture_output=True)
 
-    def test_three_consumers_have_no_ui_runtime_and_keep_private_flatlaf(self):
+    def test_three_consumers_have_no_ui_runtime_and_keep_native_picker(self):
         with tempfile.TemporaryDirectory() as temp:
             for loader in ['Forge','NeoForge','Fabric']:
                 jar=Path(temp)/f'atomchat-{loader}-0.4.0.jar';consumer_artifact(jar,loader)
@@ -242,6 +231,10 @@ class AtomLibConsumerTest(unittest.TestCase):
     def test_hidden_runtime_payloads_and_embedded_atomlib_are_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             cases = [
+                {'com/atom/chat/Picker.class': b'com.atom.chat.shaded.flatlaf.FlatLightLaf'},
+                {'com/atom/chat/Picker.class': b'com/formdev/flatlaf/FlatLightLaf'},
+                {'com/atom/chat/shaded/flatlaf/FlatLightLaf.class': b'relocated'},
+                {'win32-x86-64/atomchat-nfde.dll': pe(0xAA64)},
                 {'META-INF/jars/skija-shared-0.143.18.jar':archive({'io/github/humbleui/skija/Canvas.class':b'Java'})},
                 {'META-INF/jars/innocent.jar':archive({'org/lwjgl/util/yoga/Yoga.class':b'Java'})},
                 {'io/github/humbleui/types/Rect.class':b'Java'},

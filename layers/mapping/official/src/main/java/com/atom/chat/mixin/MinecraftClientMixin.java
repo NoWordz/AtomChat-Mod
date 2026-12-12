@@ -18,6 +18,7 @@ public class MinecraftClientMixin {
 
     @Inject(method = "close", at = @At("HEAD"))
     private void atomchat$finishDiagnostics(CallbackInfo ci) {
+        com.atom.chat.config.ClientHotReload.stop();
         com.atom.chat.diagnostics.AtomChatLog.finishDiagnostics();
     }
 

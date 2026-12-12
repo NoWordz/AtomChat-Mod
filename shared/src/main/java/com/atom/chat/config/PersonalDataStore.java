@@ -24,8 +24,25 @@ final class PersonalDataStore {
         try {
             DataMigration.noLinks(file);
             ConfigSnapshot snapshot = ConfigSnapshot.read(file);
+            apply(config, snapshot);
+            return snapshot;
+        } catch (IOException | RuntimeException e) {
+            DataMigration.noteWarning();
+            AtomChat.LOGGER.error(com.atom.chat.diagnostics.AtomChatLog.message("config", "Could not read AtomChat personal data at {}; original data and config retained, check before sharing config"), file, e);
+            return null;
+        }
+    }
+
+    static ConfigSnapshot snapshot() throws IOException {
+        Path file = path();
+        DataMigration.noLinks(file);
+        return ConfigSnapshot.read(file);
+    }
+
+    static void apply(AtomChatConfig config, ConfigSnapshot snapshot) throws IOException {
+        try {
             JsonObject data = snapshot.original();
-            if (data == null) return snapshot;
+            if (data == null) return;
             // Validate every value before touching the live config.
             JsonObject merged = GSON.toJsonTree(config).getAsJsonObject();
             for (String name : FIELDS) if (data.has(name)) merged.add(name, data.get(name));
@@ -33,11 +50,8 @@ final class PersonalDataStore {
             for (String name : FIELDS) field(name).set(config, field(name).get(parsed));
             if (config.quickPhrases == null) config.quickPhrases = new java.util.ArrayList<>();
             if (config.blockedPlayers == null) config.blockedPlayers = new java.util.ArrayList<>();
-            return snapshot;
-        } catch (IOException | RuntimeException | ReflectiveOperationException e) {
-            DataMigration.noteWarning();
-            AtomChat.LOGGER.error(com.atom.chat.diagnostics.AtomChatLog.message("config", "Could not read AtomChat personal data at {}; original data and config retained, check before sharing config"), file, e);
-            return null;
+        } catch (ReflectiveOperationException error) {
+            throw new IOException("Could not apply personal settings", error);
         }
     }
 
@@ -49,7 +63,9 @@ final class PersonalDataStore {
     }
 
     /** Personal data must commit before its fields may be stripped from the old config. */
-    static JsonObject saveAndStrip(AtomChatConfig config, ConfigSnapshot snapshot,
+    record Saved(JsonObject settings, String personalText) {}
+
+    static Saved saveAndStrip(AtomChatConfig config, ConfigSnapshot snapshot,
                                    ConfigSnapshot loadedPersonal) throws IOException {
         Path file = path();
         DataMigration.noLinks(file);
@@ -70,17 +86,18 @@ final class PersonalDataStore {
         }
         // JsonPrimitive(Float) compares differently from the same decimal parsed from disk.
         personal = JsonParser.parseString(GSON.toJson(personal)).getAsJsonObject();
-        if (personal.equals(existing)) return settings;
+        if (personal.equals(existing)) return new Saved(settings, previous.text());
         Files.createDirectories(file.getParent());
         Path staged = Files.createTempFile(file.getParent(), "client-data-", ".tmp");
+        String text = GSON.toJson(personal);
         try {
-            Files.writeString(staged, GSON.toJson(personal));
+            Files.writeString(staged, text);
             snapshot.requireCurrent();
             previous.requireCurrent();
             replace(staged, file);
             if (!personal.equals(read(file))) throw new IOException("Personal data read-back failed");
         } finally { Files.deleteIfExists(staged); }
-        return settings;
+        return new Saved(settings, text);
     }
 
     static void replace(Path staged, Path target) throws IOException {

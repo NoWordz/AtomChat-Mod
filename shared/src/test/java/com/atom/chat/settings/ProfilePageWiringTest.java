@@ -199,6 +199,46 @@ class ProfilePageWiringTest {
         }
     }
 
+    @Test void rejectedSignatureDoesNotPublishUntilConfirmed() throws Exception {
+        var submissions = new java.util.ArrayList<com.atom.chat.profile.ProfilePatch>();
+        var adapter = new com.atom.chat.profile.ProfileTransport() {
+            public boolean available() { return true; }
+            public boolean hostingEnabled() { return true; }
+            public void request(java.util.UUID id) {}
+            public void submit(com.atom.chat.profile.ProfilePatch patch, java.util.function.Consumer<String> result) {
+                submissions.add(patch);
+                result.accept("");
+            }
+            public void uploadHosted(Path p, java.util.function.Consumer<String> ok, java.util.function.Consumer<String> error) {}
+            public void uploadExternal(Path p, java.util.function.Consumer<String> ok, java.util.function.Consumer<String> error) {}
+            public void execute(Runnable task) { task.run(); }
+            public void feedback(boolean success) {}
+        };
+        AtomChatConfig.reload();
+        com.atom.chat.profile.ProfileSync.install(adapter);
+        com.atom.chat.config.ClientHotReload.start(task -> {});
+        try {
+            var composer = new Composer(tmp.resolve("avatar"));
+            var wiring = wiring(composer);
+            var file = com.atom.chat.util.CacheDirs.clientDataPath();
+            for (String action : List.of("discard", "overwrite")) {
+                wiring.beginSignatureEdit();
+                composer.text = "private draft";
+                java.nio.file.Files.writeString(file, "{\"playerSignature\":\"" + action + "\"}");
+                wiring.endSignatureEdit(true);
+                assertTrue(submissions.isEmpty());
+                assertTrue(com.atom.chat.config.ClientHotReload.conflict());
+                if (action.equals("discard")) com.atom.chat.config.ClientHotReload.discardDraft();
+                else assertTrue(com.atom.chat.config.ClientHotReload.overwrite());
+            }
+            assertEquals(1, submissions.size());
+            assertEquals("private draft", AtomChatConfig.get().playerSignature);
+        } finally {
+            com.atom.chat.config.ClientHotReload.stop();
+            com.atom.chat.profile.ProfileSync.uninstall();
+        }
+    }
+
     @Test
     void committingCapsAt256AndStoresItWhileAbortingOnlyPutsTheDraftBack() {
         Composer composer = new Composer(tmp.resolve("avatar"));

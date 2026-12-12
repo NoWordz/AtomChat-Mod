@@ -103,7 +103,7 @@ class EnvironmentSummaryTest {
         String block = block("0.2.11", artifact, new AtomChatConfig());
 
         assertTrue(block.startsWith("AtomChat environment summary (debug)"), block);
-        for (String key : new String[]{"build", "artifact", "runtime", "laf", "skija", "gpu", "switches"}) {
+        for (String key : new String[]{"build", "artifact", "runtime", "picker", "skija", "gpu", "switches"}) {
             assertTrue(block.contains("\n  " + key), "缺少 " + key + " 行: " + block);
         }
         // 换行都在这【一条】记录里：别的模组的日志插不进这块，玩家复制下来是完整的。

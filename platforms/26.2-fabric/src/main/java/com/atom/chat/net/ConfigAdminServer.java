@@ -62,15 +62,18 @@ public final class ConfigAdminServer {
             switch(request.action()) {
                 case "open" -> respond(player,request,new AdminProtocol.Reply("snapshot",true,"",snapshot(),null,null));
                 case "file" -> {
-                    var asset=ServerResources.list(CacheDirs.serverEmotesDir()).stream().filter(a->a.name().equals(request.name())).findFirst().orElseThrow(()->new IllegalArgumentException("conflict"));
-                    respond(player,request,new AdminProtocol.Reply("file",true,"",null,AdminAsset.imported(asset.name(),ServerResources.read(CacheDirs.serverEmotesDir(),asset)),null));
+                    var asset = ServerResources.preview(CacheDirs.serverEmotesDir(), request.name());
+                    respond(player,request,new AdminProtocol.Reply("file",true,"",null,asset,null));
                 }
                 case "save" -> {
-                    if(request.version()!=ConfigRevision.get())throw new IllegalArgumentException("conflict");
+                    if (request.version() != ConfigRevision.get() || !AtomChatServerConfig.currentOnDisk()
+                            || !ServerResources.fingerprint(ServerHotReload.assets()).equals(request.fingerprint()))
+                        throw new IllegalArgumentException("conflict");
                     var values=request.values();if(values==null)throw new IllegalArgumentException("failed");
                     String error=values.validate();if(error!=null)throw new IllegalArgumentException(error);
                     ServerResources.commit(CacheDirs.serverEmotesDir(),request.fingerprint(),request.assets(),values.packMaxFiles(),values.packMaxMb()*1024L*1024L,
-                            ()->AtomChatServerConfig.saveValues(values.sanitize()));
+                            () -> AtomChatServerConfig.saveCurrent(values.sanitize()));
+                    ServerHotReload.saved(request.assets());
                     ConfigRevision.incrementAndGet();PackSyncServer.invalidate();
                     respond(player,request,new AdminProtocol.Reply("saved",true,"",snapshot(),null,null));
                     broadcast(Host.serverOf(player));PackSyncServer.pushUpdate(Host.serverOf(player));
@@ -80,6 +83,7 @@ public final class ConfigAdminServer {
                             ? PublicChatAvatar.decodeUpload(request.name()) : null;
                     var avatar = CacheDirs.publicChatAvatar();
                     String revision = PublicChatAvatar.save(avatar, request.fingerprint(), png);
+                    ServerHotReload.avatarSaved(revision);
                     respond(player, request, new AdminProtocol.Reply("public_avatar_saved", true,
                             revision, null, null, null));
                     broadcastPublicAvatar(Host.serverOf(player));
@@ -103,7 +107,7 @@ public final class ConfigAdminServer {
     private static AdminAsset publicAvatarAsset() {
         if (!AtomChatServerConfig.get().packEnabled) return null;
         try {
-            byte[] bytes = PublicChatAvatar.read(CacheDirs.publicChatAvatar());
+            byte[] bytes = ServerHotReload.avatar();
             return bytes == null ? null : AdminAsset.imported(PublicChatAvatar.FILE_NAME, bytes);
         } catch (IOException error) {
             com.atom.chat.AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("config", "Could not read the public chat avatar"), error);
@@ -116,7 +120,7 @@ public final class ConfigAdminServer {
                 .correlate(watcher.requestId()));
     }
 
-    private static void broadcastPublicAvatar(Object server) {
+    static void broadcastPublicAvatar(Object server) {
         if (AVATAR_WATCHERS.isEmpty()) return;
         AdminAsset image = publicAvatarAsset();
         var iterator = AVATAR_WATCHERS.entrySet().iterator();
@@ -129,7 +133,11 @@ public final class ConfigAdminServer {
         }
     }
 
-    private static void removeSession(UUID id) {
+    static void clear() {
+        for (UUID id : new ArrayList<>(SESSIONS.keySet())) removeSession(id);
+    }
+
+    static void removeSession(UUID id) {
         SESSIONS.remove(id);
         OUTGOING.remove(id);
         TEMPLATE_PEERS.remove(id);
@@ -139,9 +147,9 @@ public final class ConfigAdminServer {
     }
 
     private static AdminProtocol.Snapshot snapshot() throws java.io.IOException {
-        var assets=ServerResources.list(CacheDirs.serverEmotesDir());
+        var assets=ServerHotReload.assets();
         return new AdminProtocol.Snapshot(ConfigRevision.get(),ServerConfigValues.of(AtomChatServerConfig.get()),ServerResources.fingerprint(assets),assets,
-                PublicChatAvatar.revision(CacheDirs.publicChatAvatar()));
+                ServerHotReload.avatarRevision());
     }
     private static void respond(Object player,AdminProtocol.Request request,AdminProtocol.Reply response){reply(player,response.correlate(request.requestId()));}
     private static void reply(Object player,AdminProtocol.Reply reply){

@@ -71,7 +71,7 @@ JAR 位于所选目标的 `build/atomlib-consumer/libs/`。Fabric 1.21.1、NeoFo
 | [AtomLib](https://github.com/NoWordz/AtomLib-Mod) | 界面渲染、布局和原生库加载 |
 | [Skija](https://github.com/HumbleUI/Skija)、[HumbleUI Types](https://github.com/HumbleUI/Types) | 通过 AtomLib 提供 Skia 绘制与几何类型 |
 | [Yoga](https://www.yogalayout.dev/) 与 [LWJGL](https://www.lwjgl.org/) | 通过 AtomLib 提供布局引擎和 Java 绑定 |
-| [FlatLaf](https://github.com/JFormDesigner/FlatLaf)、[Native File Dialog Extended](https://github.com/btzy/nativefiledialog-extended) | 文件选择界面与 Windows 原生文件对话框 |
+| [Native File Dialog Extended](https://github.com/btzy/nativefiledialog-extended) | Windows x64 原生文件对话框 |
 | [Tabler Icons](https://tabler.io/icons)、[Lucide](https://lucide.dev/)、[Feather](https://feathericons.com/) | 聊天与设置界面的图标 |
 | Android 开源项目的 Rhea、GallerShades | 通知音与振动音效素材 |
 | [ChatMiaoPT-Meow](https://github.com/ChatMiaoPT-Meow) | 分享卡片 API，以及位置、物品、红包和互动卡片在 Fabric、NeoForge、Forge 三端的初版实现。 [PR #3](https://github.com/NoWordz/AtomChat-Mod/pull/3) |

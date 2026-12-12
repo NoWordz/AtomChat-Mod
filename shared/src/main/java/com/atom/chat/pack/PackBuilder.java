@@ -43,6 +43,12 @@ public final class PackBuilder {
                                    String fallbackName, byte[] iconPng,
                                    int maxFiles, long maxBytes) {
         List<ServerPack.FileEntry> files = collectFiles(emotesDir, maxFiles, maxBytes);
+        return fromFiles(files, rawPhrases, nameOverride, fallbackName, iconPng);
+    }
+
+    /** The watcher has already read, validated and hashed this inventory. */
+    public static ServerPack fromFiles(List<ServerPack.FileEntry> files, List<String> rawPhrases,
+                                       String nameOverride, String fallbackName, byte[] iconPng) {
         List<String> phrases = cleanPhrases(rawPhrases);
         String serverName = ServerPack.cleanServerName(
                 nameOverride == null || nameOverride.isBlank() ? fallbackName : nameOverride);

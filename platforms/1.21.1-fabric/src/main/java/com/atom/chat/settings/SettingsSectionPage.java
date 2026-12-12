@@ -31,6 +31,7 @@ import com.atom.chat.render.CardShadowReach;
 import com.atom.chat.render.Easing;
 import com.atom.chat.render.SkiaImages;
 import com.atom.chat.render.SkiaFontRenderer;
+import com.atom.chat.ui.ThemeReveal;
 import com.atom.chat.theme.ThemeService;
 import com.atom.chat.api.ui.AppearanceUi;
 import com.atom.chat.api.ui.AppearanceUi.Part;
@@ -474,7 +475,7 @@ public final class SettingsSectionPage {
     /** Cancels a captured press without applying a theme, preset or setting. */
     public void cancelPointer() {
         cancelPreviewPress();
-        endSliderDrag();
+        cancelSliderDrag();
         clearRowPress();
     }
 
@@ -575,6 +576,7 @@ public final class SettingsSectionPage {
         long animStart;
         boolean animActive, pressed, dragged;
         int pressedCard = -1;
+        List<AppearancePresetStore.Preset> pressedPresets;
         int pressedDeleteCard = -1;
         int hoveredCard = -1;
         UiLayout.Rect rect;
@@ -633,6 +635,7 @@ public final class SettingsSectionPage {
     private float pointerX;
     private float pointerY;
     private String draggingSliderId;
+    private SettingsSlider.Drag sliderDrag;
     private int activeSliderIndex = -1;
     private float dragValue;
     /** Inline numeric editor state. */
@@ -2286,6 +2289,7 @@ public final class SettingsSectionPage {
         strip.dragStartY = vmy;
         strip.dragStartScroll = strip.scroll;
         strip.pressedCard = stripCardAt(strip, strip.rect, vmx, vmy);
+        strip.pressedPresets = strip == themeStrip ? AppearancePresetStore.get().list() : null;
         strip.pressedDeleteCard = strip.kind == RowKind.THEMES ? themeDeleteAt(strip.rect, vmx, vmy, strip.scroll) : -1;
         return true;
     }
@@ -2341,10 +2345,35 @@ public final class SettingsSectionPage {
         endThemeStrip();
     }
 
+    private ThemeReveal themeReveal;
+    private UiLayout.Rect selectedThemeCard;
+
+    public ThemeReveal connectThemeReveal(java.util.function.UnaryOperator<UiLayout.Rect> toScreen) {
+        return themeReveal = new ThemeReveal(toScreen);
+    }
+
+    void applyTheme(java.util.function.BooleanSupplier apply) {
+        if (themeReveal == null) apply.getAsBoolean();
+        else themeReveal.select(selectedThemeCard, apply);
+    }
+
+    private UiLayout.Rect paintedCard(UiLayout.Rect row, int index) {
+        var painted = staggerHits.paintedBounds(row);
+        float scale = painted.w() / row.w();
+        return new UiLayout.Rect(painted.x() + (themeCardX(row, index, themeStrip.scroll) - row.x()) * scale,
+                painted.y() + (themeCardY(row) - row.y()) * scale,
+                UiTokens.THEME_CARD_W * scale, UiTokens.THEME_CARD_H * scale);
+    }
+
     void endThemeStrip() {
         int card = pointerStrip.pressedCard;
         boolean select = pointerStrip.pressed && !pointerStrip.dragged && card >= 0;
         UiLayout.Rect rect = pointerStrip.rect;
+        // An external refresh can assign a different preset to the same slot during a press.
+        if (pointerStrip.pressedPresets != null && pointerStrip.pressedPresets != AppearancePresetStore.get().list()) {
+            select = false;
+        }
+        pointerStrip.pressedPresets = null;
         int deleteCard = select ? pointerStrip.pressedDeleteCard : -1;
         pointerStrip.pressed = false;
         pointerStrip.pressedCard = -1;
@@ -2382,17 +2411,20 @@ public final class SettingsSectionPage {
         } else if (select && card >= 0) {
             int builtins = builtInThemeCount();
             int customEnd = builtins + AppearancePresetStore.get().list().size();
-            if (card < builtins) {
-            AtomChatConfig config = AtomChatConfig.get();
-            ThemeService.apply(config, card == 0
-                    ? ThemeService.FROSTED : ThemeService.presets()[card - 1].id());
-            boolean saved=AtomChatConfig.saveChecked(config);
-            com.atom.chat.diagnostics.FaultTrace.theme(config.themeName,saved);
-            } else if (card >= builtins && card < customEnd && actionHandler != null) {
-                actionHandler.onAction(ACTION_THEME_PRESET_APPLY
-                        + AppearancePresetStore.get().list().get(card - builtins).id());
-            } else if (actionHandler != null) {
-                actionHandler.onAction(ACTION_THEME_PRESET_SAVE);
+            selectedThemeCard = paintedCard(rect, card);
+            try {
+                if (card < builtins) {
+                    String id = card == 0 ? ThemeService.FROSTED : ThemeService.presets()[card - 1].id();
+                    applyTheme(() -> ThemeReveal.applyBuiltIn(id));
+                } else if (card < customEnd && actionHandler != null) {
+                    var preset = AppearancePresetStore.get().list().get(card - builtins);
+                    if (!preset.snapshot().animationEnabled()) selectedThemeCard = null;
+                    actionHandler.onAction(ACTION_THEME_PRESET_APPLY + preset.id());
+                } else if (actionHandler != null) {
+                    actionHandler.onAction(ACTION_THEME_PRESET_SAVE);
+                }
+            } finally {
+                selectedThemeCard = null;
             }
         }
     }
@@ -2506,7 +2538,6 @@ public final class SettingsSectionPage {
                 SkiaFontRenderer.centerBaselineY(title, row.y() + WallpaperTokens.CAPTION_Y), textPrimary());
         String selected = com.atom.chat.wallpaper.WallpaperPresets.selectedId();
         String status = com.atom.chat.wallpaper.WallpaperPresets.error();
-        if (com.atom.chat.wallpaper.WallpaperPresets.loading()) status = "atomchat.settings.wallpaper.generating";
         var cfg = AtomChatConfig.get();
         if (status.isEmpty()) status = selected.isEmpty()
                 ? WallpaperStore.isSet() ? "atomchat.settings.wallpaper.custom" : "atomchat.settings.wallpaper.none"
@@ -3564,6 +3595,8 @@ public final class SettingsSectionPage {
     /** Starts dragging with the knob at the pointer. */
     public void beginSliderDrag(int rowIndex, SettingsSlider slider, UiLayout.Rect rowRect, float vmx) {
         if (!slider.available()) return;
+        cancelSliderDrag();
+        sliderDrag = slider.beginDrag();
         activeSliderIndex = rowIndex;
         draggingSliderId = slider.id();
         settleId = null;
@@ -3587,7 +3620,8 @@ public final class SettingsSectionPage {
             return;
         }
         Row row = rows.get(activeSliderIndex);
-        if (row.kind() != RowKind.SLIDER) {
+        if (row.kind() != RowKind.SLIDER || !draggingSliderId.equals(row.slider().id())) {
+            cancelSliderDrag();
             return;
         }
         UiLayout.Rect track = sliderTrackRect(rowRect(section, rows, activeSliderIndex, scrollY, layout));
@@ -3609,18 +3643,26 @@ public final class SettingsSectionPage {
         return draggingSliderId != null && activeSliderIndex >= 0;
     }
 
+    private void cancelSliderDrag() {
+        if (sliderDrag != null) sliderDrag.cancel();
+        sliderDrag = null;
+        activeSliderIndex = -1;
+        draggingSliderId = null;
+    }
+
     private void finishSliderDrag(List<Row> rows) {
         if (hasSliderCapture() && activeSliderIndex < rows.size()
-                && rows.get(activeSliderIndex).kind() == RowKind.SLIDER) {
+                && rows.get(activeSliderIndex).kind() == RowKind.SLIDER
+                && draggingSliderId.equals(rows.get(activeSliderIndex).slider().id())) {
             SettingsSlider slider = rows.get(activeSliderIndex).slider();
+            sliderDrag = null;
             slider.persist();
             settleId = slider.id();
             settleFrom = slider.normalize(dragValue);
             settleTo = slider.normalize(slider.value());
             settleStart = System.currentTimeMillis();
         }
-        activeSliderIndex = -1;
-        draggingSliderId = null;
+        cancelSliderDrag();
     }
 
     public boolean isDraggingSlider() {
@@ -3949,7 +3991,7 @@ public final class SettingsSectionPage {
         qualityStrip.reset();
         pointerStrip = themeStrip;
         themeDeleteHover.clear();
-        draggingSliderId = null;
+        cancelSliderDrag();
         hoveredIndex = -1;
         cancelNumberEdit();
     }

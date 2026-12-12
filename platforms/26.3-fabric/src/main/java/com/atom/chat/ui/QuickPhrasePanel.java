@@ -103,6 +103,7 @@ public final class QuickPhrasePanel {
     private int hoveredBtn = -1;
     private boolean hoverAdd;
     private int editingIndex = NO_EDIT;
+    private List<String> editingPhrases;
 
     public QuickPhrasePanel(Host host, IntSupplier accent) {
         this(host, accent, false);
@@ -481,6 +482,10 @@ public final class QuickPhrasePanel {
             return;
         }
         List<String> list = phrases();
+        if (!sandboxMode && com.atom.chat.config.ClientHotReload.handlePhraseEdit(editingPhrases, editingIndex, value)) {
+            abortEdit();
+            return;
+        }
         if (editingIndex >= 0 && editingIndex < list.size()) {
             list.set(editingIndex, value);
         } else if (!isAddingNew() || list.size() < AtomChatConfig.MAX_QUICK_PHRASES) {
@@ -495,14 +500,17 @@ public final class QuickPhrasePanel {
 
     /** Ends the current add/edit session without saving. */
     public void abortEdit() {
+        editingPhrases = null;
         editingIndex = NO_EDIT;
     }
 
     public void startAdd() {
+        editingPhrases = null;
         editingIndex = ADD_NEW;
     }
 
     public void startEdit(int index) {
+        editingPhrases = new ArrayList<>(phrases());
         editingIndex = index;
     }
 
