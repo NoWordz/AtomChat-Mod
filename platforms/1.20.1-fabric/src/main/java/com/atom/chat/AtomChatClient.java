@@ -125,7 +125,7 @@ public final class AtomChatClient implements ClientModInitializer {
         CacheDirs.migrateFromOldConfigPaths();
         CacheDirs.initializePersonalDirectories();
         WallpaperStore.init(CacheDirs.wallpaperDir());
-        com.atom.chat.theme.AppearancePresetStore.init(CacheDirs.presetsDir());
+        com.atom.chat.theme.AppearancePresetStore.register(CacheDirs.presetsDir());
         BannerStore.init(CacheDirs.bannerDir());
         com.atom.chat.config.ClientHotReload.start(task -> net.minecraft.client.Minecraft.getInstance().execute(task));
         ImageLoader.get().init(CacheDirs.imageCacheDir());
@@ -206,6 +206,7 @@ public final class AtomChatClient implements ClientModInitializer {
 
     private static void onClientTick(Minecraft client) {
         long workStart = com.atom.chat.diagnostics.ClientWorkBudget.get().startTick();
+        com.atom.chat.config.ClientHotReload.pollResources();
         // Emoji rasterization must not happen on the render thread of the
         // first panel frame. The backlog only exists after join, so the
         // warmup follows the content instead of the join event: poll the

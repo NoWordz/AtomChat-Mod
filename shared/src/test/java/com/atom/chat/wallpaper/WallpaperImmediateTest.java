@@ -139,6 +139,123 @@ class WallpaperImmediateTest {
         }
     }
 
+    @Test void stagedBytesMustMatchEvenAcrossBlocksAndAtEof() throws Exception {
+        Files.createDirectories(dir);
+        var path = dir.resolve("staged-check");
+        byte[] content = new byte[131073];
+        new java.util.Random(7).nextBytes(content);
+        Files.write(path, content);
+        assertTrue(WallpaperStore.matchesValidated(path, content));
+        content[65536] ^= 1;
+        assertFalse(WallpaperStore.matchesValidated(path, content));
+        content[65536] ^= 1;
+        assertFalse(WallpaperStore.matchesValidated(path, java.util.Arrays.copyOf(content, content.length - 1)));
+        assertFalse(WallpaperStore.matchesValidated(path, java.util.Arrays.copyOf(content, content.length + 1)));
+    }
+
+    private Image awaitStatic() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        Image image;
+        while ((image = WallpaperImage.current(WallpaperStore.current())) == null && System.nanoTime() < deadline) {
+            Thread.sleep(5);
+        }
+        assertNotNull(image);
+        return image;
+    }
+
+    @Test void stagedPixelsAreReadyAtCommitAndMatchTheOriginalDraw() throws Exception {
+        for (int width : new int[]{320, 1025, 1080}) {
+            var file = tmp.resolve("choice.png");
+            var bytes = WallpaperPresets.renderPng("fluid", width, 512);
+            Files.write(file, bytes);
+            var checked = WallpaperStore.validateImage(file, null);
+            try {
+                checked.stage();
+                assertTrue(WallpaperStore.replaceValidatedWithConfig(checked, null, () -> true));
+                var image = WallpaperImage.current(WallpaperStore.current());
+                assertNotNull(image, "no second load after a staged commit");
+                assertNotNull(image.peekPixels(), "no deferred decode in draw");
+                try (var baseline = WallpaperImage.downscale(Image.makeFromEncoded(bytes), WallpaperImage.MAX_DIM);
+                     var target = Surface.makeRasterN32Premul(image.getWidth(), image.getHeight())) {
+                    assertEquals(baseline.getWidth(), image.getWidth());
+                    assertEquals(baseline.getHeight(), image.getHeight());
+                    try (var bm = new Bitmap()) {
+                        assertTrue(bm.allocN32Pixels(image.getWidth(), image.getHeight()));
+                        target.getCanvas().clear(0);
+                        target.getCanvas().drawImage(baseline, 0, 0);
+                        assertTrue(target.readPixels(bm, 0, 0));
+                        byte[] expected = bm.readPixels();
+                        target.getCanvas().clear(0);
+                        target.getCanvas().drawImage(image, 0, 0);
+                        assertTrue(target.readPixels(bm, 0, 0));
+                        assertArrayEquals(expected, bm.readPixels());
+                    }
+                    assertArrayEquals(pixels(baseline), pixels(image));
+                }
+            } finally {
+                checked.discard();
+            }
+        }
+    }
+
+    @Test void clearingBeforeFirstFrameClosesTheUnclaimedRaster() throws Exception {
+        var file = tmp.resolve("pending.png");
+        Files.write(file, WallpaperPresets.renderPng("fluid", 320, 512));
+        var checked = WallpaperStore.validateImage(file, null);
+        try {
+            checked.stage();
+            assertTrue(WallpaperStore.replaceValidatedWithConfig(checked, null, () -> true));
+            var field = WallpaperImage.class.getDeclaredField("prepared");
+            field.setAccessible(true);
+            var image = (Image) field.get(null);
+            assertNotNull(image);
+            assertTrue(WallpaperStore.clear());
+            assertTrue(image.isClosed());
+            assertNull(field.get(null));
+        } finally {
+            checked.discard();
+        }
+    }
+
+    @Test void stagedPixelsCannotSurviveRollbackOrExternalReplacement() throws Exception {
+        var file = tmp.resolve("choice.png");
+        Files.write(file, WallpaperPresets.renderPng("planes", 320, 512));
+        var other = WallpaperPresets.renderPng("fluid", 320, 512);
+        assertTrue(WallpaperStore.setPng(other));
+        var original = awaitStatic();
+        for (boolean success : new boolean[]{false, true}) {
+            var checked = WallpaperStore.validateImage(file, null);
+            try {
+                checked.stage();
+                assertEquals(success, WallpaperStore.replaceValidatedWithConfig(checked, null, () -> success));
+                if (success) assertTrue(WallpaperStore.setPng(other));
+                assertSame(original, WallpaperImage.current(WallpaperStore.current()));
+            } finally {
+                checked.discard();
+            }
+        }
+    }
+
+    @Test void alternatingStaticImagesReuseOnlyTheirExactContentAndReleaseOnClose() throws Exception {
+        byte[] first = WallpaperPresets.renderPng("fluid", 320, 512);
+        byte[] second = WallpaperPresets.renderPng("planes", 320, 512);
+        assertTrue(WallpaperStore.setPng(first));
+        Image a = awaitStatic();
+        assertTrue(WallpaperStore.setPng(second));
+        Image b = awaitStatic();
+        assertNotSame(a, b);
+        assertFalse(a.isClosed());
+        assertTrue(WallpaperStore.setPng(first));
+        assertSame(a, WallpaperImage.current(WallpaperStore.current()));
+        WallpaperThumbnails.release();
+        assertTrue(b.isClosed());
+        assertFalse(a.isClosed());
+        assertTrue(WallpaperStore.setPng(second));
+        WallpaperImage.duringExit(WallpaperStore.current());
+        assertTrue(a.isClosed());
+        WallpaperImage.release();
+    }
+
     @Test void visibleStripPreparesOriginalsAndReleasesThemOnClose() throws Exception {
         for (var preset : WallpaperPresets.presets()) WallpaperPresets.preview(preset.id());
         for (int i = 0; i <= WallpaperPresets.presets().length; i++) drain();

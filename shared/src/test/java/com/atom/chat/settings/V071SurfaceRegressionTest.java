@@ -130,7 +130,7 @@ class V071SurfaceRegressionTest {
                         com.atom.lib.design.atomchat.UiTokens.panelRadius()-inset,PanelBackground.withOpacity(cfg.panelBgColor,cfg.panelOpacity));
                 long now=System.currentTimeMillis()+2000;
                 UiStagger.atFrame(now,()->page.render(c,layout,SettingsSection.APPEARANCE,-1,-1,0,cfg.accentColor));
-                com.atom.chat.ui.ShellHeader.render(c,layout.header,"外观",false,null,0F,cfg.textPrimaryColor);
+                com.atom.chat.ui.ShellHeader.renderAt(c,layout.header,"外观",false,null,0F,cfg.textPrimaryColor,null,null,java.time.LocalTime.of(12,34));
                 PanelBackground.drawBezel(c,layout.rect());
                 com.atom.chat.ui.MenuPopup.drawSurface(c,680,70,360,180);
                 com.atom.chat.ui.MenuPopup.drawPickerSurface(c,680,310,360,300);

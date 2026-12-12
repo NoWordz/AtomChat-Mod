@@ -2,15 +2,22 @@
 
 ## v1.2.0
 
-> 待发布。
-
 **新增**
 
 - 在游戏运行时复制、修改或移除主题预设，设置页会自动刷新。导入失败会在面板内提示原因。更新预设文件不会覆盖当前外观。
 - 客户端和服务端自动加载配置变更。遇到同一项编辑冲突时，可以重新加载或确认覆盖。
 - 点击主题卡片后，新主题从卡片中心向外展开。自定义预设的壁纸、面板尺寸与圆角同步变化，关闭动效即可直接切换。
+- 在高级设置的实验性内容中新增「使用系统字体」，默认关闭，系统字体不可用时回退到内置 Noto。
+
+**修复**
+
+- 修复启动时读取自定义预设壁纸可能导致的崩溃。
+- 在 Sway 全屏模式下为可确认归属的原生选取器请求键盘焦点。
 
 **改进**
+
+- 并行准备预设文件和壁纸像素，复用静态壁纸模糊结果和圆角绘制数据。
+- 将表情扫描和设置资源预热移到独立后台任务，减少首次打开聊天时的工作量。
 
 - 内置壁纸选中即显示，后台保存原尺寸图片。
 - 桌面文件选取器优先使用系统对话框，移除 FlatLaf。原生对话框不可用时保留 Swing 备用路径。
@@ -20,15 +27,22 @@
 
 ----
 
-> Unreleased.
-
 **Added**
 
 - The preset list refreshes as you copy, update or remove presets. Failed imports show a toast. Editing a saved preset leaves the current appearance intact.
 - Client and server settings reload automatically. Choose whether to reload or overwrite when an edit conflicts with a change on disk.
 - New themes spread from the centre of the selected card. Custom wallpapers, panel size and corners transition together. Disable animations to switch instantly.
+- Added an experimental system font option under Advanced, off by default, with bundled Noto as the fallback.
+
+**Fixed**
+
+- Fixed a startup crash when loading wallpapers from custom presets.
+- Request keyboard focus for verified native picker windows in full-screen Sway sessions.
 
 **Improved**
+
+- Prepare preset files and wallpaper pixels in parallel and reuse static wallpaper blur and rounded corner data.
+- Scan emoji and preload settings resources in separate background tasks to reduce work when chat first opens.
 
 - Built-in wallpapers appear on selection while the full-size image is saved in the background.
 - Desktop file pickers prefer native dialogs. Removed FlatLaf and retained Swing as a fallback.

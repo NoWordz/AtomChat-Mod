@@ -152,7 +152,7 @@ public final class SkiaFontRenderer {
                     continue;
                 }
                 int cp = spec.text().codePointAt(0);
-                String key = cp + "@" + (int) spec.size();
+                String key = fallbackKey(cp, spec.size());
                 Font font = local.get(key);
                 if (font == null) {
                     Font primary = new Font(typeface, spec.size());
@@ -690,7 +690,7 @@ public final class SkiaFontRenderer {
             known.set(codepoint);
             return primary;
         }
-        String key = codepoint + "@" + (int) primary.getSize();
+        String key = fallbackKey(codepoint, primary.getSize());
         Font cached = FALLBACK_FONT_CACHE.get(key);
         if (cached != null) {
             return cached;
@@ -714,6 +714,10 @@ public final class SkiaFontRenderer {
         }
         FALLBACK_FONT_CACHE.put(key, resolved);
         return resolved;
+    }
+
+    private static String fallbackKey(int codepoint, float size) {
+        return codepoint + (FontManager.systemSelected() ? "@system:" : "@") + (int) size;
     }
 
     /** Resolve the fallback face, or null when none carries the codepoint. */
@@ -761,6 +765,9 @@ public final class SkiaFontRenderer {
             }
             if (match != null) {
                 resolved = new Font(match, primary.getSize());
+            } else if (FontManager.systemSelected()) {
+                var noto = FontManager.bundledTypeface();
+                if (noto != null && noto.getUTF32Glyph(codepoint) != 0) resolved = new Font(noto, primary.getSize());
             }
         } catch (Throwable t) {
             // No fallback available: primary renders tofu, same as before.

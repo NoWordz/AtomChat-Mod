@@ -137,7 +137,7 @@ public final class NotificationHudOverlay {
                 }, density,
                         (canvas, snapshot) -> {
                             if (paintExit) {
-                                var wallpaper = exitGlass ? com.atom.chat.wallpaper.WallpaperImage.current(
+                                var wallpaper = exitGlass ? com.atom.chat.wallpaper.WallpaperImage.duringExit(
                                         com.atom.chat.wallpaper.WallpaperStore.current()) : null;
                                 exit.draw(canvas, GRAPHICS.contextIdentity(), now, GRAPHICS.requireSurface(), cardWorld, wallpaper);
                             }

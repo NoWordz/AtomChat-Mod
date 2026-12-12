@@ -47,6 +47,9 @@ public final class ShellHeader {
      */
     private static final float FRAME_DT_MS = 16.0F;
 
+    // Both pushed and root headers must use the same capture clock.
+    static LocalTime currentTime() { return LocalTime.now(); }
+
     /** Arms the back arrow's press bounce; consumed by the next render. */
     public static void armBackPress() {
         backPressedNow = true;
@@ -71,7 +74,13 @@ public final class ShellHeader {
     public static void render(Canvas canvas, UiLayout.Rect header, String title, boolean showBack,
                               UiLayout.Rect backButton, float backHover, int textPrimary,
                               Boolean statusOnline, HeaderAction action) {
-        LocalTime now = LocalTime.now();
+        renderAt(canvas, header, title, showBack, backButton, backHover, textPrimary, statusOnline,
+                action, currentTime());
+    }
+
+    public static void renderAt(Canvas canvas, UiLayout.Rect header, String title, boolean showBack,
+                                UiLayout.Rect backButton, float backHover, int textPrimary,
+                                Boolean statusOnline, HeaderAction action, LocalTime now) {
         String time = String.format("%02d:%02d", now.getHour(), now.getMinute());
         render(canvas, header, title, showBack ? backButton : null, backHover, textPrimary, statusOnline,
                 action, time, 1, 1, 1, true, true, false, false);

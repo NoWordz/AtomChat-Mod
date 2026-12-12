@@ -41,7 +41,8 @@ public final class WallpaperStore {
 
     public record Source(Path path, String identity, WallpaperComposition composition) {}
 
-    private record Active(Path path, String identity, String presetId, boolean retired, long revision, WallpaperComposition composition) {}
+    record Active(Path path, String identity, String presetId, boolean retired, long revision, WallpaperComposition composition) {}
+    static Active decodeSource() { return active; }
     private record Legacy(String id, int width, int height) {}
     private enum Outcome { FAILED, COMMITTED, REPLACED }
     private static volatile Legacy legacyCheck;
@@ -218,6 +219,7 @@ public final class WallpaperStore {
                                 WallpaperComposition composition) {
         legacyCheck = null;
         if (presetId.isEmpty()) WallpaperPresets.forget();
+        WallpaperImage.offer(-1, null);
         active = new Active(path, identity, presetId, retired, active.revision() + 1, composition);
     }
 
@@ -289,6 +291,7 @@ public final class WallpaperStore {
 
     /** Deletes the static wallpaper and reports whether an image was removed. */
     public static synchronized boolean clear() {
+        com.atom.chat.theme.AppearancePresetStore.supersede();
         boolean pending = WallpaperPresets.loading();
         Outcome result = replace(null, null, null, () -> true);
         return result == Outcome.REPLACED || pending && result == Outcome.COMMITTED;
@@ -332,7 +335,58 @@ public final class WallpaperStore {
         }
 
         public String identity() { return identity; }
+
+        private Path staged;
+        private io.github.humbleui.skija.Image raster;
+
+        /** Called only by the preset preparation worker before publication. */
+        public void stage() throws IOException {
+            Path folder = directory();
+            if (folder == null) throw new IOException("Wallpaper directory is unavailable");
+            DataMigration.noLinks(folder);
+            Files.createDirectories(folder);
+            staged = Files.createTempFile(folder, ".incoming-", ".tmp");
+            try {
+                // The I/O worker and the raster worker share immutable validated bytes.
+                // Only the I/O worker waits, including on failure so discard owns the result.
+                var decode = bytes.length <= 4 * WallpaperImage.MAX_DIM * WallpaperImage.MAX_DIM
+                        && !WallpaperImage.cached(identity)
+                        ? java.util.concurrent.CompletableFuture.supplyAsync(
+                                () -> WallpaperImage.raster(bytes, WallpaperImage.MAX_DIM), WallpaperImage.DECODE)
+                        : null;
+                try {
+                    Files.write(staged, bytes, LinkOption.NOFOLLOW_LINKS);
+                } finally {
+                    if (decode != null) raster = decode.join();
+                }
+            } catch (IOException | RuntimeException failure) {
+                discard();
+                throw failure;
+            }
+        }
+
+        public void discard() {
+            if (raster != null) raster.close();
+            raster = null;
+            if (staged == null) return;
+            try {
+                Files.deleteIfExists(staged);
+            } catch (IOException | SecurityException error) {
+                AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("resource",
+                        "Cannot remove prepared wallpaper {}"), staged, error);
+            }
+            staged = null;
+        }
     }
+
+    // Only a successful full pixel decode can populate this bounded cache. Always re-read the
+    // original and compute its SHA-256; neither a manifest nor a file timestamp proves validity.
+    private static final java.util.Map<String, Boolean> VALID_PRESETS = java.util.Collections.synchronizedMap(
+            new LinkedHashMap<>(64, .75F, true) {
+                @Override protected boolean removeEldestEntry(Map.Entry<String, Boolean> entry) {
+                    return size() > 64;
+                }
+            });
 
     /** A null expected identity is for manifests predating wallpaperIdentity. */
     public static ValidatedImage validateImage(Path image, String expectedIdentity) throws IOException {
@@ -345,7 +399,10 @@ public final class WallpaperStore {
         if (expectedIdentity != null && !identity.equals(expectedIdentity)) {
             throw new IOException("Preset wallpaper identity mismatch: " + image);
         }
-        if (!decodesPixels(bytes)) throw new IOException("Cannot decode preset wallpaper: " + image);
+        if (VALID_PRESETS.get(identity) == null) {
+            if (!decodesPixels(bytes)) throw new IOException("Cannot decode preset wallpaper: " + image);
+            VALID_PRESETS.put(identity, Boolean.TRUE);
+        }
         String name = image.getFileName().toString();
         return new ValidatedImage(bytes, name.substring(name.lastIndexOf('.')).toLowerCase(Locale.ROOT), identity);
     }
@@ -353,8 +410,13 @@ public final class WallpaperStore {
     /** Commit only the validated bytes. A missing snapshot is never a request to clear the wallpaper. */
     public static synchronized boolean replaceValidatedWithConfig(ValidatedImage image,
             WallpaperComposition composition, BooleanSupplier commitConfig) {
-        return image != null && replace(image.bytes, image.extension, null, composition, commitConfig, null,
-                image.identity) != Outcome.FAILED;
+        boolean installed = image != null && replace(image.bytes, image.extension, null, composition, commitConfig, null,
+                image.identity, image.staged) != Outcome.FAILED;
+        if (installed && image.raster != null && image.identity.equals(active.identity())) {
+            WallpaperImage.offer(active.revision(), image.raster);
+            image.raster = null;
+        }
+        return installed;
     }
 
     /** Reads and validates an image selected for composition before the editor decodes it. */
@@ -390,6 +452,11 @@ public final class WallpaperStore {
 
     private static Outcome replace(byte[] bytes, String extension, String generatedId, WallpaperComposition composition,
                                    BooleanSupplier commitConfig, Prepared prepared, String identity) {
+        return replace(bytes, extension, generatedId, composition, commitConfig, prepared, identity, null);
+    }
+
+    private static Outcome replace(byte[] bytes, String extension, String generatedId, WallpaperComposition composition,
+                                   BooleanSupplier commitConfig, Prepared prepared, String identity, Path incoming) {
         Path stage = prepared == null ? null : prepared.stage();
         boolean clearing = bytes == null && prepared == null;
         var installed = new ArrayList<Path>();
@@ -431,7 +498,13 @@ public final class WallpaperStore {
                 Path stagedMarker = stage.resolve("marker");
                 Path stagedBinding = stage.resolve("binding");
                 Path stagedCrop = stage.resolve("crop");
-                if (bytes != null) {
+                if (incoming != null) {
+                    if (!dir.equals(incoming.getParent()) || !checkReplaceable(incoming)) return Outcome.FAILED;
+                    moveIntoPlace(incoming, stagedImage);
+                    if (!matchesValidated(stagedImage, bytes)) {
+                        throw new IOException("Prepared wallpaper was modified");
+                    }
+                } else if (bytes != null) {
                     Files.write(stagedImage, bytes);
                     if (identity == null) identity = digest(bytes);
                 }
@@ -587,6 +660,21 @@ public final class WallpaperStore {
         byte[] bytes = readBounded(image);
         if (!decodesPixels(bytes)) throw new IOException("Cannot decode wallpaper pixels: " + image);
         return bytes;
+    }
+
+    /** Compare to the already validated in-memory bytes without a second image-sized allocation. */
+    static boolean matchesValidated(Path path, byte[] expected) throws IOException {
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) return false;
+        try (var input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+            byte[] block = new byte[Math.min(65536, expected.length)];
+            for (int offset = 0; offset < expected.length; ) {
+                int length = Math.min(block.length, expected.length - offset);
+                if (input.readNBytes(block, 0, length) != length
+                        || !java.util.Arrays.equals(block, 0, length, expected, offset, offset + length)) return false;
+                offset += length;
+            }
+            return input.read() == -1;
+        }
     }
 
     private static byte[] readBounded(Path image, LinkOption... options) throws IOException {

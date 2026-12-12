@@ -509,6 +509,8 @@
   "atomchat.settings.group.chat.experimental": "Experimental content",
   "atomchat.settings.experimental.markdown": "Markdown mode",
   "atomchat.settings.experimental.markdown.desc": "Display Markdown formatting in chat messages without changing their original text",
+  "atomchat.settings.experimental.system_font": "Use system font",
+  "atomchat.settings.experimental.system_font.desc": "Prefer the system font and fall back to bundled Noto if unavailable",
   "atomchat.settings.experimental.enabled": "New Year fireworks",
   "atomchat.settings.experimental.enabled.desc": "Play fireworks for “happy new year” in chat when interface animations are on",
   "atomchat.settings.wallpaper.current": "Current wallpaper",

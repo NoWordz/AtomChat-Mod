@@ -11,7 +11,6 @@ import com.atom.chat.wallpaper.WallpaperImage;
 import com.atom.chat.wallpaper.WallpaperStore;
 import com.atom.lib.design.atomchat.SkiaDraw;
 import com.atom.lib.design.atomchat.UiTokens;
-import io.github.humbleui.skija.Bitmap;
 import io.github.humbleui.skija.Canvas;
 import io.github.humbleui.skija.ClipMode;
 import io.github.humbleui.skija.Image;
@@ -30,12 +29,16 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
-/** One per screen. Only the outgoing panel's owned raster pixels survive the paint callback. */
+/** One per screen. The outgoing snapshot belongs to the same render context until reset. */
 public final class ThemeReveal implements AutoCloseable {
     static final long DURATION_NS = 320_000_000L;
     static final long DECODE_TIMEOUT_NS = 2_000_000_000L;
 
-    private record Selection(float x, float y, BooleanSupplier apply) {}
+    private record Selection(float x, float y, BooleanSupplier apply,
+                             AppearancePresetStore.Selection preparation, java.util.concurrent.Executor client) {
+        boolean ready() { return preparation == null || preparation.ready(); }
+        void cancel() { if (preparation != null) preparation.cancel(); }
+    }
     public record Frame(UiLayout.Rect panel, float density, float corner, float cx, float cy, float radius) {}
     private final UnaryOperator<UiLayout.Rect> toScreen;
     private Selection pending;
@@ -45,6 +48,11 @@ public final class ThemeReveal implements AutoCloseable {
     private int oldColor;
     private long waitingSince, started;
     private boolean running;
+    private boolean deferred;
+    private boolean capturing;
+
+    /** The outgoing picture is replayed to a private surface, even on OpenGL. */
+    public boolean capturing() { return capturing; }
 
     public ThemeReveal(UnaryOperator<UiLayout.Rect> toScreen) {
         this.toScreen = toScreen;
@@ -74,6 +82,33 @@ public final class ThemeReveal implements AutoCloseable {
 
     /** Resolve the card at release. Only the latest choice before a paint needs a capture. */
     public void select(UiLayout.Rect card, BooleanSupplier apply) {
+        AppearancePresetStore.supersede();
+        select(card, apply, null, null);
+    }
+
+    public void selectPreset(UiLayout.Rect card, String id, java.util.function.Consumer<Boolean> feedback,
+                             java.util.concurrent.Executor client) {
+        var store = AppearancePresetStore.get();
+        if (card == null || !Animations.enabled()) {
+            select(null, () -> {
+                boolean ok = store.apply(id, AtomChatConfig.get()).ok();
+                feedback.accept(ok);
+                return ok;
+            });
+            return;
+        }
+        var prepared = store.prepareSelection(id);
+        select(card, () -> {
+            boolean ok = prepared.commit();
+            feedback.accept(ok);
+            return ok;
+        }, prepared, client);
+    }
+
+    private void select(UiLayout.Rect card, BooleanSupplier apply, AppearancePresetStore.Selection preparation,
+                        java.util.concurrent.Executor client) {
+        if (pending != null) pending.cancel();
+        deferred = false;
         if (!Animations.enabled() || card == null) {
             clear();
             pending = null;
@@ -81,18 +116,26 @@ public final class ThemeReveal implements AutoCloseable {
             return;
         }
         var painted = toScreen.apply(card);
-        pending = new Selection(painted.x() + painted.w() / 2, painted.y() + painted.h() / 2, apply);
+        pending = new Selection(painted.x() + painted.w() / 2, painted.y() + painted.h() / 2, apply, preparation, client);
     }
 
     public boolean active() { return previous != null; }
-    public boolean painting() { return active() || pending != null; }
+    /** Latch readiness once, before any layout or shadow decision, never partway through a frame. */
+    public void beginFrame() { deferred = pending != null && !pending.ready(); }
+    public boolean painting() { return active() || (pending != null && !deferred); }
     public Frame frame() { return frame; }
 
     public void advance(long now, UiLayout.Rect target, float density) {
-        if (!active() || pending != null) return;
+        if (!active() || (pending != null && !deferred)) return;
         var path = WallpaperStore.current();
         boolean ready = running || path == null || WallpaperImage.current(path) != null;
-        advance(now, target, density, UiTokens.panelRadius(AtomChatAppearance.theme()), ready);
+        // The settled screen snaps both edges, not the width itself. Animating to the raw
+        // rectangle makes an unchanged panel drift by fractions of a pixel for 320 ms.
+        float left = Math.round(target.x() * density) / density;
+        float top = Math.round(target.y() * density) / density;
+        var snapped = new UiLayout.Rect(left, top, Math.round(target.right() * density) / density - left,
+                Math.round(target.bottom() * density) / density - top);
+        advance(now, snapped, density, UiTokens.panelRadius(AtomChatAppearance.theme()), ready);
     }
 
     // Interpolate in physical space. Zoom and panel size are independent axes, even when docked.
@@ -122,14 +165,18 @@ public final class ThemeReveal implements AutoCloseable {
         float d = from.density() + (density - from.density()) * p;
         float a = (1 - p) * from.density() / d, b = p * density / d;
         var old = from.panel();
-        var panel = new UiLayout.Rect(old.x() * a + target.x() * b, old.y() * a + target.y() * b,
+        // Exact stationary geometry also keeps the glass and shadow cache keys stable.
+        var panel = old.equals(target) && from.density() == density ? target :
+                new UiLayout.Rect(old.x() * a + target.x() * b, old.y() * a + target.y() * b,
                 old.w() * a + target.w() * b, old.h() * a + target.h() * b);
         float x = from.cx() * from.density() / d, y = from.cy() * from.density() / d;
         // A shrinking panel must never reverse the expanding circle. Measure the final
         // far corner in pixels and keep the point of origin fixed on the screen.
         float farX = Math.max(Math.abs(target.x() * density - x * d), Math.abs(target.right() * density - x * d));
         float farY = Math.max(Math.abs(target.y() * density - y * d), Math.abs(target.bottom() * density - y * d));
-        frame = new Frame(panel, d, from.corner() * a + corner * b, x, y,
+        float currentCorner = from.corner() == corner && from.density() == density
+                ? corner : from.corner() * a + corner * b;
+        frame = new Frame(panel, d, currentCorner, x, y,
                 (float) Math.hypot(farX, farY) * p / d);
     }
 
@@ -162,11 +209,12 @@ public final class ThemeReveal implements AutoCloseable {
     /** Called only from the settled panel path, before screen-owned banners and dialogs. */
     public void paint(Canvas canvas, Surface target, UiLayout.Rect panel, float density, Consumer<Canvas> live) {
         float corner = frame == null ? UiTokens.panelRadius(AtomChatAppearance.theme()) : frame.corner();
-        SoftShadow.drawPanel(canvas, panel.x(), panel.y(), panel.w(), panel.h(), corner);
+        SoftShadow.drawPanel(canvas, panel.x(), panel.y(), panel.w(), panel.h(), corner,
+                frame != null && from.panel().equals(panel) && from.corner() == corner && from.density() == density);
         int save = canvas.save();
         try {
             canvas.clipRRect(RRect.makeXYWH(panel.x(), panel.y(), panel.w(), panel.h(), corner), true);
-            if (pending == null) {
+            if (pending == null || deferred) {
                 composite(canvas, panel, corner, live);
                 return;
             }
@@ -180,7 +228,12 @@ public final class ThemeReveal implements AutoCloseable {
             try (var recorder = new PictureRecorder()) {
                 var recording = recorder.beginRecording(Rect.makeWH(target.getWidth(), target.getHeight()));
                 recording.scale(density, density);
-                composite(recording, panel, corner, live);
+                capturing = true;
+                try {
+                    composite(recording, panel, corner, live);
+                } finally {
+                    capturing = false;
+                }
                 try (var picture = recorder.finishRecordingAsPicture()) {
                     frozen = freeze(picture, target, panel, density);
                     if (frozen == null) {
@@ -220,20 +273,17 @@ public final class ThemeReveal implements AutoCloseable {
     private static Image freeze(Picture picture, Surface target, UiLayout.Rect panel, float density) {
         int width = Math.max(1, Math.round(panel.w() * density));
         int height = Math.max(1, Math.round(panel.h() * density));
-        // The glass pass can contain GPU-only images. Flatten on a private compatible surface
-        // and read its pixels once, never the game's framebuffer or its alpha channel.
-        try (Surface layer = target.makeSurface(ImageInfo.makeN32Premul(width, height));
-             Bitmap bitmap = new Bitmap()) {
-            if (layer == null || !bitmap.allocN32Pixels(width, height)) {
+        // An immutable snapshot retains the private layer, not the bridge surface. Do not drain
+        // the GPU queue for a readback only to upload the same pixels again next frame.
+        try (Surface layer = target.makeSurface(ImageInfo.makeN32Premul(width, height))) {
+            if (layer == null) {
                 throw new IllegalStateException("Cannot allocate outgoing theme layer");
             }
             Canvas offscreen = layer.getCanvas();
             offscreen.clear(0);
             offscreen.translate(-panel.x() * density, -panel.y() * density);
             picture.playback(offscreen);
-            if (!layer.readPixels(bitmap, 0, 0)) throw new IllegalStateException("Cannot read outgoing theme layer");
-            bitmap.setImmutable();
-            return Image.makeFromBitmap(bitmap);
+            return layer.makeImageSnapshot();
         } catch (RuntimeException | LinkageError failure) {
             AtomChat.LOGGER.warn(AtomChatLog.message("render", "Could not capture theme transition, applying directly"), failure);
             return null;
@@ -260,6 +310,8 @@ public final class ThemeReveal implements AutoCloseable {
         } finally {
             canvas.restoreToCount(save);
         }
+        // While the new wallpaper is in flight the old snapshot covers every pixel.
+        if (r <= 0) return;
         save = canvas.save();
         try {
             canvas.clipRRect(circle, true);
@@ -286,6 +338,9 @@ public final class ThemeReveal implements AutoCloseable {
         }
     }
 
+    /** Retain an accepted but unpainted selection if the graphics context changes. */
+    public void resetContext() { clear(); }
+
     private void clear() {
         if (previous != null) previous.close();
         previous = null;
@@ -298,6 +353,8 @@ public final class ThemeReveal implements AutoCloseable {
         Selection choice = pending;
         pending = null;
         clear();
-        if (choice != null) choice.apply().getAsBoolean();
+        if (choice == null) return;
+        if (choice.ready()) choice.apply().getAsBoolean();
+        else choice.preparation().onReady(choice.apply()::getAsBoolean, choice.client());
     }
 }

@@ -13,6 +13,65 @@ class CardBackdropTest {
     private static final UiLayout.Rect PANEL = new UiLayout.Rect(0, 0, 180, 120);
     private static final Rect BOUNDS = Rect.makeWH(180, 120);
 
+    @Test void wallpaperGlassReusesOnlyMatchingImmutableInputs() throws Exception {
+        var config = new AtomChatConfig();
+        config.graphicsQuality = GraphicsQuality.ULTRA;
+        config.cardBlurStrength = 1F;
+        config.panelOpacity = 1F;
+        var field = CardBackdrop.WallpaperCache.class.getDeclaredField("blurred");
+        field.setAccessible(true);
+        try (var cache = new CardBackdrop.WallpaperCache();
+             var source = Surface.makeRasterN32Premul(180,120);
+             var target = Surface.makeRasterN32Premul(180,120);
+             var ink = new Paint().setColor(0xFFFF7210)) {
+            source.getCanvas().clear(0xFF112233);
+            source.getCanvas().drawRect(Rect.makeWH(80,120), ink);
+            try (var wallpaper = source.makeImageSnapshot()) {
+                var canvas = target.getCanvas();
+                for (int step=0; step<6; step++) {
+                    if (step==2) config.cardBlurStrength = 2F;
+                    if (step==3) config.panelOpacity = .65F;
+                    if (step==4) canvas.translate(3F, 1F);
+                    if (step==5) config.panelBgColor ^= 0x00FFFFFF;
+                    Object previous = field.get(cache);
+                    canvas.clear(0xFF435867);
+                    try (var pass = CardBackdrop.begin(target,canvas,PANEL,null,wallpaper,config,false,null)) {
+                        CardBackdrop.draw(canvas,7,8,140,95,12);
+                    }
+                    byte[] direct = pixels(target);
+                    canvas.clear(0xFF435867);
+                    try (var pass = CardBackdrop.begin(target,canvas,PANEL,null,wallpaper,config,false,cache)) {
+                        CardBackdrop.draw(canvas,7,8,140,95,12);
+                    }
+                    assertArrayEquals(direct,pixels(target));
+                    assertNotNull(field.get(cache));
+                    if(step==1) assertSame(previous,field.get(cache));
+                    else assertNotSame(previous,field.get(cache));
+                }
+                CardBackdrop layer;
+                try (var pass = CardBackdrop.begin(target, canvas, PANEL, null, wallpaper, config, false, cache)) {
+                    layer = pass;
+                }
+                for (boolean main : new boolean[]{true, false, true, false}) {
+                    canvas.clear(0x60435867);
+                    try (var pass = CardBackdrop.begin(target, canvas, PANEL, null, wallpaper, config, main, null)) {
+                        CardBackdrop.draw(canvas, 7, 8, 140, 95, 12, .63F);
+                    }
+                    byte[] direct = pixels(target);
+                    canvas.clear(0x60435867);
+                    try (var pass = CardBackdrop.begin(target, canvas, PANEL, null, wallpaper, config, main, cache)) {
+                        if (main) assertNotSame(layer, pass);
+                        else assertSame(layer, pass);
+                        CardBackdrop.draw(canvas, 7, 8, 140, 95, 12, .63F);
+                    }
+                    assertArrayEquals(direct, pixels(target));
+                }
+                cache.close();
+                assertNull(field.get(cache));
+            }
+        }
+    }
+
     @Test void wallpaperOpacityDarkensTheImageRegardlessOfTheHostBackground() {
         try (var source = Surface.makeRasterN32Premul(180, 120);
              var result = Surface.makeRasterN32Premul(180, 120)) {

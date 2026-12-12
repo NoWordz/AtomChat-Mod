@@ -43,6 +43,8 @@ public final class FirstOpenWarmup {
     /** Minimum gap between two emoji warmup polls, so a busy chat cannot thrash the list. */
     private static final long EMOJI_POLL_INTERVAL_NANOS = 2_000_000_000L;
 
+    private static final java.util.concurrent.Executor EMOJI_WORKER =
+            com.atom.chat.util.ColdWorker.serial("AtomChat-EmojiPrewarm");
     private static final AtomicBoolean FONT_STARTED = new AtomicBoolean();
     private static final AtomicBoolean EMOJI_RUNNING = new AtomicBoolean();
     private static final AtomicBoolean GL_PENDING = new AtomicBoolean();
@@ -66,8 +68,12 @@ public final class FirstOpenWarmup {
      * from client init; safe to call again (no-op).
      */
     public static void prewarmFontsAsync() {
-        if (!SkiaSupport.available() || !claimFontPrewarm()) {
+        if (FONT_STARTED.get() || !SkiaSupport.available() || !claimFontPrewarm()) {
             return;
+        }
+        // Registry parsing does not depend on fonts or native glyph rasterization.
+        if (AtomChatConfig.get().enabled) {
+            startColdThread("AtomChat-SettingsPrewarm", SettingsContractResources::approved);
         }
         startColdThread("AtomChat-FontPrewarm", () -> {
             long started = System.nanoTime();
@@ -80,8 +86,6 @@ public final class FirstOpenWarmup {
                 }
                 if (AtomChatConfig.get().enabled) {
                     prewarmPickerGlyphs();
-                    // The packaged registry is pure data and shared by the first settings pages.
-                    SettingsContractResources.approved();
                 }
             } catch (Throwable ignored) {
                 // SkiaSupport reports unavailable natives. The draw path can build
@@ -139,11 +143,10 @@ public final class FirstOpenWarmup {
      */
     public static boolean pollEmojiPrewarm(long generation,
                                            java.util.function.Supplier<List<String>> texts) {
+        if (generation == emojiGeneration && FONT_STARTED.get()) return false;
         if (!SkiaSupport.available()) return false;
         prewarmFontsAsync();
-        if (generation == emojiGeneration) {
-            return false;
-        }
+        if (generation == emojiGeneration) return false;
         long now = System.nanoTime();
         long last = lastEmojiPollNanos;
         if (now - last < EMOJI_POLL_INTERVAL_NANOS) {
@@ -169,32 +172,27 @@ public final class FirstOpenWarmup {
             FirstOpenBudget.setPrewarmEmoji(0L);
             return false;
         }
-        List<EmojiPrewarmSpec> specs = EmojiPrewarmScanner.collect(current,
-                new float[]{UiTokens.FONT_BODY, UiTokens.FONT_QUOTE, UiTokens.FONT_EMOJI},
-                emojiColors());
-        if (specs.size() > MAX_EMOJI_SPECS) {
-            specs = specs.subList(0, MAX_EMOJI_SPECS);
-        }
-        if (specs.isEmpty()) {
-            emojiGeneration = generation;
-            lastEmojiPollNanos = now;
-            EMOJI_RUNNING.set(false);
-            FirstOpenBudget.setPrewarmEmoji(0L);
-            return false;
-        }
+        // Read game-owned state once. Only immutable strings and private arrays cross threads.
+        var snapshot = new java.util.ArrayList<>(current);
+        float[] sizes = {UiTokens.FONT_BODY, UiTokens.FONT_QUOTE, UiTokens.FONT_EMOJI};
+        int[] colors = emojiColors();
         emojiGeneration = generation;
         lastEmojiPollNanos = now;
-        final List<EmojiPrewarmSpec> work = specs;
-        startColdThread("AtomChat-EmojiPrewarm", () -> {
+        EMOJI_WORKER.execute(() -> {
             long started = System.nanoTime();
             try {
+                if (generation != emojiGeneration) return;
+                var specs = EmojiPrewarmScanner.collect(snapshot, sizes, colors);
+                if (specs.isEmpty()) return;
                 fontReady.await(10L, TimeUnit.SECONDS);
-                SkiaFontRenderer.prewarmEmojiGlyphs(work);
+                if (generation != emojiGeneration) return;
+                SkiaFontRenderer.prewarmEmojiGlyphs(specs.size() <= MAX_EMOJI_SPECS
+                        ? specs : specs.subList(0, MAX_EMOJI_SPECS));
             } catch (Throwable ignored) {
                 // Best effort: a failed warmup only means the old cold path pays.
             } finally {
                 FirstOpenBudget.setPrewarmEmoji(System.nanoTime() - started);
-                EMOJI_RUNNING.set(false);
+                if (emojiGeneration == generation) EMOJI_RUNNING.set(false);
             }
         });
         return true;

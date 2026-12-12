@@ -73,7 +73,9 @@ final class PortalDialog {
         try {
             if (subscription == 0 || watcher == 0) throw new IllegalStateException("Cannot monitor portal");
             var error = new PointerByReference();
-            Pointer parameters = check(G.g_variant_parse(null, parameters(owner, token, r), null, null, error), error);
+            var focus = SwayPickerFocus.before(owner, r.title());
+            String title = focus == null ? r.title() : focus.title();
+            Pointer parameters = check(G.g_variant_parse(null, parameters(owner, token, r, title), null, null, error), error);
             Pointer reply = check(G.g_dbus_connection_call_sync(bus, DESKTOP, OBJECT,
                     "org.freedesktop.portal.FileChooser", r.save() ? "SaveFile" : "OpenFile",
                     parameters, null, 0, -1, null, error), error);
@@ -85,12 +87,14 @@ final class PortalDialog {
             } finally {
                 G.g_variant_unref(reply);
             }
+            if (focus != null) focus.opened(result, PortalDialog::gtkProcess);
             while (!result.isDone()) {
                 if (G.g_dbus_connection_is_closed(bus)) throw new IllegalStateException("Session bus closed");
                 G.g_main_context_iteration(context, true);
             }
             return result.join();
         } finally {
+            result.cancel(false);
             if (subscription != 0) G.g_dbus_connection_signal_unsubscribe(bus, subscription);
             if (watcher != 0) G.g_dbus_connection_signal_unsubscribe(bus, watcher);
             Reference.reachabilityFence(response);
@@ -98,11 +102,32 @@ final class PortalDialog {
         }
     }
 
+    private static long gtkProcess() {
+        var error = new PointerByReference();
+        Pointer bus = check(G.g_bus_get_sync(2, null, error), error);
+        try {
+            Pointer name = check(G.g_variant_parse(null, "('org.freedesktop.impl.portal.desktop.gtk',)",
+                    null, null, error), error);
+            Pointer reply = check(G.g_dbus_connection_call_sync(bus, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                    "org.freedesktop.DBus", "GetConnectionUnixProcessID", name, null, 0, 500, null, error), error);
+            try {
+                if (!"(u)".equals(G.g_variant_get_type_string(reply))) return -1;
+                Pointer pid = G.g_variant_get_child_value(reply, 0);
+                try { return Integer.toUnsignedLong(G.g_variant_get_uint32(pid)); }
+                finally { G.g_variant_unref(pid); }
+            } finally { G.g_variant_unref(reply); }
+        } finally { G.g_object_unref(bus); }
+    }
+
     private static String quote(String value) {
         return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'";
     }
 
     static String parameters(String owner, String token, DesktopPicker.Request r) {
+        return parameters(owner, token, r, r.title());
+    }
+
+    private static String parameters(String owner, String token, DesktopPicker.Request r, String title) {
         StringBuilder options = new StringBuilder("{'handle_token': <").append(quote(token))
                 .append(">, 'modal': <true>, 'current_folder': <b'");
         for (byte b : r.directory().getAbsolutePath().getBytes(StandardCharsets.UTF_8)) {
@@ -118,7 +143,7 @@ final class PortalDialog {
             options.append(", 'filters': <[(").append(quote(r.label())).append(", [").append(patterns)
                     .append("])]>");
         }
-        return "(" + quote(owner) + ", " + quote(r.title()) + ", " + options + "})";
+        return "(" + quote(owner) + ", " + quote(title) + ", " + options + "})";
     }
 
     static Path readResponse(Pointer response) {

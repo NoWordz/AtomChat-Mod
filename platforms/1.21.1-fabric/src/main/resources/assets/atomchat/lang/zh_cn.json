@@ -509,6 +509,8 @@
   "atomchat.settings.group.chat.experimental": "实验性内容",
   "atomchat.settings.experimental.markdown": "Markdown 模式",
   "atomchat.settings.experimental.markdown.desc": "在聊天消息中显示 Markdown 格式，保留消息原文",
+  "atomchat.settings.experimental.system_font": "使用系统字体",
+  "atomchat.settings.experimental.system_font.desc": "优先使用系统字体，无法加载时使用内置 Noto 字体",
   "atomchat.settings.experimental.enabled": "新年烟花",
   "atomchat.settings.experimental.enabled.desc": "聊天中出现「新年快乐」时播放烟花，跟随界面动画开关",
   "atomchat.settings.wallpaper.current": "当前壁纸",

@@ -75,6 +75,78 @@ class ThemeRevealSelectionTest {
         assertEquals(save, canvas.getSaveCount());
     }
 
+    @Test void onlyThePrivateSnapshotUsesLayerBlendingOnGl() {
+        try (var reveal = new ThemeReveal(r -> r); var surface = Surface.makeRasterN32Premul(240, 160)) {
+            var canvas = surface.getCanvas();
+            int translucent = 0x80224488;
+            canvas.clear(0);
+            reveal.tint(canvas, PANEL, translucent);
+            int ordinary = pixel(surface, 100, 80);
+            canvas.clear(0);
+            reveal.select(new UiLayout.Rect(20, 60, 40, 40), () -> true);
+            reveal.paint(canvas, surface, PANEL, 1, layer -> {
+                assertNotSame(canvas, layer);
+                assertTrue(reveal.capturing());
+                reveal.tint(layer, PANEL, translucent);
+            });
+            assertFalse(reveal.capturing());
+            assertEquals(ordinary, pixel(surface, 100, 80));
+            long now = System.nanoTime();
+            reveal.advance(now, PANEL, 1);
+            reveal.advance(now + 200_000_000L, PANEL, 1);
+            reveal.paint(canvas, surface, PANEL, 1, layer -> {
+                assertSame(canvas, layer);
+                assertFalse(reveal.capturing());
+                reveal.tint(layer, PANEL, NEW);
+            });
+            assertEquals(NEW, pixel(surface, 40, 80));
+        }
+    }
+
+    @Test void closingDuringPreparationDoesNotJoinAndANewerAppearanceWins() throws Exception {
+        var library = AppearancePresetStore.get();
+        var cfg = AtomChatConfig.get();
+        var file = tmp.resolve("pick.png");
+        try (var source = Surface.makeRasterN32Premul(12, 12);
+             var image = source.makeImageSnapshot(); var bytes = image.encodeToData()) {
+            Files.write(file, bytes.getBytes());
+        }
+        var card = library.saveCurrent(cfg, file).preset();
+        assertNotNull(card);
+        var original = cfg.accentColor;
+        var completion = new java.util.concurrent.LinkedBlockingQueue<Runnable>();
+        var feedback = new java.util.ArrayList<Boolean>();
+        var reveal = new ThemeReveal(r -> r);
+        // Preparation needs directory() on the worker, so it cannot finish before the monitor is released.
+        synchronized (WallpaperStore.class) {
+            reveal.selectPreset(PANEL, card.id(), feedback::add, completion::add);
+            reveal.beginFrame();
+            assertFalse(reveal.painting());
+            assertTimeoutPreemptively(java.time.Duration.ofSeconds(2), reveal::close);
+            assertTrue(feedback.isEmpty());
+            cfg.accentColor ^= 0x00001111;
+        }
+        var callback = completion.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertNotNull(callback);
+        callback.run();
+        assertEquals(java.util.List.of(false), feedback);
+        assertNotEquals(original, cfg.accentColor);
+        assertFalse(WallpaperStore.isSet());
+        var first = library.prepareSelection(card.id());
+        var second = library.prepareSelection(card.id());
+        assertFalse(first.commit());
+        WallpaperStore.clear();
+        assertFalse(second.commit());
+        assertFalse(WallpaperStore.isSet());
+        var last = library.prepareSelection(card.id());
+        assertTrue(last.commit());
+        assertFalse(last.commit());
+        assertTrue(WallpaperStore.isSet());
+        try (var files = Files.list(tmp.resolve("wallpaper"))) {
+            assertTrue(files.noneMatch(path -> path.getFileName().toString().startsWith(".incoming-")));
+        }
+    }
+
     @Test void realStripRejectsDragAndUsesScrolledCardCenterIncludingPageMotion() {
         var page = new SettingsSectionPage();
         var layout = UiLayout.ofDetail(10, 10, 520, 900);

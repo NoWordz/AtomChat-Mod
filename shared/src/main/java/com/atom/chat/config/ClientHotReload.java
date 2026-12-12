@@ -30,6 +30,10 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class ClientHotReload {
     private static volatile ClientHotReload active;
     private final Executor client;
+    private final java.util.function.BooleanSupplier nativeReady;
+    private volatile boolean resourcesReady;
+    private boolean systemFont;
+    private boolean presetsChangedWhileWaiting;
     private final Path settings = Platform.configDir().resolve("atomchat/atomchat-client.json");
     private final Path rules = settings.resolveSibling("card_rules.json");
     private final Path data = CacheDirs.clientDataPath();
@@ -53,19 +57,57 @@ public final class ClientHotReload {
     private Runnable refreshEmotes;
     private Object screen;
 
-    private ClientHotReload(Executor client) {
+    private ClientHotReload(Executor client, java.util.function.BooleanSupplier nativeReady) {
+        this.nativeReady = nativeReady;
+        systemFont = AtomChatConfig.systemFontActive();
         this.client = client;
         watcher = new ConfigFileWatcher("ClientConfig", List.of(settings, rules, data, presets,
                 wallpaper, avatar, banner, emotes), this::changed);
     }
 
     public static void start(Executor client) {
+        start(client, com.atom.chat.render.SkiaSupport::available);
+    }
+
+    static void start(Executor client, java.util.function.BooleanSupplier nativeReady) {
         stop();
         ClientConfigSync.start();
-        active = new ClientHotReload(client);
+        active = new ClientHotReload(client, nativeReady);
         AvatarStore.watch(active.avatar);
-        active.reloadProfileImage(true);
-        active.reloadProfileImage(false);
+        pollResources();
+    }
+
+    /** Called on the client thread at startup and on every tick, including after a native retry. */
+    public static void pollResources() {
+        var self = active;
+        if (self == null) return;
+        if (!self.resourcesReady) {
+            if (!self.nativeReady.getAsBoolean()) return;
+            self.startResources();
+        }
+        boolean system = AtomChatConfig.systemFontActive();
+        if (self.systemFont != system) {
+            self.systemFont = system;
+            com.atom.chat.render.NativeFontRenderer.invalidate();
+        }
+    }
+
+    private synchronized void startResources() {
+        if (resourcesReady || active != this) return;
+        AppearancePresetStore.get().refresh();
+        WallpaperStore.refresh();
+        reloadProfileImage(true);
+        reloadProfileImage(false);
+        resourcesReady = true;
+        if (presetsChangedWhileWaiting) {
+            long number = scanNumber.incrementAndGet();
+            images.execute(() -> scan(number, null));
+        }
+    }
+
+    private synchronized boolean canDecode(boolean presetsChanged) {
+        if (!resourcesReady) presetsChangedWhileWaiting |= presetsChanged;
+        return resourcesReady && active == this;
     }
 
     public static void stop() {
@@ -136,7 +178,9 @@ public final class ClientHotReload {
             });
         }
         if (includes(paths, rules)) CardRuleEngine.reload();
-        if (includes(paths, presets)) scan(scanNumber.incrementAndGet(), null);
+        boolean presetsChanged = includes(paths, presets);
+        if (!canDecode(presetsChanged)) return;
+        if (presetsChanged) scan(scanNumber.incrementAndGet(), null);
         if (includes(paths, wallpaper)) WallpaperStore.refresh();
         if (includes(paths, avatar)) reloadProfileImage(true);
         if (includes(paths, banner)) reloadProfileImage(false);

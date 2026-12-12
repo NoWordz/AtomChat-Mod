@@ -1814,6 +1814,8 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
     private final com.atom.chat.ui.BottomChromeTransition bottomChrome = new com.atom.chat.ui.BottomChromeTransition();
     private Boolean navigationComposerFocus;
     private float pointerGuiX, pointerGuiY;
+    private final com.atom.chat.render.CardBackdrop.WallpaperCache wallpaperGlass =
+            new com.atom.chat.render.CardBackdrop.WallpaperCache();
     private long animationContextId;
     private Object animationWorld;
 
@@ -2483,8 +2485,11 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
             return;
         }
         if (animationWorld != minecraft.level) {
+            wallpaperGlass.close();
+            themeReveal.resetContext();
             composite.reset(); bottomChrome.reset(); animationWorld = minecraft.level;
         }
+        themeReveal.beginFrame();
         if (themeReveal.painting()) {
             if (closing || topPage() != AppPage.SETTINGS_SECTION || !Animations.enabled()) {
                 themeReveal.close();
@@ -2896,6 +2901,8 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
 
     private void syncAnimationContext(long contextId) {
         if (animationContextId != contextId) {
+            wallpaperGlass.close();
+            themeReveal.resetContext();
             composite.reset(); bottomChrome.reset(); animationContextId = contextId;
         }
     }
@@ -3117,6 +3124,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         if(!tutorial.suspended())AtomChatState.save(navStack.snapshot());
         uninstallDropCallback();
         // Give back the GPU texture the panel blur was sampling.
+        wallpaperGlass.close();
         graphics.releaseWorldSnapshot();
         messageListView.dispose();
         // Natives the screen owns: the emote grid's decoded cells and pack
@@ -3199,9 +3207,11 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
             themeReveal.tint(backdropCanvas, panel, tint);
         }
 
-        try (var cardBackdrop = target == null || !AtomChatConfig.get().needsSeparateCardBlur(blurDrawnThisFrame)
+        boolean separateGlass = target != null && AtomChatConfig.get().needsSeparateCardBlur(blurDrawnThisFrame);
+        if (!separateGlass) wallpaperGlass.close();
+        try (var cardBackdrop = !separateGlass
                 ? null : com.atom.chat.render.CardBackdrop.begin(
-                target, canvas, panel, worldSnapshot, wallpaper, AtomChatConfig.get(), mainTarget)) {
+                target, canvas, panel, worldSnapshot, wallpaper, AtomChatConfig.get(), mainTarget && !themeReveal.capturing(), wallpaperGlass)) {
             ShellHeader.drawBackdrop(canvas, layout.header, settledPanel);
 
             float vmx = toVirtualX(mouseX);

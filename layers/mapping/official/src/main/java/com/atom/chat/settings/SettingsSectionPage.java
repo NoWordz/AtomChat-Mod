@@ -1149,7 +1149,7 @@ public final class SettingsSectionPage {
                 addGroup(rows, "atomchat.settings.group.chat.fun",
                         () -> addSwitches(rows, SettingsSection.CHAT, "fun_effects"));
                 addGroup(rows, "atomchat.settings.group.chat.experimental",
-                        () -> addSwitches(rows, SettingsSection.CHAT, "experimental_effects", "markdown_mode"));
+                        () -> addSwitches(rows, SettingsSection.CHAT, "experimental_effects", "markdown_mode", "system_font"));
             }
             default -> {
                 addSwitches(rows, SettingsSection.CHAT, "enabled");
@@ -2350,6 +2350,11 @@ public final class SettingsSectionPage {
 
     public ThemeReveal connectThemeReveal(java.util.function.UnaryOperator<UiLayout.Rect> toScreen) {
         return themeReveal = new ThemeReveal(toScreen);
+    }
+
+    void applyPreset(String id, java.util.concurrent.Executor client, java.util.function.Consumer<Boolean> feedback) {
+        if (themeReveal == null) feedback.accept(AppearancePresetStore.get().apply(id, AtomChatConfig.get()).ok());
+        else themeReveal.selectPreset(selectedThemeCard, id, feedback, client);
     }
 
     void applyTheme(java.util.function.BooleanSupplier apply) {

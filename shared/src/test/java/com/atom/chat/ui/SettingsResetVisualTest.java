@@ -39,6 +39,7 @@ class SettingsResetVisualTest {
                 public UiLayout.Rect headerRect(){return layout.header;}
                 public UiLayout.Rect pushedHeaderRect(){return layout.header;}
                 public float frameDt(){return 16;}
+                public java.time.LocalTime time(){return java.time.LocalTime.of(12,34);}
                 public int textPrimary(){return cfg.textPrimaryColor;}
             });
             var action=new ShellHeader.HeaderAction(chrome.adjacentButton(),1,EditorActionIcons.RESTORE,cfg.textPrimaryColor);

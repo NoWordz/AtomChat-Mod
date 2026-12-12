@@ -24,6 +24,66 @@ public final class CardBackdrop implements AutoCloseable {
     private static RuntimeEffect worldRgb;
     private static Blender preserveTargetAlpha;
 
+    // A single screen-owned texture. The source is immutable, unlike the world capture or a
+    // procedural placeholder. Drop it with the screen, world or borrowed context identity.
+    public static final class WallpaperCache implements AutoCloseable {
+        private Image source, blurred;
+        // GL main passes preserve framebuffer alpha. Vulkan and offscreen layers use src-over.
+        // Never carry the GL blender into a private layer, even within the same transition.
+        private CardBackdrop glMain, layer;
+
+        private CardBackdrop pass(boolean mainTarget) {
+            if (mainTarget) {
+                if (glMain == null) glMain = new CardBackdrop(blurred, bounds, true, true);
+                return glMain;
+            }
+            if (layer == null) layer = new CardBackdrop(blurred, bounds, false, true);
+            return layer;
+        }
+        private long revision;
+        private UiLayout.Rect panel;
+        private Rect bounds;
+        private com.atom.chat.wallpaper.WallpaperComposition.Frame cropFrame;
+        private float[] matrix;
+        private float opacity, strength;
+        private int color, divisor;
+
+        private boolean matches(Image image, long version, float[] transform, UiLayout.Rect area, Rect crop,
+                                float radius, int sample, AtomChatConfig cfg) {
+            return blurred != null && image == source && version == revision && area.equals(panel)
+                    && bounds.equals(crop) && radius == strength && sample == divisor
+                    && java.util.Objects.equals(cropFrame, com.atom.chat.wallpaper.WallpaperImage.region(image, area.w(), area.h()))
+                    && cfg.panelBgColor == color && cfg.panelOpacity == opacity
+                    && java.util.Arrays.equals(transform, matrix);
+        }
+
+        private void store(Image image, Image result, long version, float[] transform, UiLayout.Rect area,
+                           Rect crop, float radius, int sample, AtomChatConfig cfg) {
+            close();
+            source = image;
+            blurred = result;
+            revision = version;
+            panel = area;
+            cropFrame = com.atom.chat.wallpaper.WallpaperImage.region(image, area.w(), area.h());
+            matrix = transform.clone();
+            bounds = crop;
+            strength = radius;
+            divisor = sample;
+            color = cfg.panelBgColor;
+            opacity = cfg.panelOpacity;
+        }
+
+        @Override public void close() {
+            if (glMain != null) glMain.disposePaints();
+            if (layer != null) layer.disposePaints();
+            glMain = layer = null;
+            if (blurred != null) blurred.close();
+            blurred = null;
+            source = null;
+        }
+    }
+
+    private final boolean borrowed;
     private final Image blurred;
     private final Rect deviceBounds;
     private final Paint sample;
@@ -31,6 +91,11 @@ public final class CardBackdrop implements AutoCloseable {
     private final Rect source;
 
     private CardBackdrop(Image blurred, Rect deviceBounds, boolean mainTarget) {
+        this(blurred, deviceBounds, mainTarget, false);
+    }
+
+    private CardBackdrop(Image blurred, Rect deviceBounds, boolean mainTarget, boolean borrowed) {
+        this.borrowed = borrowed;
         this.blurred = blurred;
         this.deviceBounds = deviceBounds;
         this.sample = blurred == null ? null : new Paint().setBlendMode(BlendMode.SRC_IN);
@@ -80,7 +145,17 @@ public final class CardBackdrop implements AutoCloseable {
 
     public static CardBackdrop begin(Surface target, Canvas canvas, UiLayout.Rect panel,
                                      Image world, Image wallpaper, AtomChatConfig config, boolean mainTarget) {
+        return begin(target, canvas, panel, world, wallpaper, config, mainTarget, null);
+    }
+
+    public static CardBackdrop begin(Surface target, Canvas canvas, UiLayout.Rect panel, Image world,
+                                     Image wallpaper, AtomChatConfig config, boolean mainTarget, WallpaperCache cache) {
         float strength = config.effectiveCardBlurStrength();
+        if (cache != null && (strength <= 0 || wallpaper == null
+                || com.atom.chat.wallpaper.WallpaperImage.isDirect(wallpaper))) {
+            cache.close();
+            cache = null;
+        }
         if (strength <= 0F || (world == null && wallpaper == null)) return NONE;
         try {
             if (mainTarget) alphaPreservingBlender();
@@ -101,6 +176,12 @@ public final class CardBackdrop implements AutoCloseable {
             // Preserve the existing half-resolution Ultra path. Balanced can sample a smaller surface
             // because KawaseBlur converts the same device-space radius to the actual per-axis ratio.
             int divisor = KawaseBlur.sampleDivisor(2, strength, config.graphicsQuality);
+            long revision = com.atom.chat.wallpaper.WallpaperStore.revision();
+            if (cache != null && cache.matches(wallpaper, revision, m, panel, bounds, strength, divisor, config)) {
+                CardBackdrop frame = cache.pass(mainTarget);
+                FRAME.set(frame);
+                return frame;
+            }
             int w = KawaseBlur.sampleSize(right - left, divisor);
             int h = KawaseBlur.sampleSize(bottom - top, divisor);
             try (Surface source = target.makeSurface(w, h);
@@ -116,7 +197,9 @@ public final class CardBackdrop implements AutoCloseable {
                 } else {
                     drawWorld(input, world, bounds, config);
                 }
-                CardBackdrop frame = new CardBackdrop(KawaseBlur.blur(source, result, bounds, strength), bounds, mainTarget);
+                Image image = KawaseBlur.blur(source, result, bounds, strength);
+                if (cache != null) cache.store(wallpaper, image, revision, m, panel, bounds, strength, divisor, config);
+                CardBackdrop frame = cache == null ? new CardBackdrop(image, bounds, mainTarget) : cache.pass(mainTarget);
                 FRAME.set(frame);
                 return frame;
             }
@@ -345,9 +428,15 @@ public final class CardBackdrop implements AutoCloseable {
     @Override public void close() {
         if (blurred == null) return;
         FRAME.remove();
+        if (!borrowed) {
+            disposePaints();
+            blurred.close();
+        }
+    }
+
+    private void disposePaints() {
         composite.close();
         sample.close();
-        blurred.close();
     }
 
     @FunctionalInterface

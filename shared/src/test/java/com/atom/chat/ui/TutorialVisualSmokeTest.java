@@ -95,16 +95,22 @@ class TutorialVisualSmokeTest {
             }
             java.util.function.Function<String,String> tr=key->copy.has(key)?copy.get(key).getAsString():key;
             var guide=TutorialGuide.build(page,tr);
+            long sceneTime=System.currentTimeMillis()+3000;
             for(var section:new SettingsSection[]{SettingsSection.APPEARANCE,SettingsSection.CHAT}) {
                 var entry=guide.stream().filter(e->e.section()==section&&e.chip()==1).findFirst().orElseThrow();
                 var session=new TutorialSession();session.itinerary(guide);session.start();
                 while(session.entry()!=entry)session.next();
                 page.selectChip(section,entry.chip());
+                // selectChip uses the live clock. Keep its entrance on the same timeline as all 32 frames,
+                // even when the preceding scene took several seconds to encode.
+                page.markEntered(sceneTime-3000);
                 var layout=UiLayout.ofDetail(40,40,600,1000);var scroll=new ScrollController();
                 page.tutorialAnchor(section,entry.row(),layout,scroll);
                 try(var surface=Surface.makeRasterN32Premul(1600,1080)) {
                     var canvas=surface.getCanvas();canvas.clear(0xFF718092);int saves=canvas.getSaveCount();
-                    long start=System.currentTimeMillis();
+                    // Let the initial frame reach the same capped dt regardless of locale and font warmup.
+                    long start=sceneTime;
+                    sceneTime+=1000;
                     for(int frame=0;frame<32;frame++) {
                         canvas.clear(0xFF718092);
                         SoftShadow.drawPanel(canvas,40,40,600,1000,UiTokens.panelRadius());

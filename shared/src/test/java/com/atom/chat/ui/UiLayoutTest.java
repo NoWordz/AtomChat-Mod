@@ -12,6 +12,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * (alignment, breathing space, no-overlap) gets an assertion here.
  */
 class UiLayoutTest {
+    @Test void recentGeometryDoesNotCrossModeDensityOrComposerBounds() {
+        var base = UiLayout.of(1,2,480,860,0,0,false,false);
+        org.junit.jupiter.api.Assertions.assertSame(base, UiLayout.of(1,2,480,860,0,0,false,false));
+        for (var other : java.util.List.of(UiLayout.ofDetail(1,2,480,860),UiLayout.ofRoot(1,2,480,860),
+                UiLayout.of(1,2,480,860,0,0,true,false),UiLayout.of(1,2,480,860,0,0,false,true),
+                UiLayout.of(1,2,480,860,8,0),UiLayout.of(1,2,480,860,0,8),UiLayout.of(1,2,484,860,0,0))) {
+            org.junit.jupiter.api.Assertions.assertNotSame(base, other);
+        }
+    }
+
     private static final float EPS = 0.01F;
 
     @Test

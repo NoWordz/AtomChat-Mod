@@ -243,6 +243,13 @@ public final class AppearancePresetStore {
         this.dir = dir;
     }
 
+    /** Startup can precede AtomLib native preparation. Never lazily decode from a paint in that interval. */
+    public static synchronized void register(Path dir) {
+        var store = new AppearancePresetStore(dir);
+        store.cache = List.of();
+        shared = store;
+    }
+
     public static synchronized AppearancePresetStore init(Path dir) {
         shared = new AppearancePresetStore(dir);
         shared.refresh();
@@ -338,6 +345,7 @@ public final class AppearancePresetStore {
     }
 
     public synchronized Result apply(String id, AtomChatConfig config) {
+        supersede();
         return apply(id, config, null);
     }
 
@@ -350,6 +358,90 @@ public final class AppearancePresetStore {
         if (preset == null || confirmed != null && !confirmed.equals(preset)) {
             return Result.failure("invalid_preset");
         }
+        return commitSelection(preset, checked, config);
+    }
+
+    private static final java.util.concurrent.atomic.AtomicLong CHOICES = new java.util.concurrent.atomic.AtomicLong();
+
+    /** A later choice also supersedes work detached from a screen that has already closed. */
+    public static void supersede() { CHOICES.incrementAndGet(); }
+
+    private record Before(Snapshot appearance, Parts parts, String selected, long wallpaper) {
+        static Before capture() {
+            var cfg = AtomChatConfig.get();
+            return new Before(Snapshot.capture(cfg, null, true), Parts.capture(cfg),
+                    cfg.selectedAppearancePresetId, WallpaperStore.revision());
+        }
+    }
+
+    private static final java.util.concurrent.Executor PREPARATION =
+            com.atom.chat.util.ColdWorker.serial("AtomChat-PresetIO");
+
+    public final class Selection {
+        private final long number = CHOICES.incrementAndGet();
+        private final Before before = Before.capture();
+        private final Preset selected;
+        private final java.util.concurrent.CompletableFuture<CheckedImage> preparation;
+        private final java.util.concurrent.atomic.AtomicBoolean consumed = new java.util.concurrent.atomic.AtomicBoolean();
+
+        private Selection(String id) {
+            selected = list().stream().filter(item -> item.id().equals(id)).findFirst().orElse(null);
+            preparation = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                if (selected == null || number != CHOICES.get()) return null;
+                var checked = new CheckedImage();
+                Preset loaded = read(dir.resolve(id), id, checked);
+                if (!selected.equals(loaded) || number != CHOICES.get()) return null;
+                try {
+                    if (checked.image != null) checked.image.stage();
+                    return checked;
+                } catch (IOException failure) {
+                    throw new java.io.UncheckedIOException(failure);
+                }
+            }, PREPARATION).exceptionally(failure -> {
+                com.atom.chat.AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message(
+                        "resource", "Could not prepare appearance preset {}"), id, failure);
+                return null;
+            });
+        }
+
+        public boolean ready() { return preparation.isDone(); }
+
+        public void cancel() {
+            if (consumed.compareAndSet(false, true)) preparation.thenAccept(Selection::release);
+        }
+
+        public void onReady(Runnable apply, java.util.concurrent.Executor client) {
+            preparation.thenRunAsync(apply, client).exceptionally(failure -> {
+                cancel();
+                com.atom.chat.AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message(
+                        "resource", "Could not finish queued appearance selection"), failure);
+                return null;
+            });
+        }
+
+        private static void release(CheckedImage checked) {
+            if (checked != null && checked.image != null) checked.image.discard();
+        }
+
+        public boolean commit() {
+            if (!consumed.compareAndSet(false, true)) return false;
+            CheckedImage checked = preparation.join();
+            try {
+                synchronized (AppearancePresetStore.this) {
+                    return checked != null && get() == AppearancePresetStore.this && number == CHOICES.get()
+                            && before.equals(Before.capture()) && list().contains(selected)
+                            && commitSelection(selected, checked, AtomChatConfig.get()).ok();
+                }
+            } finally {
+                release(checked);
+            }
+        }
+    }
+
+    public Selection prepareSelection(String id) { return new Selection(id); }
+
+    private Result commitSelection(Preset preset, CheckedImage checked, AtomChatConfig config) {
+        String id = preset.id();
         boolean[] configAttempted = {false};
         BooleanSupplier commit = () -> {
             configAttempted[0] = true;

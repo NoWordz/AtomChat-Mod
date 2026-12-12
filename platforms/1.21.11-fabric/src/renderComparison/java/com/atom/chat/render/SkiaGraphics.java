@@ -90,7 +90,7 @@ public final class SkiaGraphics {
                     try {
                         borrowedContextIdentity.set(io.github.humbleui.skija.impl.Native.getPtr(frame.context()));
                         long started = com.atom.chat.diagnostics.FrameSegments.start(segmentId);
-                        try {
+                        try (var gridFrame = new EdgePixelGrid.Frame(canvas)) {
                             ItemIconRenderer.paintInFrame(frame, () -> renderer.accept(canvas, cardWorld));
                         } finally {
                             com.atom.chat.diagnostics.FrameSegments.end(segmentId, com.atom.chat.diagnostics.FrameSegments.Stage.DRAW, started);

@@ -18,6 +18,39 @@ import static org.junit.jupiter.api.Assertions.*;
 class DesktopPickerTest {
     @TempDir Path root;
 
+    @Test void swayFocusRequiresTheFullscreenOwnerAndOneVisiblePortalWindow() {
+        var tree = com.google.gson.JsonParser.parseString("""
+                {"type":"workspace","nodes":[
+                    {"type":"con","pid":12,"id":3,"fullscreen_mode":1,"focused":true}],
+                 "floating_nodes":[{"type":"floating_con","id":4,"pid":14,"visible":true,
+                    "name":"Choose","app_id":"xdg-desktop-portal-gtk","shell":"xdg_shell"}]}
+                """).getAsJsonObject();
+        assertEquals(new SwayPickerFocus.Snapshot(3, 4, 14), SwayPickerFocus.inspect(tree, "Choose", 12));
+        assertEquals(0, SwayPickerFocus.inspect(tree, "Other", 12).picker());
+        assertEquals(0, SwayPickerFocus.inspect(tree, "Choose", 15).parent());
+        var dialogs = tree.getAsJsonArray("floating_nodes");
+        var picker = dialogs.get(0).getAsJsonObject();
+        String own = SwayPickerFocus.requestTitle("Choose", java.util.UUID.randomUUID());
+        String other = SwayPickerFocus.requestTitle("Choose", java.util.UUID.randomUUID());
+        assertEquals(0, SwayPickerFocus.inspect(tree, own, 12).picker());
+        picker.addProperty("name", other);
+        assertEquals(0, SwayPickerFocus.inspect(tree, own, 12).picker());
+        picker.addProperty("name", own);
+        assertEquals(4, SwayPickerFocus.inspect(tree, own, 12).picker());
+        picker.addProperty("name", "Choose");
+        picker.addProperty("visible", false);
+        assertEquals(-1, SwayPickerFocus.inspect(tree, "Choose", 12).picker());
+        picker.addProperty("visible", true);
+        dialogs.add(picker.deepCopy());
+        assertEquals(-1, SwayPickerFocus.inspect(tree, "Choose", 12).picker());
+        var owner = tree.getAsJsonArray("nodes").get(0).getAsJsonObject();
+        owner.addProperty("fullscreen_mode", 0);
+        assertEquals(0, SwayPickerFocus.inspect(tree, "Choose", 12).parent());
+        owner.addProperty("fullscreen_mode", 1);
+        owner.addProperty("focused", false);
+        assertEquals(0, SwayPickerFocus.inspect(tree, "Choose", 12).parent());
+    }
+
     private Request open() {
         return new Request(root.toFile(), "打开", null, "图片", ImageFiles::isImageName);
     }

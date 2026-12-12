@@ -303,11 +303,8 @@ public final class SettingsActions {
     }
 
     private void applyThemePreset(String id) {
-        host.sectionPage().applyTheme(() -> {
-            boolean ok = AppearancePresetStore.get().apply(id, AtomChatConfig.get()).ok();
-            host.feedback(ok ? "atomchat.feedback.presetApplied" : "atomchat.feedback.presetFailed", ok);
-            return ok;
-        });
+        host.sectionPage().applyPreset(id, task -> host.client().execute(task), ok ->
+                host.feedback(ok ? "atomchat.feedback.presetApplied" : "atomchat.feedback.presetFailed", ok));
     }
 
     private void deleteThemePreset(String id) {

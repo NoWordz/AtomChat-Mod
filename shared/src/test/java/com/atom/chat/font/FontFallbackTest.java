@@ -46,7 +46,9 @@ class FontFallbackTest {
         FontLoader(boolean corrupt, boolean oldApi) { super(FontFallbackTest.class.getClassLoader()); this.corrupt = corrupt; this.oldApi = oldApi; }
 
         @Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-            if (!name.equals("com.atom.chat.font.FontManager") && !name.equals("com.atom.lib.font.FontSource"))
+            if (!name.equals("com.atom.chat.font.FontManager")
+                    && !name.startsWith("com.atom.chat.font.FontManager$")
+                    && !name.equals("com.atom.lib.font.FontSource"))
                 return super.loadClass(name, resolve);
             synchronized (getClassLoadingLock(name)) {
                 Class<?> loaded = findLoadedClass(name);

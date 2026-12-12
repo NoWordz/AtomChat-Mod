@@ -107,6 +107,49 @@ class ConfigReloadIoTest {
         } finally { ClientConfigSync.stop(); }
     }
 
+    @Test void nativePreparationDefersPresetDecodeAndRecoversWithoutRestart() throws Exception {
+        CacheDirs.initializePersonalDirectories();
+        var shared = com.atom.chat.theme.AppearancePresetStore.class.getDeclaredField("shared");
+        shared.setAccessible(true);
+        var oldStore = shared.get(null);
+        var source = dir.resolve("wallpaper.png");
+        Files.write(source, com.atom.chat.wallpaper.WallpaperPresets.renderPng("cobalt", 64, 64));
+        var library = new com.atom.chat.theme.AppearancePresetStore(CacheDirs.presetsDir());
+        var id = library.saveCurrent(new AtomChatConfig(), source).preset().id();
+        var ready = new AtomicBoolean();
+        var main = new java.util.concurrent.LinkedBlockingQueue<Runnable>();
+        try {
+            com.atom.chat.theme.AppearancePresetStore.register(CacheDirs.presetsDir());
+            ClientHotReload.start(main::add, ready::get);
+            var store = com.atom.chat.theme.AppearancePresetStore.get();
+            ClientHotReload.pollResources();
+            assertTrue(store.list().isEmpty());
+            assertNull(ClientHotReload.takeIssue());
+            Files.createDirectory(CacheDirs.presetsDir().resolve(java.util.UUID.randomUUID().toString()));
+            // A later config callback establishes that the watcher has processed the earlier preset change.
+            Thread.sleep(550);
+            Files.writeString(settings, "{\"feedbackVolume\":0.37}");
+            awaitTasks(main, () -> AtomChatConfig.get().feedbackVolume == .37F);
+            assertNull(ClientHotReload.takeIssue());
+            ready.set(true);
+            ClientHotReload.pollResources();
+            assertEquals(id, store.list().get(0).id());
+            assertNotNull(store.list().get(0).source());
+            var cards = store.list();
+            ClientHotReload.pollResources();
+            assertSame(cards, store.list());
+            var notification = new java.util.concurrent.atomic.AtomicReference<com.atom.chat.theme.AppearancePresetStore.ImportIssue>();
+            awaitTasks(main, () -> {
+                if (notification.get() == null) notification.set(ClientHotReload.takeIssue());
+                return notification.get() != null;
+            });
+            assertEquals("missing", notification.get().key());
+        } finally {
+            ClientHotReload.stop();
+            shared.set(null, oldStore);
+        }
+    }
+
     @Test void liveFilesRefreshAnAlreadyCachedPresetListWithoutApplyingTheTheme() throws Exception {
         var config = AtomChatConfig.get();
         CacheDirs.initializePersonalDirectories();
@@ -120,7 +163,12 @@ class ConfigReloadIoTest {
         var store = com.atom.chat.theme.AppearancePresetStore.init(CacheDirs.presetsDir());
         assertTrue(store.list().isEmpty());
         var main = new java.util.concurrent.LinkedBlockingQueue<Runnable>();
-        ClientHotReload.start(main::add);
+        // Gradle supplies Skija directly without running the AtomLib game initializer.
+        ClientHotReload.start(main::add, () -> {
+            try (var data = io.github.humbleui.skija.Data.makeFromBytes(new byte[]{1})) {
+                return data != null;
+            }
+        });
         try {
             var folder = CacheDirs.presetsDir().resolve(id);
             Files.move(dir.resolve("incoming").resolve(id), folder);

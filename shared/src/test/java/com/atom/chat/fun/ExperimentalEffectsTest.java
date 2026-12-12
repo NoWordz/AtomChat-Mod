@@ -33,7 +33,8 @@ class ExperimentalEffectsTest {
         assertTrue(fun>=0);assertEquals(fun+2,experimental);
         assertEquals("experimental_effects",rows.get(experimental+1).item().id());
         assertEquals("markdown_mode",rows.get(experimental+2).item().id());
-        assertEquals(rows.size()-1,experimental+2);
+        assertEquals("system_font",rows.get(experimental+3).item().id());
+        assertEquals(rows.size()-1,experimental+3);
         assertSame(TablerIcons.FLASK,SettingsGroupIcons.forLabel("atomchat.settings.group.chat.experimental"));
         var gson=new com.google.gson.Gson();
         var legacyConfig = gson.fromJson("{}", AtomChatConfig.class);
@@ -48,5 +49,23 @@ class ExperimentalEffectsTest {
         var afterMarkdown = gson.fromJson(java.nio.file.Files.readString(saved), AtomChatConfig.class);
         assertTrue(afterMarkdown.experimentalEffectsEnabled);
         assertTrue(afterMarkdown.markdownMode);
+        assertFalse(legacyConfig.systemFont);
+        assertFalse(afterMarkdown.systemFont);
+        var regular = com.atom.chat.font.FontManager.font(17);
+        var bold = com.atom.chat.font.FontManager.boldFont(17);
+        try {
+            rows.get(experimental+3).item().set(true);
+            assertTrue(gson.fromJson(java.nio.file.Files.readString(saved), AtomChatConfig.class).systemFont);
+            var selected = com.atom.chat.font.FontManager.font(17);
+            assertNotEquals(0, selected.getUTF32Glyph('中'));
+            if (com.atom.chat.font.FontManager.systemSelected()) {
+                assertNotSame(regular, selected);
+                assertNotSame(bold, com.atom.chat.font.FontManager.boldFont(17));
+            } else assertSame(regular, selected);
+        } finally {
+            rows.get(experimental+3).item().set(false);
+        }
+        assertSame(regular, com.atom.chat.font.FontManager.font(17));
+        assertSame(bold, com.atom.chat.font.FontManager.boldFont(17));
     }
 }

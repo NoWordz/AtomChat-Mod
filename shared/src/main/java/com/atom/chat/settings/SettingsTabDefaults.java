@@ -43,7 +43,7 @@ public final class SettingsTabDefaults {
                 "mentionBannerEnabled", "whisperBannerEnabled",
                 "notificationSoundEnabled", "mentionSoundEnabled", "whisperSoundEnabled",
                 "notifyVolume")),
-            Map.entry("CHAT/effects", List.of("funEffectsEnabled", "experimentalEffectsEnabled", "markdownMode")),
+            Map.entry("CHAT/effects", List.of("funEffectsEnabled", "experimentalEffectsEnabled", "markdownMode", "systemFont")),
             Map.entry("PRIVACY/privacy", List.of(
                 "hideBlockedMessages", "serverPacksEnabled")),
             Map.entry("ABOUT/about", List.of(

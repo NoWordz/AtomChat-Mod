@@ -40,6 +40,46 @@ public final class WallpaperImage {
     private static WallpaperPresets.Frame direct;
     private static Image directKey;
     private static volatile long decodedRevision = -1;
+    // One previous static decode, bounded to one 1024-side raster. Generated originals have
+    // their own viewport-dependent lifetime. Never retain unverified or large encoded sources.
+    private static String decodedKey, previousKey;
+    private static Image previous;
+    private static Image prepared;
+    private static long preparedRevision;
+    static final java.util.concurrent.Executor DECODE = com.atom.chat.util.ColdWorker.serial("AtomChat-WallpaperDecode");
+
+    static synchronized boolean cached(String identity) {
+        return identity.equals(decodedKey) || identity.equals(previousKey);
+    }
+
+    static synchronized void offer(long revision, Image image) {
+        if (prepared != null) prepared.close();
+        prepared = image;
+        preparedRevision = revision;
+    }
+
+    // An encoded image can remain lazy when no downscale is needed. Materialize its
+    // native pixel format and colour space on the CPU before handing it to Skia.
+    static Image raster(byte[] bytes, int maxSide) {
+        Image source = Image.makeFromEncoded(bytes);
+        // Keep the same near-unity rounding as downscale, including 1025 -> 1025.
+        if ((float) maxSide / Math.max(source.getWidth(), source.getHeight()) < 0.999F) {
+            return downscale(source, maxSide);
+        }
+        try (source; var pixels = new io.github.humbleui.skija.Bitmap()) {
+            if (!pixels.allocPixels(source.getImageInfo()) || !source.readPixels(pixels)) {
+                throw new IllegalStateException("Cannot prepare wallpaper pixels");
+            }
+            pixels.setImmutable();
+            return Image.makeFromBitmap(pixels);
+        }
+    }
+
+    static synchronized void releasePrevious() {
+        if (previous != null) previous.close();
+        previous = null;
+        previousKey = null;
+    }
     private static WallpaperComposition.Direction lastDirection = WallpaperComposition.Direction.PORTRAIT;
 
     public static WallpaperComposition.Direction observeViewport(float width, float height) {
@@ -65,6 +105,15 @@ public final class WallpaperImage {
      * contents are never sampled. In particular it is independent of the card thumbnails.
      */
     public static Image current(Path path) {
+        return current(path, true);
+    }
+
+    /** The screen has released its previous image. Exit glass must not repopulate that slot. */
+    public static Image duringExit(Path path) {
+        return current(path, false);
+    }
+
+    private static Image current(Path path, boolean remember) {
         WallpaperPresets.Frame frame = WallpaperPresets.visible();
         if (frame != provisional) {
             if (candidate != null) candidate.close();
@@ -85,7 +134,7 @@ public final class WallpaperImage {
             if (decodedFrom != null) release();
             return null;
         }
-        if (!path.equals(decodedFrom) || decodedRevision != WallpaperStore.revision()) startLoad(path);
+        if (!path.equals(decodedFrom) || decodedRevision != WallpaperStore.revision()) startLoad(path, remember);
         Image image = decoded;
         return image == null && frame != null ? direct(frame) : image;
     }
@@ -142,13 +191,16 @@ public final class WallpaperImage {
         GENERATION.incrementAndGet();
         if (decoded != null) decoded.close();
         decoded = image;
+        decodedKey = null;
         decodedFrom = path;
         decodedRevision = WallpaperStore.revision();
     }
 
     /** Drops the cached bitmap; the next frame re-decodes from disk. */
     public static synchronized void release() {
+        offer(-1, null);
         replaceDecoded(null, null);
+        releasePrevious();
         if (candidate != null) candidate.close();
         candidate = null;
         provisional = null;
@@ -157,39 +209,68 @@ public final class WallpaperImage {
         directKey = null;
     }
 
-    private static synchronized void startLoad(Path path) {
+    private static synchronized void startLoad(Path path, boolean remember) {
         if (path.equals(decodedFrom) && decodedRevision == WallpaperStore.revision()) {
             return;
         }
-        replaceDecoded(path, null);
-        // Claimed synchronously so the next frame cannot re-trigger the load
-        // while the decode is still in flight. Decodes are rare (user action),
-        // so one thread per change is fine; the generation counter makes the
-        // latest request win if the user swaps files mid-decode.
+        var source = WallpaperStore.decodeSource();
+        if (!path.equals(source.path())) return;
+        if (prepared != null && preparedRevision != source.revision()) offer(-1, null);
+        boolean generated = source.retired() || !source.presetId().isEmpty();
+        String identity = source.identity();
+        if (!generated && identity != null && identity.equals(decodedKey) && decoded != null) {
+            offer(-1, null);
+            decodedRevision = source.revision();
+            decodedFrom = path;
+            return;
+        }
+        if (!remember || (decoded != null && decodedKey == null)) releasePrevious();
+        Image reuse = prepared;
+        prepared = null;
+        if (!generated && identity != null && identity.equals(previousKey)) {
+            if (reuse != null) reuse.close();
+            reuse = previous;
+            previous = null;
+            previousKey = null;
+        }
+        if (remember && decoded != null && decodedKey != null) {
+            releasePrevious();
+            previous = decoded;
+            previousKey = decodedKey;
+            decoded = null;
+        }
+        replaceDecoded(path, reuse);
+        decodedRevision = source.revision();
+        if (reuse != null) {
+            decodedKey = identity;
+            return;
+        }
+        // Discard superseded work before touching disk, and recheck at publication.
 
         int generation = GENERATION.get();
-        String identity = WallpaperStore.currentSource().identity();
-        int maxSide = WallpaperStore.isGeneratedImage() ? WallpaperViewport.MAX_SIDE : MAX_DIM;
-        Thread worker = new Thread(() -> {
+        int maxSide = generated ? WallpaperViewport.MAX_SIDE : MAX_DIM;
+        DECODE.execute(() -> {
+            if (generation != GENERATION.get()) return;
             Image result = null;
+            boolean retainable = false;
             try {
                 com.atom.chat.util.DataMigration.noLinks(path);
                 byte[] bytes = WallpaperStore.readThumbnailSource(path, identity);
-                result = downscale(Image.makeFromEncoded(bytes), maxSide);
+                result = generated ? downscale(Image.makeFromEncoded(bytes), maxSide) : raster(bytes, maxSide);
+                retainable = !generated && bytes.length <= 4 * MAX_DIM * MAX_DIM;
             } catch (java.io.IOException | RuntimeException | LinkageError failure) {
                 AtomChat.LOGGER.warn(AtomChatLog.message(
                         "resource", "Wallpaper decode failed: {}"), path, failure);
             }
             synchronized (WallpaperImage.class) {
                 if (generation == GENERATION.get()) {
+                    decodedKey = retainable && result != null ? identity : null;
                     decoded = result;
                 } else if (result != null) {
                     result.close();
                 }
             }
-        }, "AtomChat-WallpaperDecode");
-        worker.setDaemon(true);
-        worker.start();
+        });
     }
 
     /** Fits the image inside {@link #MAX_DIM} without ever upscaling it. */

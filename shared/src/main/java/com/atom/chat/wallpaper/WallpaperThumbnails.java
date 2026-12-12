@@ -73,5 +73,6 @@ public final class WallpaperThumbnails {
         CACHE.values().forEach(Entry::close);
         CACHE.clear();
         WallpaperPresets.releasePrepared();
+        WallpaperImage.releasePrevious();
     }
 }

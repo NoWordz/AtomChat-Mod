@@ -1,5 +1,27 @@
 # Release Notes
 
+## v1.2.0
+
+- 游戏运行时添加或修改预设，设置页会自动刷新，导入失败时会提示原因。
+- 客户端和服务端配置支持热重载，编辑冲突时可以重新加载或确认覆盖。
+- 新主题从选中的卡片向外展开，壁纸和面板尺寸一起过渡，关闭动效即可直接切换。
+- 内置壁纸选中即显示，自定义预设在后台并行准备壁纸和文件。
+- 在「高级」的实验性内容中可开启系统字体，默认仍使用内置 Noto。
+- 桌面端优先使用系统文件选取器，并改善 Sway 全屏下的键盘焦点。
+- 修复自定义预设壁纸可能导致的启动崩溃。
+- 减少重复绘制以及图片缓存、表情预览和服务端图片清理的磁盘访问。 [@rianfalltwilight-lab · PR #6](https://github.com/NoWordz/AtomChat-Mod/pull/6)
+
+----
+
+- Add or edit presets while playing to refresh the list automatically and see why an import failed.
+- Client and server settings reload automatically, with a choice to reload or overwrite conflicting edits.
+- Themes spread out from the selected card as the wallpaper and panel size change together, or switch instantly with animations off.
+- Built-in wallpapers appear immediately, and custom presets prepare wallpaper pixels and files in parallel.
+- Enable system fonts in the experimental section under Advanced, or keep the default bundled Noto.
+- Desktop file pickers prefer native dialogs with improved keyboard focus on full-screen Sway.
+- Fixed a startup crash involving custom preset wallpapers.
+- Reduced repeated drawing and disk access for image caching, emote previews and server media cleanup. [@rianfalltwilight-lab · PR #6](https://github.com/NoWordz/AtomChat-Mod/pull/6)
+
 ## v1.1.0
 
 - 改善公聊、私聊、昵称、头像和本机回显的识别，兼容 No Chat Reports、No Chat Restrictions、Chat Heads 与受测的 TrChat 格式。修复 Paper 自定义公聊回显重复。

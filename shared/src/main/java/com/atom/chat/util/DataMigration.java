@@ -136,8 +136,12 @@ public final class DataMigration {
 
     public static void noLinks(Path path) throws IOException {
         for (Path p = path.toAbsolutePath().normalize(); p != null; p = p.getParent()) {
-            if (!Files.exists(p, LinkOption.NOFOLLOW_LINKS)) continue;
-            BasicFileAttributes attrs = Files.readAttributes(p, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            BasicFileAttributes attrs;
+            try {
+                attrs = Files.readAttributes(p, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            } catch (java.nio.file.NoSuchFileException absent) {
+                continue; // New leaf, but still verify every existing ancestor.
+            }
             if (attrs.isSymbolicLink() || attrs.isOther()) throw new IOException("Refusing linked path: " + p);
         }
     }

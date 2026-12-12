@@ -70,6 +70,8 @@ public final class HeaderChrome {
 
         /** The header's text colour (the theme's, D9). */
         int textPrimary();
+
+        default java.time.LocalTime time() { return ShellHeader.currentTime(); }
     }
 
     private record Title(String text, Boolean online, boolean wrap) {}
@@ -134,8 +136,8 @@ public final class HeaderChrome {
 
     public void drawPushedHeader(Canvas canvas, float vmx, float vmy, NavPage nav, ShellHeader.HeaderAction action) {
         stepBackButtonHover(vmx, vmy);
-        ShellHeader.render(canvas, host.pushedHeaderRect(), shellTitleFor(nav), true,
-                backButton(), backButtonHover, host.textPrimary(), null, action);
+        ShellHeader.renderAt(canvas, host.pushedHeaderRect(), shellTitleFor(nav), true,
+                backButton(), backButtonHover, host.textPrimary(), null, action, host.time());
     }
 
     /** The shared fixed header for every navigation destination. */

@@ -75,7 +75,12 @@ class ClientImageReloadTest {
         sticker = Files.createDirectories(CacheDirs.emotesDir()).resolve("smile.png");
         replace(png(8));
         BannerStore.init(CacheDirs.bannerDir());
-        ClientHotReload.start(client::add);
+        // Gradle supplies Skija directly without running the AtomLib game initializer.
+        ClientHotReload.start(client::add, () -> {
+            try (var data = io.github.humbleui.skija.Data.makeFromBytes(new byte[]{1})) {
+                return data != null;
+            }
+        });
         store = new AvatarStore(CacheDirs.avatarDir());
         panel = new EmojiPanel(new EmojiPanel.Host() {
             public void insert(String text) {}

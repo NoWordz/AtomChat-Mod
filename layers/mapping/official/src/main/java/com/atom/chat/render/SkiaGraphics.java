@@ -99,7 +99,7 @@ public final class SkiaGraphics {
                     try {
                         borrowedContextIdentity.set(io.github.humbleui.skija.impl.Native.getPtr(frame.context()));
                         long started = com.atom.chat.diagnostics.FrameSegments.start(segmentId);
-                        try { renderer.accept(canvas, cardWorld); } finally { com.atom.chat.diagnostics.FrameSegments.end(segmentId, com.atom.chat.diagnostics.FrameSegments.Stage.DRAW, started); }
+                        try (var gridFrame = new EdgePixelGrid.Frame(canvas)) { renderer.accept(canvas, cardWorld); } finally { com.atom.chat.diagnostics.FrameSegments.end(segmentId, com.atom.chat.diagnostics.FrameSegments.Stage.DRAW, started); }
                     } finally {
                         borrowedContextIdentity.remove();
                         int leaked = canvas.getSaveCount() - (base + 1);

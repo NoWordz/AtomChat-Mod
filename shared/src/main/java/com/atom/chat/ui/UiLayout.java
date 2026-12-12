@@ -24,6 +24,26 @@ public final class UiLayout {
      */
     public enum Mode { CHAT, ROOT, DETAIL }
 
+    // Layout is immutable. Retain one geometry per page kind, never a history of drag/zoom sizes.
+    private static final ThreadLocal<UiLayout[]> RECENT = ThreadLocal.withInitial(() -> new UiLayout[3]);
+    private final boolean docked;
+    private final float statusHeight;
+    private final Rect panelRect;
+
+    private static UiLayout geometry(float x, float y, float w, float h, float extra, float reply,
+                                     Mode mode, boolean docked, float status) {
+        // Extensions can change button order, visibility and spacing between calls.
+        if (mode == Mode.CHAT && ComposerUi.hasButtonLayoutEdits()) {
+            return new UiLayout(x, y, w, h, extra, reply, mode, docked, status);
+        }
+        var recent = RECENT.get();
+        var last = recent[mode.ordinal()];
+        if (last != null && last.panelX == x && last.panelY == y && last.panelW == w && last.panelH == h
+                && last.inputExtraH == extra && last.replyH == reply && last.docked == docked
+                && last.statusHeight == status && !last.customComposerButtons) return last;
+        return recent[mode.ordinal()] = new UiLayout(x, y, w, h, extra, reply, mode, docked, status);
+    }
+
     public final float panelX;
     public final float panelY;
     public final float panelW;
@@ -62,6 +82,9 @@ public final class UiLayout {
         this(panelX, panelY, panelW, panelH, inputExtraH, replyH, mode, docked, 0);
     }
     private UiLayout(float panelX, float panelY, float panelW, float panelH, float inputExtraH, float replyH, Mode mode, boolean docked, float statusH) {
+        this.docked = docked;
+        this.statusHeight = statusH;
+        this.panelRect = new Rect(panelX, panelY, panelW, panelH);
         this.panelX = panelX;
         this.panelY = panelY;
         this.panelW = panelW;
@@ -307,10 +330,10 @@ public final class UiLayout {
     }
 
     public static UiLayout of(float panelX, float panelY, float panelW, float panelH, float inputExtraH, float replyH, boolean docked) {
-        return new UiLayout(panelX, panelY, panelW, panelH, inputExtraH, replyH, Mode.CHAT, docked);
+        return geometry(panelX, panelY, panelW, panelH, inputExtraH, replyH, Mode.CHAT, docked, 0);
     }
     public static UiLayout of(float panelX, float panelY, float panelW, float panelH, float inputExtraH, float replyH, boolean docked, boolean search) {
-        return new UiLayout(panelX, panelY, panelW, panelH, inputExtraH, replyH, Mode.CHAT, docked, search ? UiTokens.SEARCH_STATUS_HEIGHT : 0);
+        return geometry(panelX, panelY, panelW, panelH, inputExtraH, replyH, Mode.CHAT, docked, search ? UiTokens.SEARCH_STATUS_HEIGHT : 0);
     }
 
     public static UiLayout ofRoot(float panelX, float panelY, float panelW, float panelH) {
@@ -318,7 +341,7 @@ public final class UiLayout {
     }
 
     public static UiLayout ofRoot(float panelX, float panelY, float panelW, float panelH, boolean docked) {
-        return new UiLayout(panelX, panelY, panelW, panelH, 0.0F, 0.0F, Mode.ROOT, docked);
+        return geometry(panelX, panelY, panelW, panelH, 0.0F, 0.0F, Mode.ROOT, docked, 0);
     }
 
     /**
@@ -330,11 +353,11 @@ public final class UiLayout {
     }
 
     public static UiLayout ofDetail(float panelX, float panelY, float panelW, float panelH, boolean docked) {
-        return new UiLayout(panelX, panelY, panelW, panelH, 0.0F, 0.0F, Mode.DETAIL, docked);
+        return geometry(panelX, panelY, panelW, panelH, 0.0F, 0.0F, Mode.DETAIL, docked, 0);
     }
 
     public Rect rect() {
-        return new Rect(panelX, panelY, panelW, panelH);
+        return panelRect;
     }
 
     /**

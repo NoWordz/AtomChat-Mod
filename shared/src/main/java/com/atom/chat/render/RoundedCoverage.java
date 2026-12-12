@@ -93,7 +93,7 @@ final class RoundedCoverage {
                 return half4(tint * coverage, coverage);
             }
             """.formatted(CornerGeometry.DIAGONAL, CornerGeometry.STRAIGHT_HANDLE);
-    private static final LinkedHashMap<Key, Shader> SHADERS = new LinkedHashMap<>(32, .75F, true);
+    private static final LinkedHashMap<Key, Prepared> SHADERS = new LinkedHashMap<>(32, .75F, true);
     private static final ByteBuffer UNIFORMS = ByteBuffer.allocate(12 * Float.BYTES).order(ByteOrder.nativeOrder());
     private static final Shader[] NO_CHILDREN = {};
     private static final Paint SOLID = new Paint().setAntiAlias(false);
@@ -182,24 +182,25 @@ final class RoundedCoverage {
         float sx = grid.sx(), sy = grid.sy();
         float pixelX = 1F / sx, pixelY = 1F / sy;
         var key = new Key(rect.getWidth(), rect.getHeight(), pixelX, pixelY, corners, halfStroke, rgb);
-        Shader shader = SHADERS.get(key);
-        if (shader == null) {
-            try {
-                shader = makeShader(key);
-            } catch (RuntimeException | LinkageError failure) {
-                unavailable = true;
-                AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("render", "Using Skija coverage for rounded edges"), failure);
-                return null;
-            }
-            if (SHADERS.size() == MAX_SHADERS) {
-                var oldest = SHADERS.values().iterator();
-                oldest.next().close();
-                oldest.remove();
-            }
-            SHADERS.put(key, shader);
+        Prepared cached = SHADERS.get(key);
+        if (cached != null) return cached;
+        Shader shader;
+        try {
+            shader = makeShader(key);
+        } catch (RuntimeException | LinkageError failure) {
+            unavailable = true;
+            AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("render", "Using Skija coverage for rounded edges"), failure);
+            return null;
         }
-        return new Prepared(shader, Rect.makeLTRB(-pixelX - halfStroke, -pixelY - halfStroke,
+        if (SHADERS.size() == MAX_SHADERS) {
+            var oldest = SHADERS.values().iterator();
+            oldest.next().shader().close();
+            oldest.remove();
+        }
+        Prepared prepared = new Prepared(shader, Rect.makeLTRB(-pixelX - halfStroke, -pixelY - halfStroke,
                 key.width() + pixelX + halfStroke, key.height() + pixelY + halfStroke));
+        SHADERS.put(key, prepared);
+        return prepared;
     }
 
     private static Shader makeShader(Key key) {
@@ -217,7 +218,7 @@ final class RoundedCoverage {
     }
 
     static void release() {
-        SHADERS.values().forEach(Shader::close);
+        SHADERS.values().forEach(value -> value.shader().close());
         SHADERS.clear();
     }
 

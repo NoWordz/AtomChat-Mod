@@ -173,6 +173,7 @@ public final class WallpaperPresets {
     /** The render thread only selects a shader. File installation and config remain one transaction. */
     public static void apply(String id, Executor publishOn, BooleanSupplier saveConfig) {
         Preset preset = find(id);
+        com.atom.chat.theme.AppearancePresetStore.supersede();
         synchronized (WallpaperStore.class) {
             request(preset, publishOn, saveConfig, null);
         }

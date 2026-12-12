@@ -1,6 +1,7 @@
 package com.atom.chat.font;
 
 import com.atom.chat.AtomChat;
+import com.atom.chat.config.AtomChatConfig;
 import com.atom.lib.font.FontSource;
 import io.github.humbleui.skija.Data;
 import io.github.humbleui.skija.Font;
@@ -35,14 +36,89 @@ public final class FontManager {
     private static final Object LOAD_LOCK = new Object();
     private static final java.util.concurrent.atomic.AtomicInteger SYNC_LOADS =
             new java.util.concurrent.atomic.AtomicInteger();
-    private static final java.util.Map<String, Font> CACHE = new java.util.HashMap<>();
-    private static final java.util.Map<String, Font> BOLD_CACHE = new java.util.HashMap<>();
+    private static final Sizes CACHE = new Sizes();
+    private static final Sizes BOLD_CACHE = new Sizes();
     private static final java.util.Map<String, Font> MONOSPACE_CACHE = new java.util.HashMap<>();
+
+    // Integer and quarter-point UI sizes dominate both HUD and screen paints. Index them without
+    // formatting a key or rounding fractional editor sizes. Other sizes still use their exact value.
+    private static final class Sizes {
+        private final Font[] common = new Font[1024];
+        private final java.util.Map<Float, Font> other = new java.util.HashMap<>();
+        private final java.util.Map<Float, Font> systemOther = new java.util.HashMap<>();
+        private int slot(float size, boolean system) {
+            float scaled = size * 4;
+            int index = (int) scaled;
+            return scaled == index && index > 0 && index < 512 ? index + (system ? 512 : 0) : -1;
+        }
+        Font get(float size, boolean system) {
+            int i = slot(size, system);
+            return i < 0 ? (system ? systemOther : other).get(size) : common[i];
+        }
+        void put(float size, boolean system, Font font) {
+            int i = slot(size, system);
+            if (i < 0) (system ? systemOther : other).put(size, font);
+            else common[i] = font;
+        }
+    }
 
     private FontManager() {
     }
 
+    // Keep both sets alive: cached text runs can outlive the settings frame that changed the preference.
+    private static final class SystemFaces {
+        static final Typeface REGULAR = findSystemFace();
+        static final Typeface BOLD = findSystemBold(REGULAR);
+    }
+
+    private static Typeface findSystemFace() {
+        try {
+            var manager = FontMgr.getDefault();
+            // A number of UI labels are drawn directly, so the primary must cover Latin and Chinese.
+            for (String name : new String[]{"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC",
+                    "sans-serif", "Noto Sans CJK SC", "Noto Sans SC", "WenQuanYi Micro Hei", null}) {
+                var face = manager.matchFamilyStyle(name, FontStyle.NORMAL);
+                if (face == null) continue;
+                if (face.getUTF32Glyph('A') != 0 && face.getUTF32Glyph('中') != 0) {
+                    AtomChat.LOGGER.info(com.atom.chat.diagnostics.AtomChatLog.message("resource",
+                            "Selected system font {}"), face.getFamilyName());
+                    return face;
+                }
+                face.close();
+            }
+            AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("resource",
+                    "No compatible system font, using bundled Noto"));
+        } catch (RuntimeException failure) {
+            AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("resource",
+                    "System font lookup failed, using bundled Noto"), failure);
+        }
+        return null;
+    }
+
+    private static Typeface findSystemBold(Typeface regular) {
+        if (regular == null) return null;
+        try {
+            var face = FontMgr.getDefault().matchFamilyStyle(regular.getFamilyName(), FontStyle.BOLD);
+            if (face != null) {
+                if (face.isBold() && face.getUTF32Glyph('中') != 0 && face.getUTF32Glyph('A') != 0) return face;
+                face.close();
+            }
+        } catch (RuntimeException failure) {
+            AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("resource",
+                    "System bold font lookup failed, using synthetic bold"), failure);
+        }
+        return null;
+    }
+
+    public static boolean systemSelected() {
+        return AtomChatConfig.systemFontActive() && SystemFaces.REGULAR != null;
+    }
+
     public static Typeface getDefaultTypeface() {
+        return systemSelected() ? SystemFaces.REGULAR : bundledTypeface();
+    }
+
+    public static Typeface bundledTypeface() {
         Typeface cached = defaultTypeface;
         if (cached != null) {
             return cached;
@@ -87,7 +163,7 @@ public final class FontManager {
                 boldLookupDone = true;
                 boldTypeface = loadBoldTypefaceLocked();
             }
-            return defaultTypeface;
+            return getDefaultTypeface();
         }
     }
 
@@ -125,7 +201,7 @@ public final class FontManager {
 
     /** True when the bundled face was unavailable and text is faux-bolded. */
     public static boolean usesSystemFallback() {
-        return usingFallbackTypeface;
+        return !systemSelected() && usingFallbackTypeface;
     }
 
     /** Synchronous (render-thread) loads so far. Test seam for the prewarm boundary. */
@@ -171,16 +247,16 @@ public final class FontManager {
     }
 
     public static Font font(float size) {
-        String key = size + "px";
-        Font cached = CACHE.get(key);
+        boolean system = systemSelected();
+        Font cached = CACHE.get(size, system);
         if (cached != null) {
             return cached;
         }
-        Font font = new Font(getDefaultTypeface(), size);
-        if (usingFallbackTypeface) {
+        Font font = new Font(system ? SystemFaces.REGULAR : bundledTypeface(), size);
+        if (!system && usingFallbackTypeface) {
             font.setEmboldened(true);
         }
-        CACHE.put(key, font);
+        CACHE.put(size, system, font);
         return font;
     }
 
@@ -191,20 +267,20 @@ public final class FontManager {
      * sizes — and only falls back to faux-bold when that file is absent.
      */
     public static Font boldFont(float size) {
-        String key = size + "px-bold";
-        Font cached = BOLD_CACHE.get(key);
+        boolean system = systemSelected();
+        Font cached = BOLD_CACHE.get(size, system);
         if (cached != null) {
             return cached;
         }
-        Typeface bold = getBoldTypeface();
+        Typeface bold = system ? SystemFaces.BOLD : getBoldTypeface();
         if (bold != null) {
             Font font = new Font(bold, size);
-            BOLD_CACHE.put(key, font);
+            BOLD_CACHE.put(size, system, font);
             return font;
         }
-        Font font = new Font(getDefaultTypeface(), size);
+        Font font = new Font(system ? SystemFaces.REGULAR : bundledTypeface(), size);
         font.setEmboldened(true);
-        BOLD_CACHE.put(key, font);
+        BOLD_CACHE.put(size, system, font);
         return font;
     }
 
@@ -221,7 +297,7 @@ public final class FontManager {
             }
             AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("resource",
                     "No system monospace font for Markdown code, using the bundled font"));
-            return getDefaultTypeface();
+            return bundledTypeface();
         }
     }
 
