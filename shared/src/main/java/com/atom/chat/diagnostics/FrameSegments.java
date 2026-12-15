@@ -6,8 +6,8 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /** Render-thread wall-clock segments. Nested rows overlap and must not be summed. */
 public final class FrameSegments {
-    public enum Stage { PRE_UI, BLUR, ICONS, DRAW, DOTS, LIST, BRIDGE_ENTER, BRIDGE_EXIT }
-    public enum Counter { ICON_RESOURCE, ICON_COLD, BLUR_RESOURCE }
+    public enum Stage { PRE_UI, BLUR, ICONS, DRAW, DOTS, LIST, BRIDGE_ENTER, BRIDGE_EXIT, SNAPSHOT, MERGE, FILTER, MEASURE, ROWS }
+    public enum Counter { ICON_RESOURCE, ICON_COLD, BLUR_RESOURCE, FILTER_SCANNED, FILTER_HIT, HEIGHT_HIT, MEASURED_ROWS, TAIL_REUSED }
     private static final Recorder GLOBAL = new Recorder(4096);
     private static final AtomicLong ACTION_IDS = new AtomicLong();
     // P1: one independent GL_TIME_ELAPSED ring (capacity 4, bounded) plus a
@@ -39,6 +39,9 @@ public final class FrameSegments {
     }
     public static void record(long id, Stage stage, long nanos) { GLOBAL.add(id, stage, nanos); }
     public static void count(Counter counter) { GLOBAL.count(counter); }
+    public static void count(Counter counter, int amount) {
+        if (GLOBAL.current() != 0) GLOBAL.pendingCounts[counter.ordinal()] += amount;
+    }
     public static void finish(long id, boolean success) {
         if (id != 0) GPU.endFrame();   // glEndQuery; never leave a query dangling
         GLOBAL.finish(id, success);
@@ -129,10 +132,20 @@ public final class FrameSegments {
         @jdk.jfr.Timespan(jdk.jfr.Timespan.NANOSECONDS) long drawNanos;
         @jdk.jfr.Timespan(jdk.jfr.Timespan.NANOSECONDS) long dotsNanos;
         @jdk.jfr.Timespan(jdk.jfr.Timespan.NANOSECONDS) long listNanos;
+        @jdk.jfr.Timespan(jdk.jfr.Timespan.NANOSECONDS) long snapshotNanos;
+        @jdk.jfr.Timespan(jdk.jfr.Timespan.NANOSECONDS) long mergeNanos;
+        @jdk.jfr.Timespan(jdk.jfr.Timespan.NANOSECONDS) long filterNanos;
+        @jdk.jfr.Timespan(jdk.jfr.Timespan.NANOSECONDS) long measureNanos;
+        @jdk.jfr.Timespan(jdk.jfr.Timespan.NANOSECONDS) long rowsNanos;
         @jdk.jfr.Timespan(jdk.jfr.Timespan.NANOSECONDS) long bridgeExitNanos;
         long iconResource;
         long iconCold;
         long blurResource;
+        long filterScanned;
+        long filterHit;
+        long heightHit;
+        long measuredRows;
+        long tailReused;
         int depth;
         boolean success;
     }
@@ -187,10 +200,20 @@ public final class FrameSegments {
                     event.drawNanos = pendingTimes[Stage.DRAW.ordinal()];
                     event.dotsNanos = pendingTimes[Stage.DOTS.ordinal()];
                     event.listNanos = pendingTimes[Stage.LIST.ordinal()];
+                    event.snapshotNanos = pendingTimes[Stage.SNAPSHOT.ordinal()];
+                    event.mergeNanos = pendingTimes[Stage.MERGE.ordinal()];
+                    event.filterNanos = pendingTimes[Stage.FILTER.ordinal()];
+                    event.measureNanos = pendingTimes[Stage.MEASURE.ordinal()];
+                    event.rowsNanos = pendingTimes[Stage.ROWS.ordinal()];
                     event.bridgeExitNanos = pendingTimes[Stage.BRIDGE_EXIT.ordinal()];
                     event.iconResource = pendingCounts[Counter.ICON_RESOURCE.ordinal()];
                     event.iconCold = pendingCounts[Counter.ICON_COLD.ordinal()];
                     event.blurResource = pendingCounts[Counter.BLUR_RESOURCE.ordinal()];
+                    event.filterScanned = pendingCounts[Counter.FILTER_SCANNED.ordinal()];
+                    event.filterHit = pendingCounts[Counter.FILTER_HIT.ordinal()];
+                    event.heightHit = pendingCounts[Counter.HEIGHT_HIT.ordinal()];
+                    event.measuredRows = pendingCounts[Counter.MEASURED_ROWS.ordinal()];
+                    event.tailReused = pendingCounts[Counter.TAIL_REUSED.ordinal()];
                     event.depth = nestedDepth;
                     event.success = true;
                     event.commit();

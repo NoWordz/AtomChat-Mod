@@ -1,5 +1,10 @@
 # AtomChat 当前状态
 
+## 2026-12-15 · AtomChat 1.2.2 验收通过
+
+- 基于 [v1.2.1](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.2.1)（`a8ea9791`），复用消息筛选、折叠和历史排版结果，图片气泡改用环形加载图标。详见[性能方案](superpowers/plans/2026-12-15-atomchat-v122-performance.md)。
+- 八端构建并部署至原实例，用户确认验收通过。本地测试 12,349 通过、78 跳过、0 失败。未做跨版本性能对比，不量化帧率收益。
+
 ## 2026-12-13 · AtomChat 1.2.0 已发布
 
 - 正式标签 [v1.2.0](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.2.0) 指向 `a30624c5`。北京时间 00:08 发布为 GitHub Latest，八个安装包都已下载并核对 SHA-256、版本及关键类。

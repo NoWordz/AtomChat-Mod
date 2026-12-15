@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.2.2
+
+**优化**
+
+- 公屏筛选和重复消息折叠可复用上次结果，收到新消息时减少对历史消息的重复排版。
+- 图片气泡用环形图标替代加载文字，开启动画时均衡和极致档旋转，性能档保持静止。
+- 新增消息快照、折叠、筛选和排版耗时记录，便于定位聊天界面卡顿。
+
+----
+
+**Improvements**
+
+- Public chat filters and repeated message grouping reuse previous results, and incoming messages trigger less layout work for chat history.
+- A loading ring replaces the text in image bubbles. With animations enabled, it spins on Balanced and Ultra and stays still on Performance.
+- Added timings for message snapshots, grouping, filtering and layout to help diagnose chat stutters.
+
 ## v1.2.1
 
 **新增**

@@ -1,5 +1,6 @@
 package com.atom.chat.chat;
 
+import com.atom.chat.diagnostics.FrameSegments;
 import com.atom.chat.config.AtomChatConfig;
 import com.atom.chat.nav.AppPage;
 import com.atom.chat.nav.NavPage;
@@ -29,6 +30,29 @@ import java.util.List;
  * the button sits.
  */
 public final class WorldFeedFilter {
+    private final MessageRowsKey source = new MessageRowsKey();
+    private List<ChatMessage> filtered;
+    private MessageFilter mode;
+
+    /** Reuse only while both the source rows and the filter are unchanged. */
+    public List<ChatMessage> filterSnapshot(List<ChatMessage> rows) {
+        MessageFilter current = AtomChatConfig.get().effectiveWorldFeedFilter();
+        if (current == MessageFilter.ALL) {
+            source.clear();
+            filtered = null;
+            return rows;
+        }
+        if (mode != current || !source.matches(rows)) {
+            filtered = java.util.Collections.unmodifiableList(filterFeed(rows, current));
+            mode = current;
+            source.capture(rows);
+            FrameSegments.count(FrameSegments.Counter.FILTER_SCANNED, rows.size());
+        } else {
+            FrameSegments.count(FrameSegments.Counter.FILTER_HIT);
+        }
+        return filtered;
+    }
+
     public boolean accepts(ChatMessage message) {
         return AtomChatConfig.get().effectiveWorldFeedFilter().accepts(message);
     }
@@ -54,7 +78,10 @@ public final class WorldFeedFilter {
      * unfiltered case is the common one.
      */
     public List<ChatMessage> filterFeed(List<ChatMessage> all) {
-        MessageFilter worldFilter = AtomChatConfig.get().effectiveWorldFeedFilter();
+        return filterFeed(all, AtomChatConfig.get().effectiveWorldFeedFilter());
+    }
+
+    private static List<ChatMessage> filterFeed(List<ChatMessage> all, MessageFilter worldFilter) {
         if (worldFilter == MessageFilter.ALL) {
             return all;
         }

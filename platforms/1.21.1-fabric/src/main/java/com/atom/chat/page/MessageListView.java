@@ -5,6 +5,7 @@ import com.atom.chat.render.CornerGeometry;
 import com.atom.chat.ui.AtomChatAppearance;
 import com.atom.chat.AtomChat;
 import com.atom.chat.api.ui.AppearanceUi;
+import com.atom.chat.diagnostics.FrameSegments;
 import com.atom.chat.chat.ChatMessage;
 import com.atom.chat.chat.Cicodes;
 import com.atom.chat.chat.ImageCode;
@@ -107,6 +108,7 @@ public final class MessageListView {
          *                same contract as {@link ImageLoader#get(String, boolean)}).
          */
         MessageImage get(String url, boolean visible);
+        default boolean isPending(String url) { return ImageLoader.get().isPending(url); }
     }
 
     private static final long MESSAGE_ANIM_MS = UiMotion.MESSAGE_MS;
@@ -433,6 +435,11 @@ public final class MessageListView {
 
     public void draw(Canvas canvas, float x, float y, float width, float height,
                      List<ChatMessage> messages, ScrollController scroll) {
+        drawAt(canvas, x, y, width, height, messages, scroll, System.currentTimeMillis());
+    }
+
+    void drawAt(Canvas canvas, float x, float y, float width, float height,
+                List<ChatMessage> messages, ScrollController scroll, long now) {
         refreshFontEpoch();
         clearMessageHits();
         var appearance = ChatAppearance.current();
@@ -455,7 +462,6 @@ public final class MessageListView {
                         tr("atomchat.conversation.empty"));
             }
             canvas.translate(0.0F, -scroll.getScrollY());
-            long now = System.currentTimeMillis();
             pruneEntranceSettled(now);
             float dtMs = Math.min(50.0F, Math.max(1.0F, now - lastFrameMs));
             lastFrameMs = now;
@@ -467,6 +473,8 @@ public final class MessageListView {
             float scrollTop = scroll.getScrollY();
             float visibleTop = scrollTop - 80F, visibleBottom = scrollTop + height + 80F;
             int last = messages.size();
+            long frameId = FrameSegments.current();
+            long rowsStarted = FrameSegments.start(frameId);
             int first = firstRowEndingAfter(from, last, visibleTop);
             // Only active entrance stamps need the old scan's off-screen cleanup.
             if (!messageEnterStart.isEmpty()) {
@@ -569,6 +577,7 @@ public final class MessageListView {
                     messageEnterStart.remove(msg);
                 }
             }
+            FrameSegments.end(frameId, FrameSegments.Stage.ROWS, rowsStarted);
         }
         // Pinned viewport-top "load earlier" button: only while rows are folded
         // away. Drawn after the list (so it floats above the first row) and in
@@ -1598,9 +1607,9 @@ public final class MessageListView {
             int textColor = textSecondary();
             drawBubblePlate(canvas, appearance.panelBubble(), bubbleX, bubbleTop, imageW, imageH,
                     msg.isOwn(), otherBubble(), textColor, bubbleGroup);
-            Font loadingFont = FontManager.font(UiTokens.FONT_QUOTE);
-            SkiaFontRenderer.drawTextCentered(canvas, loadingFont, tr("atomchat.image.loading"),
-                    bubbleX + imageW / 2.0F, bubbleTop + imageH / 2.0F, textColor);
+            com.atom.chat.ui.LoadingIcon.draw(canvas, bubbleX + imageW / 2F, bubbleTop + imageH / 2F,
+                    Math.min(UiTokens.COMPOSER_ICON_SIZE, Math.min(imageW, imageH)),
+                    textColor, lastFrameMs, Animations.enabled());
         }
         drawDuplicateBadge(canvas, msg, bubbleX, imageW, bubbleTop, imageH);
 
@@ -1705,6 +1714,7 @@ public final class MessageListView {
     private int heightFrom = -1;
     private float heightWidth = -1.0F;
     private int heightConfig = -1;
+    private int heightInterval;
     private long heightReaction = -1L;
     private float heightValue = -1.0F;
 
@@ -1726,12 +1736,20 @@ public final class MessageListView {
                 | (AtomChatConfig.get().effectiveBubbleStyle().ordinal() << 3);
         long reaction = com.atom.chat.reaction.ReactionClient.revision() + reactionChips.geometryEpoch() * 1_000_003L
                 + com.atom.chat.api.card.CardStateStore.revision() * 31L;
-        if (heightValue >= 0.0F && heightList == messages && heightSize == messages.size()
-                && heightFrom == from && heightWidth == width
-                && heightConfig == config && heightReaction == reaction) {
+        int interval = AtomChatConfig.get().timestampIntervalMinutes;
+        boolean stable = heightValue >= 0F && heightList != null && heightFrom == from && heightWidth == width
+                && heightConfig == config && heightReaction == reaction && heightInterval == interval;
+        if (stable && heightList == messages && heightSize == messages.size()) {
+            FrameSegments.count(FrameSegments.Counter.HEIGHT_HIT);
             return heightValue;
         }
-        float measured = measureContentHeightUncached(messages, width, from);
+        long frameId = FrameSegments.current();
+        long started = FrameSegments.start(frameId);
+        int start = stable ? MessageTail.start(heightList, messages, heightSize, from) : from;
+        float measured = measureContentHeightUncached(messages, width, from, start);
+        FrameSegments.end(frameId, FrameSegments.Stage.MEASURE, started);
+        FrameSegments.count(FrameSegments.Counter.MEASURED_ROWS, messages.size() - start);
+        if (start > from) FrameSegments.count(FrameSegments.Counter.TAIL_REUSED, start - from);
         // The walk itself is what discovers a chip count that changed, so the
         // key is sampled after it: sampling before would re-measure one extra
         // frame every time a chip appeared.
@@ -1740,6 +1758,7 @@ public final class MessageListView {
         heightFrom = from;
         heightWidth = width;
         heightConfig = config;
+        heightInterval = interval;
         heightReaction = com.atom.chat.reaction.ReactionClient.revision() + reactionChips.geometryEpoch() * 1_000_003L
                 + com.atom.chat.api.card.CardStateStore.revision() * 31L;
         heightValue = measured;
@@ -1753,16 +1772,18 @@ public final class MessageListView {
      * re-derive every row's height above the viewport just to know where the
      * visible rows start, which is another full window walk per frame.
      */
-    private float measureContentHeightUncached(List<ChatMessage> messages, float width, int from) {
+    private float measureContentHeightUncached(List<ChatMessage> messages, float width, int from, int start) {
         int size = messages.size();
-        if (rowTop.length != size) {
-            rowTop = new float[size];
-            rowHeight = new float[size];
-            dividerTop = new float[size];
+        if (rowTop.length < size) {
+            int capacity = Math.max(size, rowTop.length + rowTop.length / 2);
+            rowTop = java.util.Arrays.copyOf(rowTop, capacity);
+            rowHeight = java.util.Arrays.copyOf(rowHeight, capacity);
+            dividerTop = java.util.Arrays.copyOf(dividerTop, capacity);
         }
-        java.util.Arrays.fill(dividerTop, from, size, Float.NaN);
-        float contentHeight = 0;
-        for (int i = from; i < size; i++) {
+        // Restart before the old final divider and recalculate the gap to the new row.
+        float contentHeight = start == from ? 0F : Float.isNaN(dividerTop[start]) ? rowTop[start] : dividerTop[start];
+        java.util.Arrays.fill(dividerTop, start, size, Float.NaN);
+        for (int i = start; i < size; i++) {
             if (dividerBefore(messages, i)) {
                 dividerTop[i] = contentHeight;
                 contentHeight += TIME_DIVIDER_H + UiTokens.LIST_GAP;

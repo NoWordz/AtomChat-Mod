@@ -1,7 +1,6 @@
 package com.atom.chat.chat;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -213,7 +212,7 @@ public final class PrivateChatStore {
     public static synchronized List<ChatMessage> rawMessages(PlayerRef partner) {
         Conversation c = lookup(partner);
         if (c == null || c.messages.isEmpty()) return List.of();
-        if (c.originals == null) c.originals = Collections.unmodifiableList(new ArrayList<>(c.messages));
+        if (c.originals == null) c.originals = List.copyOf(c.messages);
         return c.originals;
     }
 

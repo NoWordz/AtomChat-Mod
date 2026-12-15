@@ -3,6 +3,8 @@ package com.atom.chat.ui;
 import com.atom.chat.chat.ChatMessage;
 import com.atom.chat.chat.PlayerRef;
 import com.atom.chat.chat.WorldFeedFilter;
+import com.atom.chat.diagnostics.FrameSegments;
+import com.atom.chat.diagnostics.FrameProfile;
 import com.atom.chat.nav.AppPage;
 import com.atom.chat.nav.NavPage;
 import com.atom.chat.page.MessageListView;
@@ -91,7 +93,7 @@ class MessageListWiringTest {
     /** What the wiring asked of the screen, in order. */
     private static final class Recorder implements MessageListWiring.Host<String> {
         final List<String> calls = new ArrayList<>();
-        final List<ChatMessage> worldSnapshot = new ArrayList<>();
+        List<ChatMessage> worldSnapshot = new ArrayList<>();
         final List<ChatMessage> aliceMessages = new ArrayList<>();
         final List<ChatMessage> bobMessages = new ArrayList<>();
         final WorldFeedFilter feed = new WorldFeedFilter();
@@ -193,6 +195,15 @@ class MessageListWiringTest {
             assertEquals(latestDelivery, ReactionClient.key(displayed.get(0)));
             assertSame(displayed, wiring.messagesForNav(page));
             assertEquals(2, host.worldSnapshot.size());
+            var other = new ChatMessage(text.toText(), false, false, null, null, BOB.uuid(),
+                    "Bob", "Bob", text.getString());
+            host.worldSnapshot.set(1, other);
+            assertEquals(List.of(first, other), wiring.messagesForNav(page));
+            host.worldSnapshot.set(1, latest);
+            var restored = wiring.messagesForNav(page);
+            assertEquals(1, restored.size());
+            assertEquals(2, restored.get(0).getDuplicateCount());
+            assertSame(restored, wiring.messagesForNav(page));
 
             var member = new ReactionWire.Member(UUID.randomUUID(), "Bob");
             var heart = new ReactionWire.Entry("😀", List.of(member));
@@ -235,6 +246,74 @@ class MessageListWiringTest {
         assertSame(host.worldSnapshot, wiring.messagesForNav(NavPage.of(AppPage.WORLD_CHAT)),
                 "with nothing filtered the store's own list is handed straight back");
         assertTrue(host.calls.contains("worldSnapshot"), "and the snapshot came from the screen");
+    }
+
+    @Test
+    void filteredRowsFollowInPlaceReplacement() {
+        setUp();
+        var page = NavPage.of(AppPage.WORLD_CHAT);
+        var text = RichText.literal("hello");
+        var first = new ChatMessage(text.toText(), false, false, null, null, ALICE.uuid(),
+                "Alice", "Alice", text.getString());
+        var next = new ChatMessage(text.toText(), false, false, null, null, BOB.uuid(),
+                "Bob", "Bob", text.getString());
+        host.feed.cycle();
+        host.feed.cycle();
+        host.worldSnapshot.add(first);
+        assertSame(first, wiring.messagesForNav(page).get(0));
+        host.worldSnapshot.set(0, next);
+        assertSame(next, wiring.messagesForNav(page).get(0));
+    }
+
+    @Test
+    void worldPageRecordsPipelineStages(@TempDir Path dir) throws Exception {
+        setUp();
+        boolean enabled = FrameProfile.enabled();
+        try (var recording = new jdk.jfr.Recording()) {
+            recording.enable("com.atomchat.PanelSegments").withThreshold(java.time.Duration.ZERO);
+            recording.start();
+            FrameProfile.setEnabled(true);
+            long id = FrameSegments.begin(true);
+            try {
+                wiring.messagesForNav(NavPage.of(AppPage.WORLD_CHAT));
+            } finally {
+                FrameSegments.finish(id, true);
+            }
+            recording.stop();
+            Path path = dir.resolve("world.jfr");
+            recording.dump(path);
+            var event = jdk.jfr.consumer.RecordingFile.readAllEvents(path).stream()
+                    .filter(e -> e.getEventType().getName().equals("com.atomchat.PanelSegments")
+                            && e.getLong("frameId") == id).findFirst().orElseThrow();
+            for (String field : List.of("snapshotNanos", "mergeNanos", "filterNanos")) {
+                assertTrue(event.getLong(field) >= 0, field);
+            }
+        } finally {
+            FrameProfile.setEnabled(enabled);
+        }
+    }
+
+    @Test
+    void filteredFramesReuseRowsUntilPublicationOrModeChanges() {
+        setUp();
+        var page = NavPage.of(AppPage.WORLD_CHAT);
+        var text = RichText.literal("hello");
+        var first = new ChatMessage(text.toText(), false, false, null, null, ALICE.uuid(),
+                "Alice", "Alice", text.getString());
+        var replacement = new ChatMessage(text.toText(), false, false, null, null, BOB.uuid(),
+                "Bob", "Bob", text.getString());
+        host.worldSnapshot = List.of(first);
+        host.feed.cycle();
+        host.feed.cycle();
+        var rows = wiring.messagesForNav(page);
+        assertEquals(List.of(first), rows);
+        assertSame(rows, wiring.messagesForNav(page));
+        host.worldSnapshot = List.of(replacement);
+        assertSame(replacement, wiring.messagesForNav(page).get(0));
+        host.feed.cycle();
+        assertSame(host.worldSnapshot, wiring.messagesForNav(page));
+        host.feed.cycle();
+        assertTrue(wiring.messagesForNav(page).isEmpty());
     }
 
     @Test

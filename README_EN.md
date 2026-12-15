@@ -68,6 +68,7 @@ The JAR goes to `build/atomlib-consumer/libs/` under the selected target. See th
 | Project or contributor | Use or contribution |
 | --- | --- |
 | [Chat Upgrade](https://github.com/LoosePrince/chat-upgrade) | Inspiration for AtomChat |
+| [MuoniumPlayer](https://github.com/zihe114514/MuoniumPlayer-multiversion) | Its performance optimizations inspired AtomChat to reuse layout results for unchanged messages |
 | [AtomLib](https://github.com/NoWordz/AtomLib-Mod) | UI rendering, layout, and native library loading |
 | [Skija](https://github.com/HumbleUI/Skija), [HumbleUI Types](https://github.com/HumbleUI/Types) | Skia drawing and geometry types provided by AtomLib |
 | [Yoga](https://www.yogalayout.dev/) and [LWJGL](https://www.lwjgl.org/) | Layout engine and Java bindings provided by AtomLib |

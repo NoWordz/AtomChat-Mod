@@ -2,8 +2,11 @@ package com.atom.chat.page;
 
 import com.atom.chat.api.ui.AppearanceUi;
 import com.atom.chat.chat.ChatMessage;
+import com.atom.chat.chat.MessageFilter;
+import com.atom.chat.chat.WorldFeedFilter;
 import com.atom.chat.config.AtomChatConfig;
 import com.atom.chat.config.GraphicsQuality;
+import com.atom.chat.diagnostics.FrameSegments;
 import com.atom.chat.font.FontManager;
 import com.atom.chat.image.MessageImage;
 import com.atom.chat.pack.PublicChatAvatar;
@@ -377,6 +380,206 @@ class MessageListAppearanceTest {
         } finally {
             ServerPackStore.clearPublicAvatar();
             PublicChatAvatarPaint.clear();
+        }
+    }
+
+    @Test void imageBubbleFollowsThreeTierMotionPolicyAndKeepsAnimatingWhilePlaceholderRemains() {
+        class Lookup implements MessageListView.ImageLookup {
+            boolean pending = true;
+            MessageImage loaded;
+            public boolean isPending(String url) { return pending; }
+            public MessageImage get(String url, boolean visible) { return loaded; }
+        }
+        var lookup = new Lookup();
+        var view = new MessageListView(HOST, lookup);
+        var feed = List.of(message(IMAGE, false, ""));
+        var scroll = new ScrollController();
+        try (var target = Surface.makeRasterN32Premul(430, 430);
+             var source = Surface.makeRasterN32Premul(120, 80)) {
+            java.util.function.LongFunction<byte[]> frame = time -> {
+                target.getCanvas().clear(0);
+                view.drawAt(target.getCanvas(), 10, 10, 400, 400, feed, scroll, time);
+                return pixels(target);
+            };
+            var still = frame.apply(9600);
+            var hit = view.hits().get(0);
+            float x = hit.bubbleX() + hit.bubbleWidth() / 2;
+            float y = (hit.bubbleY() + hit.bubbleBottom()) / 2;
+            assertNull(view.imageHitAt(x, y));
+            assertArrayEquals(still, frame.apply(9840));
+            config.animationEnabled = true;
+            assertArrayEquals(still, frame.apply(10080));
+            config.graphicsQuality = GraphicsQuality.BALANCED;
+            var idle = frame.apply(10560);
+            assertFalse(java.util.Arrays.equals(idle, frame.apply(10800)));
+            config.graphicsQuality = GraphicsQuality.ULTRA;
+            var ultra = frame.apply(11040);
+            assertFalse(java.util.Arrays.equals(ultra, frame.apply(11280)),
+                    "ultra quality must animate the image placeholder");
+            lookup.pending = false;
+            var failed = frame.apply(11520);
+            assertFalse(java.util.Arrays.equals(failed, frame.apply(11760)),
+                    "the placeholder remains visible after a failed request and must keep animating");
+            source.getCanvas().clear(PHOTO);
+            try (var image = source.makeImageSnapshot()) {
+                lookup.loaded = new MessageImage(image, true);
+                frame.apply(12000);
+                var loaded = view.imageHitAt(x, y);
+                assertNotNull(loaded);
+                assertEquals(hit.bubbleWidth(), loaded.bubbleWidth());
+                assertEquals(hit.bubbleBottom(), loaded.bubbleBottom());
+                assertEquals(PHOTO, pixel(target, x, y));
+            }
+        } finally {
+            view.dispose();
+        }
+    }
+
+    @Test void appendMatchesFreshLayoutAndTimestampChangesInvalidateIt(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        int interval = config.timestampIntervalMinutes;
+        config.compactMessagesEnabled = true;
+        var view = new MessageListView(HOST, (url, visible) -> null);
+        var fresh = new MessageListView(HOST, (url, visible) -> null);
+        try (var target = Surface.makeRasterN32Premul(440, 440)) {
+            config.timestampIntervalMinutes = 0;
+            var feed = List.of(message("first", true, "Self"), message(IMAGE, true, "Self"),
+                    message("third", true, "Self"), message("fourth", false, "Player"));
+            view.visibleContentHeight(feed.subList(0, 2), 400);
+            try (var rec = new jdk.jfr.Recording()) {
+                rec.enable("com.atomchat.PanelSegments");
+                rec.start();
+                long id = FrameSegments.begin(true);
+                try {
+                    view.visibleContentHeight(feed, 400);
+                    view.visibleContentHeight(feed, 400);
+                } finally {
+                    FrameSegments.finish(id, true);
+                }
+                rec.stop();
+                var file = dir.resolve("append.jfr");
+                rec.dump(file);
+                var event = jdk.jfr.consumer.RecordingFile.readAllEvents(file).stream()
+                        .filter(e -> e.getEventType().getName().equals("com.atomchat.PanelSegments")
+                                && e.getLong("frameId") == id).findFirst().orElseThrow();
+                assertEquals(3, event.getLong("measuredRows"));
+                assertEquals(1, event.getLong("tailReused"));
+                assertEquals(1, event.getLong("heightHit"));
+            }
+            draw(view, target, feed, new ScrollController());
+            var ink = pixels(target);
+            draw(fresh, target, feed, new ScrollController());
+            assertEquals(fresh.hits(), view.hits());
+            assertArrayEquals(pixels(target), ink);
+            float before = view.visibleContentHeight(feed, 400);
+            config.timestampIntervalMinutes = 5;
+            assertTrue(view.visibleContentHeight(feed, 400) > before);
+        } finally {
+            config.timestampIntervalMinutes = interval;
+            view.dispose();
+            fresh.dispose();
+        }
+    }
+
+    @Test void stableFeedMeasuresOnceAcrossModesAndHistorySizes(
+            @org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        var original = config.worldFeedFilter;
+        var filter = new WorldFeedFilter();
+        record Expected(long id, int scans, int hits, int rows) {}
+        var expected = new ArrayList<Expected>();
+        try (var rec = new jdk.jfr.Recording()) {
+            rec.enable("com.atomchat.PanelSegments");
+            rec.start();
+            for (int size : new int[]{0, 8, 512}) {
+                var source = java.util.stream.IntStream.range(0, size).mapToObj(i ->
+                        new ChatMessage(RichText.literal("row " + i).toText(), false, i % 2 == 0)).toList();
+                for (var mode : MessageFilter.values()) {
+                    config.worldFeedFilter = mode;
+                    var view = new MessageListView(HOST, (url, visible) -> null);
+                    long id = FrameSegments.begin(true);
+                    try {
+                        var rows = filter.filterSnapshot(source);
+                        assertEquals(filter.filterFeed(source), rows);
+                        float height = view.visibleContentHeight(rows, 400);
+                        for (int i = 0; i < 10; i++) {
+                            var next = filter.filterSnapshot(source);
+                            assertSame(rows, next);
+                            assertEquals(height, view.visibleContentHeight(next, 400));
+                        }
+                        expected.add(new Expected(id, mode.isFiltering() ? size : 0,
+                                mode.isFiltering() ? 10 : 0, rows.size()));
+                    } finally {
+                        FrameSegments.finish(id, true);
+                        view.dispose();
+                    }
+                }
+            }
+            rec.stop();
+            var file = dir.resolve("stable.jfr");
+            rec.dump(file);
+            var events = jdk.jfr.consumer.RecordingFile.readAllEvents(file);
+            for (var sample : expected) {
+                var event = events.stream().filter(e -> e.getEventType().getName().equals("com.atomchat.PanelSegments")
+                        && e.getLong("frameId") == sample.id()).findFirst().orElseThrow();
+                assertEquals(sample.scans(), event.getLong("filterScanned"));
+                assertEquals(sample.hits(), event.getLong("filterHit"));
+                assertEquals(sample.rows(), event.getLong("measuredRows"));
+                assertEquals(10, event.getLong("heightHit"));
+            }
+        } finally {
+            config.worldFeedFilter = original;
+        }
+    }
+
+    @Test void foldedHistoryAndTailMatchFullLayoutAtBothScrollPositions() {
+        config.timestampIntervalMinutes = 5;
+        var rows = new ArrayList<ChatMessage>();
+        for (int i = 0; i < 128; i++) {
+            rows.add(message("history " + i, true, "Self"));
+        }
+        rows.add(new ChatMessage(RichText.literal("divider").toText(), true, false, null, null,
+                SENDER, "Player", "Self", "divider", 601000L));
+        var before = List.copyOf(rows);
+        rows.add(message(IMAGE, true, "Self"));
+        var appended = List.copyOf(rows);
+        rows.set(63, message("changed fold neighbour", false, "Player"));
+        rows.add(message("after edit", false, "Player"));
+        var truncated = List.copyOf(rows.subList(3, 120));
+        try (var target = Surface.makeRasterN32Premul(440, 440)) {
+            for (boolean bottom : new boolean[]{false, true}) {
+                var cached = new MessageListView(HOST, (url, visible) -> null);
+                var scroll = new ScrollController();
+                scroll.setDecorativeMotion(false);
+                try {
+                    for (var feed : List.of(before, appended, List.copyOf(rows), truncated)) {
+                        int from = feed == truncated ? 0 : 64;
+                        cached.setVisibleStart(from);
+                        var fresh = new MessageListView(HOST, (url, visible) -> null);
+                        try {
+                            fresh.setVisibleStart(from);
+                            var reference = new ScrollController();
+                            reference.setDecorativeMotion(false);
+                            reference.setContent(fresh.visibleContentHeight(feed, 400), 400);
+                            reference.scrollTo(bottom ? reference.getMaxScroll() : 240, false);
+                            if (feed == before) {
+                                scroll.setContent(cached.visibleContentHeight(feed, 400), 400);
+                                scroll.scrollTo(bottom ? scroll.getMaxScroll() : 240, false);
+                            }
+                            draw(cached, target, feed, scroll);
+                            var actual = pixels(target);
+                            draw(fresh, target, feed, reference);
+                            assertEquals(reference.getMaxScroll(), scroll.getMaxScroll());
+                            assertEquals(reference.getScrollY(), scroll.getScrollY());
+                            assertEquals(fresh.hits(), cached.hits());
+                            assertArrayEquals(pixels(target), actual);
+                        } finally {
+                            fresh.dispose();
+                        }
+                    }
+                } finally {
+                    cached.dispose();
+                }
+            }
         }
     }
 

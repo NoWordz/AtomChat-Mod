@@ -399,6 +399,10 @@ public final class ImageLoader {
         }
     }
 
+    public boolean isPending(String url) {
+        return url != null && pending.containsKey(url);
+    }
+
     private MessageImage get(String url, boolean visible, boolean hud) {
         if (url == null || url.isBlank()) {
             return null;

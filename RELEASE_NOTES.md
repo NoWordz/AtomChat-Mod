@@ -1,5 +1,15 @@
 # Release Notes
 
+## v1.2.2
+
+- 减少公屏筛选、折叠重复消息和接收新消息时的重复计算。
+- 图片加载时显示环形图标，开启动画时均衡和极致档旋转，性能档保持静止。
+
+----
+
+- Reduced repeated work when filtering public chat, grouping repeated messages and receiving new messages.
+- Images now show a loading ring. With animations enabled, it spins on Balanced and Ultra and stays still on Performance.
+
 ## v1.2.1
 
 - 修复与 Diorama 同装时的启动崩溃，保留路标点击操作。

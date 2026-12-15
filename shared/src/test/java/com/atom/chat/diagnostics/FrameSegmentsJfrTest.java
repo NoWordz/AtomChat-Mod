@@ -19,6 +19,10 @@ class FrameSegmentsJfrTest {
             FrameSegments.record(id, FrameSegments.Stage.BRIDGE_ENTER, 123);
             FrameSegments.record(id, FrameSegments.Stage.DRAW, 456);
             FrameSegments.record(id, FrameSegments.Stage.BRIDGE_EXIT, 789);
+            FrameSegments.record(id, FrameSegments.Stage.FILTER, 15);
+            FrameSegments.record(id, FrameSegments.Stage.FILTER, 20);
+            FrameSegments.count(FrameSegments.Counter.FILTER_SCANNED, 120);
+            FrameSegments.count(FrameSegments.Counter.FILTER_HIT);
             FrameSegments.finish(id, true);
             long failed = FrameSegments.begin(true);
             FrameSegments.finish(failed, false);
@@ -32,6 +36,10 @@ class FrameSegmentsJfrTest {
             assertEquals("CHAT", event.getString("surface"));
             assertEquals(123, event.getLong("bridgeEnterNanos"));
             assertEquals(456, event.getLong("drawNanos"));
+            assertEquals(35, event.getLong("filterNanos"));
+            assertEquals(-1, event.getLong("measureNanos"));
+            assertEquals(120, event.getLong("filterScanned"));
+            assertEquals(1, event.getLong("filterHit"));
             assertEquals(789, event.getLong("bridgeExitNanos"));
         } finally { FrameProfile.setEnabled(false); FrameProfile.reset(); }
     }

@@ -7,14 +7,14 @@ import java.util.List;
 
 /** Display-only collapse for messages whose separate delivery IDs must stay in the store. */
 public final class RepeatedMessageView {
-    private List<ChatMessage> source;
+    private final MessageRowsKey source = new MessageRowsKey();
     private List<ChatMessage> displayed;
     private long reactionRevision;
 
     public List<ChatMessage> rows(List<ChatMessage> messages) {
         if (!MessageMerge.antiSpamEnabled() || messages.size() < 2) return messages;
         long revision = ReactionClient.revision();
-        if (source == messages && reactionRevision == revision) return displayed;
+        if (reactionRevision == revision && source.matches(messages)) return displayed;
 
         ArrayList<ChatMessage> result = null;
         ChatMessage previous = messages.get(0);
@@ -30,9 +30,10 @@ public final class RepeatedMessageView {
             previous = row;
         }
 
-        source = messages;
+        source.capture(messages);
         displayed = result == null ? messages : List.copyOf(result);
         reactionRevision = revision;
         return displayed;
     }
+
 }

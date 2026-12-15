@@ -1,7 +1,6 @@
 package com.atom.chat.chat;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 public final class ChatStore {
@@ -126,7 +125,7 @@ public final class ChatStore {
 
     /** Original deliveries, used for exact replacement and bounded disk history. */
     public synchronized List<ChatMessage> rawSnapshot() {
-        if (originals == null) originals = Collections.unmodifiableList(new ArrayList<>(messages));
+        if (originals == null) originals = List.copyOf(messages);
         return originals;
     }
 

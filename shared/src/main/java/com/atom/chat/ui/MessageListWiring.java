@@ -1,5 +1,6 @@
 package com.atom.chat.ui;
 
+import com.atom.chat.diagnostics.FrameSegments;
 import com.atom.chat.chat.ChatMessage;
 import com.atom.chat.chat.ChatStore;
 import com.atom.chat.chat.PlayerRef;
@@ -137,7 +138,17 @@ public final class MessageListWiring<S> {
             return List.of();
         }
         if (page.page() == AppPage.WORLD_CHAT) {
-            return host.worldFeed().filterFeed(worldRepeats.rows(host.worldSnapshot()));
+            long id = FrameSegments.current();
+            long start = FrameSegments.start(id);
+            var snapshot = host.worldSnapshot();
+            FrameSegments.end(id, FrameSegments.Stage.SNAPSHOT, start);
+            start = FrameSegments.start(id);
+            var rows = worldRepeats.rows(snapshot);
+            FrameSegments.end(id, FrameSegments.Stage.MERGE, start);
+            start = FrameSegments.start(id);
+            var filtered = host.worldFeed().filterSnapshot(rows);
+            FrameSegments.end(id, FrameSegments.Stage.FILTER, start);
+            return filtered;
         }
         if (page.page() == AppPage.PRIVATE_CHAT) {
             return privateRepeats.rows(host.privateMessages(page.target()));
