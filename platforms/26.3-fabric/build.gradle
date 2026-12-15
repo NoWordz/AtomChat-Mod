@@ -74,9 +74,6 @@ tasks.named('processResources', ProcessResources) {
         include 'assets/**'
         exclude 'assets/atomchat/lang/**'
         exclude 'assets/minecraft/shaders/core/atomchat_panel_blur.fsh'
-        eachFile { asset ->
-            if (asset.path == 'assets/atomchat/font/OFL.txt') asset.name = 'ofl.txt'
-        }
     }
 
     // Use the approved runtime settings resources that shipped with the 1.21.11 baseline.

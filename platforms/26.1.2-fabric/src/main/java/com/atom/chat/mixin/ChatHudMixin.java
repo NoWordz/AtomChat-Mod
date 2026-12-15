@@ -243,7 +243,6 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
         GuiMessageTag indicator = entry.tag();
         if (!AtomChatConfig.get().enabled) {
             atomchat$hudHistory.stage(null, null);
-            MessageCapture.consume();
             return entry;
         }
 
@@ -265,7 +264,7 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
         var accepted = source == GuiMessageSource.SYSTEM_SERVER ? SystemChatDelivery.consume(inserted) : null;
         ChatMessage presentation = atomchat$captureAndStore(accepted == null ? inserted : accepted.semantic(),
                 accepted == null ? inserted : accepted.deliveryIdentity(), source,
-                NativeMessageBridge.capture(signatureData,indicator), receipt);
+                NativeMessageBridge.capture(signatureData,indicator), signatureData, receipt);
         if (receipt != 0) {
             com.atom.chat.diagnostics.AtomChatLog.diagnostic("chat.route", "receipt=" + receipt
                     + (presentation == null ? " filtered=true" : " message=" + presentation.getId()
@@ -297,9 +296,9 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
     }
 
     @Unique
-    private ChatMessage atomchat$captureAndStore(Component message, Component visible, GuiMessageSource source, NativeMessageMeta nativeMeta, long receipt) {
+    private ChatMessage atomchat$captureAndStore(Component message, Component visible, GuiMessageSource source, NativeMessageMeta nativeMeta, MessageSignature signatureData, long receipt) {
         ChatMessage deleted=NativeMessageSync.knownDeleted(nativeMeta.signature());
-        if(deleted!=null){if (source == GuiMessageSource.PLAYER) MessageCapture.consume();return deleted;}
+        if(deleted!=null){if (source == GuiMessageSource.PLAYER) MessageCapture.consume(visible, signatureData);return deleted;}
         Component semantic = com.atom.chat.chat.ComponentIdentity.withoutDecorativeHeads(message);
         String raw = semantic.getString();
         Minecraft client = Minecraft.getInstance();
@@ -309,7 +308,7 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
 
         boolean configured = false;
         boolean authorOnly = false;
-        SenderMeta meta = source == GuiMessageSource.PLAYER ? MessageCapture.consume() : null;
+        SenderMeta meta = source == GuiMessageSource.PLAYER ? MessageCapture.consume(visible, signatureData) : null;
         var convertedShare = com.atom.chat.net.CardCompanionClient.takeConvertedShare(visible, receipt);
         if (receipt != 0) {
             com.atom.chat.diagnostics.AtomChatLog.diagnostic("capture", "receipt=" + receipt + " source=" + source + " native=" + (meta != null)

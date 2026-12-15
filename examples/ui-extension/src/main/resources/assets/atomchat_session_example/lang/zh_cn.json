@@ -1,4 +1,5 @@
 {
+  "atomchat_session_example.copy_body": "复制可见正文",
   "atomchat_session_example.connection_group": "连接",
   "atomchat_session_example.session_group": "会话频道",
   "atomchat_session_example.connection": "会话控制",

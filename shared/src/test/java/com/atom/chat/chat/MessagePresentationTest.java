@@ -10,6 +10,111 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MessagePresentationTest {
     @Test
+    void trChatServerTagCannotWinTheLongestNameSearch() {
+        for (String tag : List.of("「 lobby_01 」", "《 lobby_01 》", "[ lobby_01 ]")) {
+            String label = tag + "[ 万年鸽王服主 ] xll_x66";
+            String raw = label + " ➤ 1";
+            var line = MessagePresentation.parseDecoratedPlayerLine(raw, List.of("lobby_01", "xll_x66"))
+                    .orElseThrow();
+            assertEquals("xll_x66", line.playerName(), tag);
+            assertEquals(raw.indexOf("xll_x66"), line.nameStart());
+            assertEquals(label.length(), line.nameEnd());
+            assertEquals(label, line.displayLabel());
+            assertEquals("1", line.content());
+            assertTrue(MessagePresentation.parseDecoratedPlayerLine(raw, List.of("lobby_01")).isEmpty());
+        }
+    }
+
+    @Test
+    void trChatPlayerSharingTheServerNameUsesTheAccountAfterTheTag() {
+        for (String tag : List.of("「 lobby_01 」", "《lobby_01》", "[lobby_01]")) {
+            String prefix = "  " + tag + "[ 万年鸽王服主 ] ";
+            String label = prefix + "lobby_01";
+            String body = ": ➤ [正文] lobby_01: 1";
+            String raw = label + " ➤ " + body;
+            var line = MessagePresentation.parseDecoratedPlayerLine(raw, List.of("lobby_01")).orElseThrow();
+            assertEquals(prefix.length(), line.nameStart(), tag);
+            assertEquals(label.length(), line.nameEnd());
+            assertEquals(label.length(), line.labelEnd());
+            assertEquals(label, line.displayLabel());
+            assertEquals(body, line.content());
+            assertEquals(body, raw.substring(line.contentStart()));
+        }
+    }
+
+    @Test
+    void trChatTagCollisionDoesNotBypassAnnouncementOrProseChecks() {
+        var known = List.of("lobby_01", "xll_x66", "system");
+        for (String raw : List.of("「 lobby_01 」邀请了 xll_x66: 点击接受", "「 lobby_01 」[系统] xll_x66: 消息",
+                "《 system 》[VIP] xll_x66 ➤ 1", "「 lobby_01 」Bob ➤ xll_x66: hi",
+                "「 lobby_01 」You invited lobby_01: click", "「 lobby_01 」: lobby_01 ➤ 1")) {
+            assertTrue(MessagePresentation.parseDecoratedPlayerLine(raw, known).isEmpty(), raw);
+        }
+    }
+
+    @Test
+    void trChatColoredAccountAfterAnIdenticalServerKeepsRawOffsets() {
+        String prefix = "「 lobby_01 」 [VIP] ";
+        String sender = "lob§6by_01";
+        String raw = prefix + sender + "§r: : -1";
+        var line = MessagePresentation.parseDecoratedPlayerLine(raw, List.of("lobby_01", "「 lobby_01 」 "))
+                .orElseThrow();
+        assertEquals("lobby_01", line.playerName());
+        assertEquals(prefix.length(), line.nameStart());
+        assertEquals(sender, raw.substring(line.nameStart(), line.nameEnd()));
+        assertEquals(": -1", raw.substring(line.contentStart()));
+    }
+
+    @Test
+    void trChatWholeStyledLabelCanStillBeTheKnownDisplayName() {
+        String label = "「 lobby_01 」[ 万年鸽王服主 ] xll_x66";
+        var line = MessagePresentation.parseDecoratedPlayerLine(label + " ➤ -1", List.of(label)).orElseThrow();
+        assertEquals(0, line.nameStart());
+        assertEquals(label.length(), line.nameEnd());
+        assertEquals("-1", line.content());
+    }
+
+    @Test
+    void trChatSingleWordDecorationsStillUseTheOriginalFallback() {
+        for (String label : List.of("「 STAFF] xll_x66", "「 STAFF 」 xll_x66", "「 world 」 xll_x66")) {
+            var line = MessagePresentation.parseDecoratedPlayerLine(label + ": 1", List.of("xll_x66")).orElseThrow();
+            assertEquals(label, line.displayLabel());
+            assertEquals("1", line.content());
+        }
+    }
+
+    @Test
+    void trChatGlobalKeepsTheWholeLabelAndBody() {
+        for (String server : List.of("「 登陆大厅 」", "《登陆大厅》", "「 哈哈 」", "「 h_h 」",
+                "「 haha 」", "「 %123% 」", "「 %servername% 」", "[登陆大厅]")) {
+            String label = server + "[ 万年鸽王服主 ] xll_x66";
+            for (String separator : List.of(" : ", "： ", " ➤ ")) {
+                String body = ": 1 ➤ [正文]: 123";
+                String raw = label + separator + body;
+                var line = MessagePresentation.parseDecoratedPlayerLine(raw, List.of("xll_x66"))
+                        .orElseThrow(() -> new AssertionError(raw));
+                assertEquals(label, line.displayLabel());
+                assertEquals(label.length(), line.labelEnd());
+                assertEquals(body, line.content(), raw);
+                assertEquals(body, raw.substring(line.contentStart()));
+                assertEquals(line.contentStart(), MessagePresentation.skipSeparators(raw, label.length()));
+            }
+        }
+    }
+
+    @Test
+    void trChatArrowDoesNotConsumeBodyPunctuationOrExposeASecondSender() {
+        for (String body : List.of("1", "[新秀] 1", "➤ 1", "「引用 @Alex: hi」回复", "-1")) {
+            var line = MessagePresentation.parseDecoratedPlayerLine("xll_x66 ➤ " + body, List.of("xll_x66")).orElseThrow();
+            assertEquals(body, line.content());
+        }
+        for (String raw : List.of("「公告」 xll_x66: hi", "《 系统 》[VIP] xll_x66 ➤ hi",
+                "「登陆大厅》 xll_x66: hi", "《登陆大厅》邀请了 xll_x66: hi", "Bob ➤ xll_x66: hi",
+                "「登陆大厅」[VIP] xll_x660 ➤ hi")) {
+            assertTrue(MessagePresentation.parseDecoratedPlayerLine(raw, List.of("xll_x66")).isEmpty(), raw);
+        }
+    }
+    @Test
     void parsesAngleBracketChat() {
         Optional<MessagePresentation.PlayerLine> line =
                 MessagePresentation.parseDecoratedPlayerLine("<Steve> hi", List.of("Steve"));

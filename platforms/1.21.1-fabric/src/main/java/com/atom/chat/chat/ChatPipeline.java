@@ -62,6 +62,38 @@ public final class ChatPipeline {
                 || type.matchesId(net.minecraft.util.Identifier.of("paper", "raw")));
     }
 
+    /** Keep the wire role and identity, but only display the component the client delivered. */
+    public static SenderMeta deliveredPlayerLine(Text expected, Text delivered, Text sender, Text body,
+                                                  UUID author, String account, UUID local) {
+        SenderMeta original = PrivateChatParser.tryParse(expected);
+        if (original == null) {
+            if (expected.equals(delivered)) return nativePublicLine(delivered, sender, body, author, account);
+            SenderMeta parsed = structuredPlayerLine(delivered);
+            Text visible = parsed != null && !parsed.system() ? parsed.contentComponent() : delivered;
+            // In Paper RAW the name argument can be the entire pre-filter line.
+            // Do not reuse that argument when the client replaced what is visible.
+            Text label = parsed != null && author.equals(parsed.senderUuid()) && parsed.senderComponent() != null
+                    ? parsed.senderComponent() : Text.literal(account);
+            return new SenderMeta(author, label.getString(), account, visible.getString(), false, label, visible)
+                    .withEvidence(IdentityEvidence.NATIVE);
+        }
+        if (original.system()) return original;
+        boolean outgoing = original.whisperDirection() == SenderMeta.WhisperDirection.OUTGOING;
+        if (outgoing && !author.equals(local)) return SenderMeta.systemMeta().withEvidence(IdentityEvidence.CONFLICT);
+        SenderMeta shown = expected.equals(delivered) ? original : PrivateChatParser.decoratedDelivery(delivered);
+        if (shown != null && MessageCapture.visibleAfterClientRewrite(original, shown, author) == null) {
+            return SenderMeta.systemMeta().withEvidence(IdentityEvidence.CONFLICT);
+        }
+        // A formatter can replace a whisper with plain text. Preserve the authenticated
+        // route and use only its visible replacement, even when no wrapper survives.
+        Text displayed = shown == null ? delivered : shown.contentComponent();
+        Text name = outgoing ? sender : shown == null ? Text.literal(account) : shown.senderComponent();
+        return new SenderMeta(author, outgoing || shown == null ? account : shown.senderName(), account,
+                displayed.getString(), false, true, outgoing ? original.whisperPartner() : account,
+                name, displayed, IdentityEvidence.NATIVE, null, outgoing ? original.whisperPartnerUuid() : author)
+                .withWhisperDirection(original.whisperDirection());
+    }
+
     /** A name-only renderer slot (Paper RAW) can contain the entire visible line. */
     public static SenderMeta nativePublicLine(Text visible, Text sender, Text body, UUID uuid, String account) {
         if (sender == null || !visible.getString().equals(sender.getString())) {

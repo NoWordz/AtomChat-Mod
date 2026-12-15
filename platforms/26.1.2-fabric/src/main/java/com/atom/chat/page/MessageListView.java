@@ -502,10 +502,8 @@ public final class MessageListView {
         refreshFontEpoch();
         clearMessageHits();
         var appearance = ChatAppearance.current();
-        cardHits.clear();
         viewport = new UiLayout.Rect(x, y, width, height);
         reactionChips.begin(x, y, width, height);
-        clickableSpans.clear();
         currentMessages = messages;
         // Drop an expired jump highlight even when its message left the list;
         // the per-message draw path would otherwise never reach the expiry check.
@@ -710,7 +708,7 @@ public final class MessageListView {
         if (messageRevision != revision || markdownMode != markdown) {
             markdownMode = markdown;
             preparedMessages=null;preparedScroll=null;
-            messageRevision=revision;clearMessageHits();clickableSpans.clear();currentMessages=List.of();
+            messageRevision=revision;clearMessageHits();currentMessages=List.of();
             clearSelection();highlightMessage=null;kindCache.clear();heightList=null;reactionChips.begin(0,0,0,0);
         }
         fontEpoch = current;
@@ -737,10 +735,24 @@ public final class MessageListView {
         return hits;
     }
 
+    /** A replacement can reuse the old ID. Only the exact painted row may supply an action. */
+    public boolean hasVisibleMessage(ChatMessage message) {
+        refreshFontEpoch();
+        if (viewport == null) return false;
+        for (MessageHit hit : hits) {
+            if (hit.message() == message && hit.bubbleBottom() > viewport.y() && hit.bubbleY() < viewport.bottom()
+                    && hit.bubbleX() + hit.bubbleWidth() > viewport.x() && hit.bubbleX() < viewport.right()) return true;
+        }
+        return false;
+    }
+
     private void clearMessageHits() {
         for (var contour : imageContours.values()) contour.path().close();
         imageContours.clear();
         hits.clear();
+        cardHits.clear();
+        clickableSpans.clear();
+        viewport = null;
     }
 
     /**
@@ -762,10 +774,11 @@ public final class MessageListView {
 
     /** Tests a hit row from the current frame, using the painted contour for custom pictures. */
     public boolean bubbleContains(MessageHit hit, float mx, float my) {
+        if (viewport == null || !viewport.contains(mx, my)) return false;
         if (!(mx >= hit.bubbleX() && mx <= hit.bubbleX() + hit.bubbleWidth()
                 && my >= hit.bubbleY() && my <= hit.bubbleBottom())) return false;
         var contour = imageContours.get(hit.index());
-        return contour == null || (viewport.contains(mx, my) && contour.contains(hit, mx, my));
+        return contour == null || contour.contains(hit, mx, my);
     }
 
     public boolean hasSelection() {
@@ -1073,6 +1086,7 @@ public final class MessageListView {
     }
 
     public com.atom.chat.card.CardHitRegion cardHitAt(float x, float y) {
+        refreshFontEpoch();
         if (!AtomChatConfig.get().shareCardsEnabled || viewport == null || !viewport.contains(x, y)) return null;
         for (var hit : cardHits) {
             if (hit.action() != null && hit.contains(x, y)) return hit;
@@ -1081,6 +1095,7 @@ public final class MessageListView {
     }
 
     public net.minecraft.network.chat.Style cardHoverStyleAt(float x, float y) {
+        refreshFontEpoch();
         if (!AtomChatConfig.get().shareCardsEnabled || viewport == null || !viewport.contains(x, y)) return null;
         for (var hit : cardHits) {
             if (hit.hoverStyle() != null && hit.hoverStyle().getHoverEvent() != null && hit.contains(x, y)) return hit.hoverStyle();
@@ -2046,6 +2061,8 @@ public final class MessageListView {
     }
 
     private ClickableSpan findClickableSpan(float mx, float my) {
+        // We paint overscan for scrolling. Its text is clipped and must not respond to input.
+        if (viewport == null || !viewport.contains(mx, my)) return null;
         for (ClickableSpan s : clickableSpans) {
             if (mx >= s.x() && mx <= s.x() + s.w() && my >= s.y() && my <= s.y() + s.h()) {
                 return s;

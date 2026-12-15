@@ -2,7 +2,7 @@ plugins {
     id 'java'
 }
 
-version = '0.1.0'
+version = '0.2.0'
 
 def matrix = [
     '1.20.1-forge':    [loader: 'forge',    minecraft: '1.20.1', upper: '1.20.2', java: 17, fabric: '0.16.9'],

@@ -17,6 +17,22 @@ class FirstOpenWarmupTest {
         FirstOpenWarmup.resetForTest();
     }
 
+    @Test void addonGraphicsDoNotRunAtRegistrationOrReplayAfterFailure() {
+        var calls = new java.util.ArrayList<String>();
+        com.atom.chat.api.ui.UiContributions.whenGraphicsReady("test:z", () -> calls.add("z"));
+        com.atom.chat.api.ui.UiContributions.whenGraphicsReady("test:a", () -> {
+            calls.add("a");
+            throw new IllegalStateException("expected test failure");
+        });
+        assertTrue(calls.isEmpty());
+        FirstOpenWarmup.consumeGlWarmup();
+        FirstOpenWarmup.consumeGlWarmup();
+        assertEquals(java.util.List.of("a", "z"), calls);
+        com.atom.chat.api.ui.UiContributions.whenGraphicsReady("test:b", () -> calls.add("b"));
+        FirstOpenWarmup.consumeGlWarmup();
+        assertEquals(java.util.List.of("a", "z", "b"), calls);
+    }
+
     @Test void fontPrewarmIsClaimedExactlyOnce() {
         assertTrue(FirstOpenWarmup.claimFontPrewarm());
         assertFalse(FirstOpenWarmup.claimFontPrewarm());

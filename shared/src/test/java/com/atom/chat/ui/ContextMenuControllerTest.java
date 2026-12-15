@@ -4,6 +4,7 @@ package com.atom.chat.ui;
 
 import com.atom.lib.design.atomchat.AppIcons;
 import com.atom.lib.design.atomchat.UiTokens;
+import com.atom.chat.api.ui.MessageActionUi;
 import com.atom.chat.chat.BlockList;
 import com.atom.chat.chat.PlayerRef;
 import com.atom.chat.config.AtomChatConfig;
@@ -90,6 +91,18 @@ class ContextMenuControllerTest {
         UiLayout.Rect panel = new UiLayout.Rect(10.0F, 10.0F, 400.0F, 780.0F);
         float dt = 16.0F;
         boolean aliceOnline = true;
+        String current;
+        String copied;
+
+        @Override public java.util.function.Supplier<String> visibleMessageBody(Object row) {
+            return () -> current == row ? current : null;
+        }
+
+        @Override public boolean copyVisibleBody(String text) {
+            copied = text;
+            return true;
+        }
+
 
         @Override
         public String label(String key) {
@@ -190,6 +203,67 @@ class ContextMenuControllerTest {
             assertEquals(lookup, menu.itemActionAt(menu.hitRow(host.boxLeft() + 5.0F, host.rowCentreY(2))));
             assertEquals(details, menu.itemActionAt(menu.hitRow(host.boxLeft() + 5.0F, host.rowCentreY(4))));
             assertNull(menu.itemActionAt(5));
+        }
+    }
+
+    @Test
+    void messageActionsUseThePaintedRowAndExpireWithSelectionAndRegistration() {
+        setUp();
+        var contexts = new ArrayList<MessageActionUi.Context>();
+        try (Surface surface = raster();
+             var last = MessageActionUi.register("ztest:copy", "test.copy", MessageActionUi.Icon.COPY, context -> {
+                 contexts.add(context);
+                 assertEquals("second", context.text());
+                 assertTrue(context.copyText());
+             });
+             var first = MessageActionUi.register("atest:bad", "test.bad", MessageActionUi.Icon.SAVE,
+                     ignored -> { throw new IllegalStateException("test failure"); })) {
+            host.current = "first";
+            menu.openBubble(subject(ALICE, false, host.current), 100, 100);
+            settle(surface);
+            assertEquals(List.of("atomchat.context.copy", "atomchat.context.quote", "test.bad", "test.copy"), host.labelKeys);
+            assertTrue(contexts.isEmpty());
+            var old = menu.addonActionAt(3);
+            host.current = "second";
+            menu.openBubble(subject(ALICE, false, host.current), 100, 100);
+            settle(surface);
+            old.run();
+            assertTrue(contexts.isEmpty());
+            menu.addonActionAt(2).run();
+            int index = menu.hitRow(host.boxLeft() + 5, host.rowCentreY(3));
+            assertEquals(3, index);
+            var live = menu.addonActionAt(index);
+            live.run();
+            assertEquals("second", host.copied);
+            assertEquals(1, contexts.size());
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> contexts.get(0).text());
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> contexts.get(0).copyText());
+            last.close();
+            assertNull(menu.addonActionAt(index));
+            live.run();
+            assertEquals(1, contexts.size());
+            menu.openAvatar(subject(ALICE, false, host.current), 100, 100);
+            assertNull(menu.addonActionAt(2));
+            menu.openBubble(subject(ALICE, true, host.current), 100, 100);
+            assertNull(menu.addonActionAt(3));
+        }
+    }
+
+    @Test
+    void duplicateAndReservedMessageActionIdsAreRejectedAndOldHandlesCannotRemoveReplacements() {
+        var icon = MessageActionUi.Icon.COPY;
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+                MessageActionUi.register("atomchat:copy", "test.copy", icon, c -> {}));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+                MessageActionUi.register("addon:copy", "bad key", icon, c -> {}));
+        var old = MessageActionUi.register("addon:copy", "test.copy", icon, c -> {});
+        try (old) {
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+                    MessageActionUi.register("addon:copy", "duplicate", icon, c -> {}));
+        }
+        try (var replacement = MessageActionUi.register("addon:copy", "test.other", icon, c -> {})) {
+            old.close();
+            assertTrue(MessageMenuActions.snapshot().stream().anyMatch(entry -> entry.id().equals("addon:copy")));
         }
     }
 
@@ -768,5 +842,14 @@ class ContextMenuControllerTest {
         } finally {
             bitmap.close();
         }
+    }
+
+    @Test void mentionStylingCannotExposeObfuscatedCharactersToAnAddon() {
+        var text = com.atom.chat.text.RichText.literal("hello @Local");
+        var name = com.atom.chat.text.RichText.literal("§khidden");
+        var rendered = com.atom.chat.chat.MentionHighlighter.highlightLocal(text, "Local", name);
+        assertEquals("hello @hidden", rendered.getString());
+        assertNull(MessageMenuActions.presentedText(rendered));
+        assertEquals("hello @Local", MessageMenuActions.presentedText(text));
     }
 }

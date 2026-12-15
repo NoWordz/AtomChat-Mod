@@ -58,6 +58,7 @@ public final class ServerTemplateRecognition {
 
         var preview = ChatTemplates.matchConfigured(text, server, publicFormats, privateFormats, outgoingFormats, knownNames);
         boolean usedComponentDelimiter = false;
+        java.util.Set<Span> boundaries = java.util.Set.of();
         if ("split_conflict".equals(preview.error()) && visible == semantic) {
             var segments = new HashSet<Span>();
             int[] offset = {0};
@@ -67,9 +68,18 @@ public final class ServerTemplateRecognition {
                 return java.util.Optional.empty();
             }, net.minecraft.text.Style.EMPTY);
             if (offset[0] == text.length()) {
+                boundaries = segments;
                 preview = ChatTemplates.matchConfigured(text, server, publicFormats, privateFormats, outgoingFormats, knownNames, segments, true);
                 usedComponentDelimiter = preview.state() == TemplateParser.State.MATCH;
             }
+        }
+        if ("rule_conflict".equals(preview.error())) {
+            var displayed = visible;
+            preview = ChatTemplates.resolvePrivateDirection(preview, text, server, publicFormats,
+                    privateFormats, outgoingFormats, knownNames, boundaries, ownUuid,
+                    (matched, field) -> actorNameHasEntity(displayed, matched, field)
+                            ? senderSlot(semantic, displayed, matched, field) : null);
+            usedComponentDelimiter = !boundaries.isEmpty() && preview.state() == TemplateParser.State.MATCH;
         }
         if (preview.state() == TemplateParser.State.AMBIGUOUS) {
             if (rules.debug) {
@@ -89,7 +99,7 @@ public final class ServerTemplateRecognition {
         boolean incoming = kind == MessageTemplate.Kind.INCOMING;
         if (outgoing && contradicts(account, own)) return conflict();
         boolean targetNeedsProof = usedComponentDelimiter && (incoming || outgoing)
-                && !wholeTargetHasEntity(visible, match);
+                && !actorNameHasEntity(visible, match, "target");
 
         UUID declared = fields.containsKey("uuid") ? UUID.fromString(fields.get("uuid")) : null;
         if (outgoing && declared != null && !declared.equals(ownUuid)) return conflict();
@@ -214,14 +224,19 @@ public final class ServerTemplateRecognition {
         return player != null && account.equalsIgnoreCase(player.getProfile().getName());
     }
 
-    private static boolean wholeTargetHasEntity(Text visible, Match match) {
-        Span target = match.spans().get("target");
+    private static boolean actorNameHasEntity(Text visible, Match match, String field) {
+        Span target = match.spans().get(field);
         if (target == null) return false;
         Text slot = ComponentIdentity.slice(visible, target.start(), target.end());
         var identity = ComponentIdentity.resolveSender(slot);
         UUID uuid = identity.uuid();
         if (identity.conflict() || identity.evidence() != IdentityEvidence.ENTITY || uuid == null) return false;
-        return slot.visit((style, part) -> {
+        int start = ChatTemplates.targetNameStart(slot.getString());
+        if (start >= slot.getString().length()) return false;
+        var name = start == 0 ? slot : ComponentIdentity.slice(slot, start, slot.getString().length());
+        var recipient = ComponentIdentity.resolveSender(name);
+        if (recipient.conflict() || !uuid.equals(recipient.uuid()) || recipient.evidence() != IdentityEvidence.ENTITY) return false;
+        return name.visit((style, part) -> {
             if (part.isBlank()) return java.util.Optional.<Boolean>empty();
             var hover = style.getHoverEvent();
             var entity = hover == null ? null : hover.getValue(HoverEvent.Action.SHOW_ENTITY);

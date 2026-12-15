@@ -23,6 +23,11 @@
   },
   "members": [
     {
+      "yarn": "net/minecraft/client/gui/widget/TextFieldWidget firstCharacterIndex",
+      "official": "net.minecraft.client.gui.components.EditBox displayPos",
+      "why": "按 IMBlocker 读取的可见前缀补偿隐藏输入框横向滚动"
+    },
+    {
       "yarn": "net/minecraft/client/gui/widget/TextFieldWidget selectionStart",
       "official": "net.minecraft.client.gui.components.EditBox cursorPos",
       "why": "多行输入与跨消息选择要读写输入框的光标与选区"

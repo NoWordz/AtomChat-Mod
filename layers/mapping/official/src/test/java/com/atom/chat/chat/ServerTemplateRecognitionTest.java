@@ -311,4 +311,59 @@ class ServerTemplateRecognitionTest {
         assertNull(meta.whisperPartnerUuid());
     }
 
+
+    @Test void bothDecoratedWhisperDirectionsResolveByParticipantNotByDisplayName() {
+        UUID alice = UUID.randomUUID(), bob = UUID.randomUUID();
+        var from = Component.literal("「 大厅 」[管理] ").append(actor("Red Fox", "Alice", alice));
+        var to = Component.literal("《lobby_1》[会员] ").append(actor("Blue Fox", "Bob", bob));
+        var incoming = Component.literal("[").append(from).append(" -> ").append(to).append("] 12:34");
+        var outgoing = Component.literal("已发送 ").append(from).append(" ➦ ").append(to).append(" : 12:34");
+        var receivedRules = List.of("[{display} -> {target}] {message}");
+        var sentRules = List.of("已发送 {display} ➦ {target} : {message}");
+        var received = ServerTemplateRecognition.parse(incoming, null, "Bob", bob, List.of(), receivedRules,
+                sentRules, List.of(), ComponentIdentity.inspect(incoming));
+        assertNotNull(received);
+        assertEquals(SenderMeta.WhisperDirection.INCOMING, received.whisperDirection());
+        assertEquals(alice, received.whisperPartnerUuid());
+        assertEquals("Alice", received.whisperPartner());
+        assertEquals("12:34", received.contentText());
+        var sent = ServerTemplateRecognition.parse(outgoing, null, "Alice", alice, List.of(), receivedRules,
+                sentRules, List.of(), ComponentIdentity.inspect(outgoing));
+        assertNotNull(sent);
+        assertEquals(SenderMeta.WhisperDirection.OUTGOING, sent.whisperDirection());
+        assertEquals(bob, sent.whisperPartnerUuid());
+        assertEquals("Bob", sent.whisperPartner());
+        assertEquals("12:34", sent.contentText());
+        var observed = ServerTemplateRecognition.parse(incoming, null, "Monitor", UUID.randomUUID(),
+                List.of(), receivedRules, sentRules, List.of(), ComponentIdentity.inspect(incoming));
+        assertTrue(observed.system());
+        assertNull(observed.whisperPartnerUuid());
+    }
+
+    @Test void identicalPrivateFormatsRequireTwoVerifiedParticipantsAndAnUnambiguousLocalRole() {
+        UUID alice = UUID.randomUUID(), bob = UUID.randomUUID();
+        var from = actor("[管理] Red Fox", "Alice", alice);
+        var to = actor("[会员] Blue Fox", "Bob", bob);
+        var line = Component.literal("私信 ").append(from).append(" → ").append(to).append(" | hi");
+        var rules = List.of("私信 {display} → {target} | {message}");
+        var sent = ServerTemplateRecognition.parse(line, null, "Alice", alice, List.of(), rules, rules,
+                List.of(), ComponentIdentity.inspect(line));
+        var received = ServerTemplateRecognition.parse(line, null, "Bob", bob, List.of(), rules, rules,
+                List.of(), ComponentIdentity.inspect(line));
+        assertEquals(SenderMeta.WhisperDirection.OUTGOING, sent.whisperDirection());
+        assertEquals(bob, sent.whisperPartnerUuid());
+        assertEquals(SenderMeta.WhisperDirection.INCOMING, received.whisperDirection());
+        assertEquals(alice, received.whisperPartnerUuid());
+        var noProof = Component.literal("私信 ").append(from).append(" → me | hi");
+        for (var unresolved : List.of(
+                ServerTemplateRecognition.parse(line, null, "Monitor", UUID.randomUUID(), List.of(), rules, rules,
+                        List.of(), ComponentIdentity.inspect(line)),
+                ServerTemplateRecognition.parse(noProof, null, "Bob", bob, List.of(), rules, rules,
+                        List.of("Alice","Bob"), ComponentIdentity.inspect(noProof)),
+                ServerTemplateRecognition.parse(line, null, "Alice", alice, rules, rules, rules,
+                        List.of(), ComponentIdentity.inspect(line)))) {
+            assertNull(unresolved.whisperPartnerUuid());
+            assertTrue(unresolved.system());
+        }
+    }
 }

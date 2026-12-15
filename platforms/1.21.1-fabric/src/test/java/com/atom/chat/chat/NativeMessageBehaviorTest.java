@@ -185,4 +185,83 @@ class NativeMessageBehaviorTest {
         assertEquals(1,NativeMessageSync.applied(signature(1),NativeMessageBridge.deletedMarker()));
         assertSame(quote,ChatStore.get().rawSnapshot().get(1));assertEquals(SECRET,quote.getQuoteText());assertFalse(quote.isDeleted());
     }
+
+    @Test void addonTextNeverExposesWireContentCardsOrAStaleSession() {
+        var visible = RichText.literal("shown only");
+        var row = new ChatMessage(RichText.literal(SECRET).toText(), false, false, null, null,
+                ALICE, "Alice", "Alice", SECRET, RichText.literal("Alice"), visible)
+                .withNativeMeta(new NativeMessageMeta(signature(9), true, null, false, 0, NativeMessageSync.session()));
+        ChatStore.get().add(row);
+        var mixed = Text.literal("visible ").append(Text.literal(SECRET)
+                .setStyle(Style.EMPTY.withObfuscated(true)));
+        var scrambled = new ChatMessage(mixed, false, false, null, null, ALICE, "Alice", "Alice",
+                mixed.getString(), RichText.literal("Alice"), RichText.of(mixed));
+        assertNull(com.atom.chat.ui.MessageMenuActions.visibleBody(scrambled, () -> true));
+        var read = com.atom.chat.ui.MessageMenuActions.visibleBody(row, () -> true);
+        assertEquals("shown only", read.get());
+        assertNull(com.atom.chat.ui.MessageMenuActions.visibleBody(row, () -> false).get());
+        var location = com.atom.chat.api.card.BuiltInCardParsers.parseXaeroWaypoint(
+                "xaero-waypoint:Home:H:12:65:34:1:false:0:Internal-overworld-waypoints", "");
+        assertNull(com.atom.chat.ui.MessageMenuActions.visibleBody(row.withCard(location), () -> true));
+        assertNull(com.atom.chat.ui.MessageMenuActions.visibleBody(
+                message("[red packet] password: " + SECRET, -1, 0, false), () -> true));
+        assertEquals(1, NativeMessageSync.applied(signature(9), NativeMessageBridge.deletedMarker()));
+        assertNull(read.get());
+        var current = com.atom.chat.ui.MessageMenuActions.visibleBody(message("visible", -1, 0, false), () -> true);
+        assertEquals("visible", current.get());
+        NativeMessageSync.start();
+        assertNull(current.get());
+    }
+
+    @Test void hitTargetsStopAtTheListClipAndDisappearWithTheView() {
+        var rich = RichText.of(Text.literal("target").setStyle(Style.EMPTY.withInsertion("action")));
+        var rows = new ArrayList<ChatMessage>();
+        for (int i = 0; i < 8; i++) {
+            rows.add(new ChatMessage(rich.toText(), false, false, null, null, ALICE, "Alice", "Alice",
+                    "target", RichText.literal("Alice"), rich));
+        }
+        var view = view();
+        var scroll = new com.atom.chat.ui.ScrollController();
+        try (var surface = io.github.humbleui.skija.Surface.makeRasterN32Premul(440, 600)) {
+            view.draw(surface.getCanvas(), 10, 200, 400, 175, rows, scroll);
+            boolean testedClipped = false, testedVisible = false;
+            float visibleX = 0, visibleY = 0;
+            for (var row : view.hits()) {
+                var line = view.textLinesForHit(row).get(0);
+                float x = line.x() + 2, y = line.y() + line.height() / 2;
+                if (y < 200 || y >= 375) {
+                    testedClipped = true;
+                    assertTrue(view.clickableSpanAt(x, y).isEmpty(), "Clipped text must not be interactive");
+                    assertFalse(view.bubbleContains(row, x, y));
+                } else {
+                    testedVisible = true;
+                    visibleX = x;
+                    visibleY = y;
+                    assertTrue(view.clickableSpanAt(x, y).isPresent());
+                }
+            }
+            assertTrue(testedClipped && testedVisible, "Exercise both overscan and visible rows");
+            view.dispose();
+            assertTrue(view.clickableSpanAt(visibleX, visibleY).isEmpty());
+        }
+    }
+
+    @Test void deletingACardInvalidatesItsActionBeforeTheNextDraw() {
+        var card = com.atom.chat.api.card.BuiltInCardParsers.parseXaeroWaypoint(
+                "xaero-waypoint:Home:H:12:65:34:1:false:0:Internal-overworld-waypoints", "");
+        var row = message("Home", 8, 0, false).withCard(card);
+        ChatStore.get().add(row);
+        var view = view();
+        try (var surface = io.github.humbleui.skija.Surface.makeRasterN32Premul(440, 600)) {
+            view.draw(surface.getCanvas(), 10, 10, 400, 580, List.of(row), new com.atom.chat.ui.ScrollController());
+            var hit = view.hits().get(0);
+            float x = hit.bubbleX() + hit.bubbleWidth() / 2;
+            float y = (hit.bubbleY() + hit.bubbleBottom()) / 2;
+            assertNotNull(view.cardHitAt(x, y));
+            assertEquals(1, NativeMessageSync.applied(signature(8), NativeMessageBridge.deletedMarker()));
+            assertNull(view.cardHitAt(x, y), "A withdrawn card cannot be clicked between frames");
+        } finally {
+            view.dispose();
+        }
+    }
 }

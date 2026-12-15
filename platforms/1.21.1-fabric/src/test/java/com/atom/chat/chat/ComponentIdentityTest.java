@@ -5,6 +5,23 @@ import org.junit.jupiter.api.*;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 class ComponentIdentityTest {
+    @Test void trChatClickDoesNotProveAnIdentityOrConsumeTheBody() {
+        var style = Style.EMPTY.withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/msg xll_x66 "));
+        for (String separator : List.of(" ➤ ", " : ")) {
+            var label = Text.literal("xll_x66" + separator).setStyle(style);
+            var line = Text.literal("「 h_h 」[ 万年鸽王服主 ] ").append(label).append(": 1");
+            var meta = ComponentIdentity.detect(line);
+            assertNotNull(meta, separator);
+            assertEquals("「 h_h 」[ 万年鸽王服主 ] xll_x66", meta.senderName());
+            assertEquals("xll_x66", meta.profileName());
+            assertEquals(IdentityEvidence.CLICK, meta.evidence());
+            assertNull(meta.senderUuid());
+            assertEquals(": 1", meta.contentComponent().getString());
+        }
+        var wide = Text.literal("「 h_h 」xll_x66 ➤ body ➤ ").setStyle(style).append("1");
+        assertNull(ComponentIdentity.detect(wide));
+    }
+
     @BeforeAll static void bootstrap() { net.minecraft.SharedConstants.createGameVersion(); net.minecraft.Bootstrap.initialize(); }
     @AfterEach void clear() {
         SeenPlayers.clear();

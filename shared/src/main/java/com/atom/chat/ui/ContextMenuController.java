@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * The right-click menu (D19): its three modes, its animation state, its drawing
@@ -118,6 +119,8 @@ public final class ContextMenuController<M> {
     /** What the screen hands over: labels, the online test, the panel and the sinks. */
     public interface Host {
         default boolean canReact(Object row) { return false; }
+        default Supplier<String> visibleMessageBody(Object row) { return null; }
+        default boolean copyVisibleBody(String text) { return false; }
         /** D7: the language lookup for a context-menu label key. */
         String label(String key);
 
@@ -141,6 +144,7 @@ public final class ContextMenuController<M> {
     private final Host host;
 
     private Subject<M> subject;
+    private List<MenuRow> messageActions = List.of();
     private PlayerRef player;
     private float x;
     private float y;
@@ -167,6 +171,7 @@ public final class ContextMenuController<M> {
     /** Opens the bubble menu on a message row. */
     public void openBubble(Subject<M> target, float menuX, float menuY) {
         mode = ContextMenuMode.BUBBLE;
+        messageActions = bindMessageActions(target);
         scroll.reset();
         subject = target;
         x = menuX;
@@ -241,12 +246,14 @@ public final class ContextMenuController<M> {
         if(subject!=null && affected.test(subject.row()))resetTransient();
         else if(lastSubject!=null && affected.test(lastSubject.row())) {
             lastSubject=null;
+            if (subject == null) messageActions = List.of();
             if(subject==null && player==null && lastPlayer==null)anim=0;
         }
     }
     public void resetTransient() {
         close();
         lastSubject = null;
+        messageActions = List.of();
         lastPlayer = null;
         lastMode = ContextMenuMode.BUBBLE;
         anim = 0.0F;
@@ -282,7 +289,33 @@ public final class ContextMenuController<M> {
      * The menu's box for a mode and an image-row decision — the one geometry the
      * drawing and both hit tests measure with.
      */
-    private record MenuRow(String id, int hostSlot, ItemCardActions.Button item, ContextMenuUi.Button addon) {}
+    private record MenuRow(String id, int hostSlot, ItemCardActions.Button item, ContextMenuUi.Button addon,
+                           MessageMenuActions.Action messageAction) {
+        MenuRow(String id, int slot, ItemCardActions.Button item, ContextMenuUi.Button addon) {
+            this(id, slot, item, addon, null);
+        }
+        boolean enabled() { return messageAction == null || messageAction.active(); }
+    }
+
+    private List<MenuRow> bindMessageActions(Subject<M> target) {
+        if (target == null || target.imageMessage() || TutorialSandbox.active()) return List.of();
+        var entries = MessageMenuActions.snapshot();
+        if (entries.isEmpty()) return List.of();
+        Supplier<String> read = host.visibleMessageBody(target.row());
+        if (read == null) return List.of();
+        var bound = new ArrayList<MenuRow>();
+        for (var entry : entries) {
+            var action = entry.value();
+            var icon = switch (action.icon) {
+                case COPY -> DrawPrimitives.ICON_COPY_PATH;
+                case QUOTE -> DrawPrimitives.ICON_QUOTE_PATH;
+                case SAVE -> DrawPrimitives.ICON_SAVE_PATH;
+            };
+            var button = new ContextMenuUi.Button(action.label, icon, ignored -> action.invoke(read, host::copyVisibleBody));
+            bound.add(new MenuRow(entry.id(), -1, null, button, action));
+        }
+        return List.copyOf(bound);
+    }
 
     public record AddonAction(String id, ContextMenuUi.Button button, ContextMenuUi.Subject subject) {
         public void run() { button.activate(subject); }
@@ -310,7 +343,11 @@ public final class ContextMenuController<M> {
             }
         }
         var edits = ContextMenuUi.actions(ContextMenuUi.Scope.valueOf(forMode.name()));
-        if (TutorialSandbox.active() || !edits.hasEdits()) return List.copyOf(hostRows.values());
+        if (TutorialSandbox.active()) return List.copyOf(hostRows.values());
+        if (forMode == ContextMenuMode.BUBBLE && target != null) {
+            for (MenuRow row : messageActions) hostRows.putIfAbsent(row.id(), row);
+        }
+        if (!edits.hasEdits()) return List.copyOf(hostRows.values());
         List<UiContributions.Entry<ContextMenuUi.Action>> defaults = hostRows.keySet().stream()
                 .map(id -> new UiContributions.Entry<ContextMenuUi.Action>(id, ContextMenuUi.HostAction.KEEP))
                 .toList();
@@ -343,7 +380,7 @@ public final class ContextMenuController<M> {
 
     public AddonAction addonActionAt(int index) {
         var row = currentMenuRow(index);
-        if (row == null || row.addon() == null) return null;
+        if (row == null || row.addon() == null || !row.enabled()) return null;
         return new AddonAction(row.id(), row.addon(),
                 new ContextMenuUi.Subject(ContextMenuUi.Scope.valueOf(mode.name()),
                         mode == ContextMenuMode.PLAYER_CARD ? currentOrLastPlayer() : subject == null ? null : subject.sender()));
@@ -460,6 +497,7 @@ public final class ContextMenuController<M> {
         if (anim < 0.01F) {
             if (!hasCurrent) {
                 lastSubject = null;
+                messageActions = List.of();
                 lastPlayer = null;
                 anim = 0.0F;
             }
@@ -550,7 +588,9 @@ public final class ContextMenuController<M> {
                     // their own opaque dark cards and must not follow the
                     // interface text colour setting.
                     int textColor = Color.makeARGB(255, 255, 255, 255);
-                    if (playerMenu && hostSlot == 1 && !host.isPlayerOnline(currentOrLastPlayer())) {
+                    if (!action.enabled()) {
+                        textColor = Color.makeARGB(110, 255, 255, 255);
+                    } else if (playerMenu && hostSlot == 1 && !host.isPlayerOnline(currentOrLastPlayer())) {
                         textColor = Color.makeARGB(110, 255, 255, 255);
                     } else if (avatarMenu && hostSlot == 2) {
                         PlayerRef avatarPlayer = shown != null ? shown.sender() : null;

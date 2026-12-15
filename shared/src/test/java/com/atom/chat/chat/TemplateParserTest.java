@@ -3,6 +3,25 @@ import org.junit.jupiter.api.Test;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 class TemplateParserTest {
+    @Test void trChatSampleOnlySubstitutesMarkedTextAndNeverInfersIdentity() {
+        String server = "「 登陆大厅 」";
+        String display = server + "[ 万年鸽王服主 ] xll_x66";
+        String raw = display + " ➤ 1";
+        var kind = MessageTemplate.Kind.PUBLIC;
+        var body = new TemplateParser.Span(raw.length() - 1, raw.length());
+        assertEquals("sample_missing", TemplateParser.fromSample(kind, raw, Map.of()).error());
+        var partial = TemplateParser.fromSample(kind, raw, Map.of(
+                "display", new TemplateParser.Span(0, server.length()), "message", body));
+        assertEquals("{display}[ 万年鸽王服主 ] xll_x66 ➤ {message}", partial.format());
+        String other = "「 h_h 」[ 新秀 ] xll_x77 ➤ 12:34";
+        assertEquals(TemplateParser.State.NO_MATCH, TemplateParser.preview(rule(partial.format()), other).state());
+        var whole = TemplateParser.fromSample(kind, raw, Map.of(
+                "display", new TemplateParser.Span(0, display.length()), "message", body));
+        assertEquals("{display} ➤ {message}", whole.format());
+        assertEquals(Map.of("display", "「 h_h 」[ 新秀 ] xll_x77", "message", "12:34"),
+                TemplateParser.preview(rule(whole.format()), other).match().fields());
+    }
+
     private MessageTemplate rule(String format){return new MessageTemplate("test","Test",MessageTemplate.Kind.PUBLIC,format,true);}
     @Test void nicknameDoesNotRequireAnAccountPlaceholder(){
         var preview=TemplateParser.preview(rule("[{channel}] {display}: {message}"),"[Hub] 云狐:  hi 😀 ");

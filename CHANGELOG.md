@@ -1,5 +1,35 @@
 # Changelog
 
+## v1.2.1
+
+**新增**
+
+- Java 附属可通过 `MessageActionUi` 给普通文字气泡添加右键动作，例如复制当前显示的正文。原有菜单接口保持不变。
+
+**修复**
+
+- 修复与 Diorama 同装时聊天消息处理冲突导致的启动崩溃，保留原版路标动作。
+- 保留私聊附加按钮、过滤后的正文和改写后的消息样式。跨服消息缺少可靠身份时保留原文，不自动创建私聊。
+- 修复聊天界面中第三方控件无法接收滚轮的问题。
+- 修复使用 IMBlocker 时长文本换行或恢复长草稿后预编辑框偏离光标的问题，兼容 26.3 原生输入法定位。
+- 在聊天链接上按住鼠标后打开菜单或图片预览，松开时不再触发原链接。
+- 统一使用小写字体许可文件名，避免游戏加载资源时忽略该文件并报错。
+
+----
+
+**Added**
+
+- Java add-ons can use `MessageActionUi` to add context menu actions to ordinary text bubbles, such as copying the displayed text. Existing menu APIs remain available.
+
+**Fixed**
+
+- Fixed a startup crash caused by conflicting chat hooks with Diorama and preserved vanilla waypoint actions.
+- Preserved extra buttons in whispers, filtered text and styling on rewritten messages. Cross-server messages without reliable identity information retain their original text instead of opening a private conversation.
+- Fixed third-party widgets not receiving scroll events in chat.
+- Fixed IMBlocker composition window drift after wrapping or restoring long drafts while retaining native input positioning on Minecraft 26.3.
+- Opening a menu or image preview while holding down a chat link now cancels the pending click.
+- Use a lowercase font license filename so the game no longer rejects the resource path.
+
 ## v1.2.0
 
 **新增**

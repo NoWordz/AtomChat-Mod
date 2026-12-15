@@ -1,12 +1,42 @@
 # AtomChat Java 界面扩展指南
 
-以下是 AtomChat 1.0.0 候选的 Java 界面接口，覆盖 [七个安装目标](../versions/targets.json)。旧版附属可继续使用此前的公开接口。把对应的 AtomChat JAR 加入客户端附属 Mod 的编译依赖。Fabric 使用构建工具重映射正式 JAR。使用 Skija 图标或画布的示例以主模组所用的 Skija 版本编译，运行时由主模组提供。
+本文适用于 AtomChat 1.2.1 开发版，目标配置见[版本表](../versions/targets.json)，实测范围见[兼容验证](verification/2026-12-13-atomchat-v121-compatibility.md)。把对应的 AtomChat JAR 加入客户端附属 Mod 的编译依赖。Fabric 使用构建工具重映射正式 JAR。使用 Skija 图标或画布的示例以主模组所用的 Skija 版本编译，运行时由主模组提供。
 
 ## 注册时机和顺序
 
 在客户端初始化期间注册界面扩展，供屏幕首次打开时使用。以 `your_mod:feature` 形式命名自己的项目和变更。每个界面区域独立注册，目标 ID 可以指向内置项或另一个附属的项。用 `add` 加入、`remove` 移除、`replace` 替换，或者用 `move` 调整顺序。替换保留目标 ID，便于其他附属继续把它当作顺序锚点。
 
 同一个目标收到多份变更时按变更 ID 排出固定顺序。相对位置随其锚点一起移动，缺少锚点时保留当前位置，新加入项的当前位置是末尾。把多项相对位置写成相互依赖的循环会得到一个确定的排序，建议用实际目标组成单向顺序。需要更新已打开界面的附属按该界面的生命周期重建快照。
+
+## 1.2.1 的消息动作
+
+在客户端初始化时注册。右键普通文字气泡并点选动作时，回调只能通过这个接口读取该条消息的展示正文或复制它。原有 `ContextMenuUi` 继续提供按玩家或菜单范围触发的操作。
+
+```java
+import com.atom.chat.api.ui.MessageActionUi;
+
+final class VisibleCopy {
+    private final MessageActionUi.Registration copy = MessageActionUi.register(
+            "my_addon:copy_body", "my_addon.copy_body", MessageActionUi.Icon.COPY,
+            MessageActionUi.Context::copyText);
+
+    void unload() {
+        copy.close();
+    }
+}
+```
+
+- ID 用附属自己的命名空间，`atomchat:` 留给宿主。翻译键放在附属语言资源中，例如简中「复制正文」、英文 “Copy text”。`COPY`、`QUOTE`、`SAVE` 只决定图标。宿主负责尺寸、裁剪、滚动和点击。
+- 消息动作按 ID 排序，菜单打开后注册的动作要在下次打开时才出现。关闭注册句柄可停用旧菜单中的动作。不同代的同名注册互不替代。
+- `context.text()` 是当前气泡的正文字符串，保留显示中的过滤结果和 Markdown 展示内容。接口不提供原始组件、签名、历史列表、草稿或执行命令的能力。请勿保存上下文或在其他线程调用它。它只在本次回调内有效。
+- 消息被替换、撤回、离开当前会话或不再可见时，过期操作不会将正文交给附属。系统行、图片、卡片、教程以及受保护口令不通过这个入口提供内容。HUD 保持现有交互方式。
+- 回调出现可恢复的异常时，宿主记录动作 ID，其他菜单项仍可使用。此约定限制的是接口提供的内容。同进程的第三方 Mod 仍需用户信任。
+
+### 图标初始化
+
+模组构造期间直接创建 Skija 的 `Path` 可能早于 AtomLib 的原生库加载。需要自有图标的旧扩展可将这段初始化移到 `UiContributions.whenGraphicsReady("my_addon:icons", MyAddon::registerGraphics)`。在图形库就绪后由客户端 tick 线程执行一次，先前加载失败时等待恢复。回调抛异常会记录初始化 ID，不自动重试。不要在静态字段中提前创建需要原生库的对象。
+
+见[会话与复制示例](../examples/ui-extension/README.md)和 [JEI 示例](../examples/jei/README.md)。新示例要求 AtomChat 1.2.1。旧附属的二进制接口继续保留，提前直接加载 Skija 的旧包仍可能需要作者更新。
 
 ## 可用入口
 

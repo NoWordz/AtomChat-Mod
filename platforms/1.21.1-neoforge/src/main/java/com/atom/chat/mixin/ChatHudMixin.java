@@ -227,7 +227,6 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
     private Component atomchat$acceptedContent(Component inserted, MessageSignature signatureData, GuiMessageTag indicator) {
         if (!AtomChatConfig.get().enabled) {
             atomchat$hudHistory.stage(null, null);
-            MessageCapture.consume();
             return inserted;
         }
         if (indicator != null && indicator.text() != null && indicator.text().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents restored
@@ -243,7 +242,7 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
         var accepted = SystemChatDelivery.consume();
         ChatMessage presentation = atomchat$captureAndStore(accepted == null ? inserted : accepted.semantic(),
                 accepted == null ? inserted : accepted.deliveryIdentity(), accepted != null,
-                NativeMessageBridge.capture(signatureData, indicator), receipt);
+                NativeMessageBridge.capture(signatureData, indicator), signatureData, receipt);
         if (receipt != 0) {
             com.atom.chat.diagnostics.AtomChatLog.diagnostic("chat.route", "receipt=" + receipt
                     + (presentation == null ? " filtered=true" : " message=" + presentation.getId()
@@ -266,9 +265,9 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
     }
 
     @Unique
-    private ChatMessage atomchat$captureAndStore(Component message, Component deliveryIdentity, boolean systemDelivery, NativeMessageMeta nativeMeta, long receipt) {
+    private ChatMessage atomchat$captureAndStore(Component message, Component deliveryIdentity, boolean systemDelivery, NativeMessageMeta nativeMeta, MessageSignature signatureData, long receipt) {
         ChatMessage deleted=NativeMessageSync.knownDeleted(nativeMeta.signature());
-        if(deleted!=null){if (!systemDelivery) MessageCapture.consume();return deleted;}
+        if(deleted!=null){if (!systemDelivery) MessageCapture.consume(deliveryIdentity, signatureData);return deleted;}
         String raw = message.getString();
         Minecraft client = Minecraft.getInstance();
         // Teleport failure watch: a "unknown command/no permission" reply right
@@ -277,7 +276,7 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
 
         boolean configured = false;
         boolean authorOnly = false;
-        SenderMeta meta = systemDelivery ? null : MessageCapture.consume();
+        SenderMeta meta = systemDelivery ? null : MessageCapture.consume(deliveryIdentity, signatureData);
         var convertedShare = com.atom.chat.net.CardCompanionClient.takeConvertedShare(deliveryIdentity, receipt);
         if (receipt != 0) {
             com.atom.chat.diagnostics.AtomChatLog.diagnostic("capture", "receipt=" + receipt + " meta=" + (meta != null)

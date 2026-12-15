@@ -121,7 +121,11 @@ public final class AvatarRenderer {
     private static SampleOutcome sample(Identifier skin) {
         try {
             Minecraft client = Minecraft.getInstance();
-            AbstractTexture texture = client.getTextureManager().getTexture(skin);
+            if (client == null) return new SampleOutcome(SkinTextureReader.State.PENDING, null);
+            var textures = client.getTextureManager();
+            AbstractTexture texture = com.atom.lib.client.render.MinecraftRenderBridge.usesVulkan()
+                    ? textures.getTexture(skin)
+                    : SkinTextureReader.lookupGl(() -> textures.getTexture(skin));
             ByteBuffer buf;
             if (texture.getTexture() instanceof com.mojang.renderpearl.backend.opengl.GlTexture glTexture) {
                 int glId = glTexture.glId();

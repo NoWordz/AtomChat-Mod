@@ -54,11 +54,7 @@ public final class ComponentIdentity {
             if (next.start() != end) break;
             end = next.end();
         }
-        String visible = text.substring(first.start(), end).stripTrailing();
-        if (visible.endsWith(":") || visible.endsWith("：")) {
-            visible = visible.substring(0, visible.length() - 1).stripTrailing();
-            if (visible.indexOf(':') >= 0 || visible.indexOf('：') >= 0) return NONE;
-        }
+        String visible = MessagePresentation.senderSpanLabel(text.substring(first.start(), end));
         if (visible.isEmpty() || visible.length() > 64) return NONE;
         int nameEnd = first.start() + visible.length();
         Integer separatorEnd = separators.get(end);

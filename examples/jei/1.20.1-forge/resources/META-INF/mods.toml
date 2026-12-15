@@ -4,7 +4,7 @@ license="MIT"
 
 [[mods]]
 modId="atomchat_jei_example"
-version="0.9.8"
+version="1.2.1"
 displayName="AtomChat JEI Example"
 description="An example AtomChat add-on that opens JEI recipes from item cards."
 displayTest="IGNORE_ALL_VERSION"
@@ -12,7 +12,7 @@ displayTest="IGNORE_ALL_VERSION"
 [[dependencies.atomchat_jei_example]]
 modId="atomchat"
 mandatory=true
-versionRange="[0.9.8,)"
+versionRange="[1.2.1,)"
 ordering="AFTER"
 side="CLIENT"
 

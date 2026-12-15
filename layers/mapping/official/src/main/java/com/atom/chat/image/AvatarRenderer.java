@@ -121,7 +121,9 @@ public final class AvatarRenderer {
     private static SampleOutcome sample(ResourceLocation skin) {
         try {
             Minecraft client = Minecraft.getInstance();
-            AbstractTexture texture = client.getTextureManager().getTexture(skin);
+            if (client == null) return new SampleOutcome(SkinTextureReader.State.PENDING, null);
+            var textures = client.getTextureManager();
+            AbstractTexture texture = SkinTextureReader.lookupGl(() -> textures.getTexture(skin));
             int glId = texture.getId();
 
             SkinTextureReader.Result read = SkinTextureReader.readAsync(glId);

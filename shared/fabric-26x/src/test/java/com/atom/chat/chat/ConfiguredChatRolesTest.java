@@ -30,6 +30,33 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ConfiguredChatRolesTest {
+    @Test void trChatGlobalSenderAndArrowCanShareOneActionWithoutLosingBody() {
+        String prefix = "「 登陆大厅 」[ 万年鸽王服主 ] ";
+        for (String separator : List.of(" ➤ ", " : ")) {
+            var sender = actor("xll_x66" + separator, "xll_x66", PEER);
+            var line = Component.literal(prefix).append(sender).append(": 1");
+            var meta = ComponentIdentity.detect(line);
+            assertNotNull(meta, separator);
+            assertEquals(prefix + "xll_x66", meta.senderName());
+            assertEquals(PEER, meta.senderUuid());
+            assertEquals(IdentityEvidence.ENTITY, meta.evidence());
+            assertEquals(": 1", meta.contentComponent().getString());
+        }
+    }
+
+    @Test void trChatMePlaceholderIsNotProofOfLocalDelivery() {
+        var line = Component.literal("[xll_x77 -> me] 1123");
+        var plain = PrivateMessageRecognition.parse(line, SELF, "xll_x66", List.of("xll_x77"), null);
+        assertTrue(plain.system());
+        assertNull(plain.whisperPartnerUuid());
+        assertTrue(ServerTemplateStore.install(List.of(rule("recv", MessageTemplate.Kind.INCOMING,
+                "[{display} -> {target}] {message}"))));
+        var configured = ServerTemplateRecognition.parse(line, null, "xll_x66", SELF);
+        assertTrue(configured.whisper());
+        assertNull(configured.whisperPartnerUuid());
+        assertEquals(line.getString(), configured.originalContent());
+    }
+
     private static final UUID SELF = UUID.fromString("fba900ed-9e1c-4c85-96b7-836d3fa89d15");
     private static final UUID PEER = UUID.fromString("6ff41e13-0a0c-4777-94f8-748b60e796c5");
 
@@ -376,4 +403,179 @@ class ConfiguredChatRolesTest {
         assertEquals(SenderMeta.WhisperDirection.OUTGOING, outbound.whisperDirection());
     }
 
+
+    @Test
+    void decoratedWhispersRetainVisibleActionsAndInheritedStyleWithoutChangingIdentity() {
+        var self = UUID.randomUUID();
+        var button = Component.literal(" [Map]").setStyle(net.minecraft.network.chat.Style.EMPTY.withInsertion("/test"));
+        for (var direction : List.of("incoming", "outgoing")) {
+            var line = Component.translatable("commands.message.display." + direction,
+                    Component.literal("Peer"), Component.literal("visible"))
+                    .setStyle(net.minecraft.network.chat.Style.EMPTY.withBold(true)).append(button);
+            var meta = PrivateChatParser.tryParse(line, "Self", self);
+            assertNotNull(meta);
+            assertTrue(meta.whisper());
+            assertNull(meta.whisperPartnerUuid());
+            assertEquals("visible [Map]", meta.contentText());
+            var runs = com.atom.chat.text.RichText.of(meta.contentComponent()).runs();
+            assertTrue(runs.stream().allMatch(run -> run.style().isBold()));
+            assertNull(runs.get(0).style().getInsertion());
+            assertEquals("/test", runs.get(runs.size() - 1).style().getInsertion());
+            assertEquals(" [Map]", button.getString());
+            assertFalse(button.getStyle().isBold());
+        }
+    }
+
+    @Test
+    void finalPlayerComponentKeepsActionsAndNativeIdentityAcrossClientRewrites() {
+        var player = UUID.randomUUID();
+        var label = Component.literal("Peer");
+        var body = Component.literal("visible");
+        var expected = Component.translatable("chat.type.text", label, body);
+        var alteredBody = body.copy().setStyle(net.minecraft.network.chat.Style.EMPTY.withInsertion("action"));
+        var delivered = Component.translatable("chat.type.text", label, alteredBody);
+        var meta = ChatPipeline.deliveredPlayerLine(expected, delivered, label, body, player, "Account", null);
+        assertEquals("visible", meta.contentText());
+        assertEquals("action", meta.contentComponent().getStyle().getInsertion());
+        assertEquals(player, meta.senderUuid());
+        assertEquals("Account", meta.profileName());
+        assertFalse(meta.whisper());
+
+        var masked = Component.literal("###");
+        var filtered = ChatPipeline.deliveredPlayerLine(expected, masked, label, body, player, "Account", null);
+        assertEquals("###", filtered.contentText());
+        assertSame(masked, filtered.contentComponent());
+
+        var incoming = Component.translatable("commands.message.display.incoming", label, body);
+        var translated = Component.translatable("commands.message.display.incoming", label, "translated");
+        var whisper = ChatPipeline.deliveredPlayerLine(incoming, translated, label, body, player, "Account", null);
+        assertEquals("translated", whisper.contentText());
+        assertEquals(player, whisper.whisperPartnerUuid());
+        assertEquals(SenderMeta.WhisperDirection.INCOMING, whisper.whisperDirection());
+        var reversed = Component.translatable("commands.message.display.outgoing", label, "translated");
+        assertTrue(ChatPipeline.deliveredPlayerLine(incoming, reversed, label, body, player, "Account", null).system());
+        assertTrue(ChatPipeline.deliveredPlayerLine(reversed, reversed, label, body, player, "Account", null).system());
+    }
+
+    @Test
+    void rewrittenRawNameCannotRevealTheSuppressedLineAndOuterWhisperDecorationsKeepTheirRoute() {
+        var player = UUID.randomUUID();
+        var label = Component.literal("Peer");
+        var hidden = Component.literal("secret body");
+        var raw = Component.literal("Peer: secret body");
+        var masked = Component.literal("###");
+        var publicLine = ChatPipeline.deliveredPlayerLine(raw, masked, raw, hidden, player, "Account", null);
+        assertEquals("Account", publicLine.senderName());
+        assertEquals("Account", publicLine.senderComponent().getString());
+        assertEquals("###", publicLine.contentText());
+
+        var wire = Component.translatable("commands.message.display.incoming", label, hidden);
+        var received = Component.empty()
+                .append(Component.translatable("commands.message.display.incoming", label, masked))
+                .append(Component.literal(" [More]").setStyle(net.minecraft.network.chat.Style.EMPTY.withInsertion("action")));
+        var decorated = ChatPipeline.deliveredPlayerLine(wire, received, label, hidden, player, "Account", null);
+        assertTrue(decorated.whisper());
+        assertEquals(player, decorated.whisperPartnerUuid());
+        assertEquals("### [More]", decorated.contentText());
+        assertEquals("action", com.atom.chat.text.RichText.of(decorated.contentComponent()).runs().get(1).style().getInsertion());
+        var replaced = ChatPipeline.deliveredPlayerLine(wire, masked, label, hidden, player, "Account", null);
+        assertTrue(replaced.whisper());
+        assertEquals("###", replaced.contentText());
+        assertEquals(player, replaced.whisperPartnerUuid());
+        assertFalse(replaced.contentComponent().getString().contains("secret"));
+    }
+
+    @Test void outerWhisperSuffixCannotInheritTheInnerClick() {
+        var name = Component.literal("Peer");
+        var body = Component.literal("visible");
+        var wire = Component.translatable("commands.message.display.incoming", name, body);
+        var style = net.minecraft.network.chat.Style.EMPTY.withInsertion("inner only");
+        var delivered = Component.empty().append(wire.copy().setStyle(style)).append(" passive");
+        var meta = ChatPipeline.deliveredPlayerLine(wire, delivered, name, body, UUID.randomUUID(), "Peer", null);
+        var runs = com.atom.chat.text.RichText.of(meta.contentComponent()).runs();
+        assertEquals("visible passive", meta.contentText());
+        assertEquals("inner only", runs.get(0).style().getInsertion());
+        assertNull(runs.get(runs.size()-1).style().getInsertion());
+    }
+
+    @Test void bothDecoratedWhisperDirectionsResolveByParticipantNotByDisplayName() {
+        UUID alice = SELF, bob = PEER;
+        var from = Component.literal("「 大厅 」[管理] ").append(actor("Red Fox", "Local", alice));
+        var to = Component.literal("《lobby_1》[会员] ").append(actor("Blue Fox", "Remote", bob));
+        var incoming = Component.literal("[").append(from).append(" -> ").append(to).append("] 12:34");
+        var outgoing = Component.literal("已发送 ").append(from).append(" ➦ ").append(to).append(" : 12:34");
+        var receivedRules = List.of("[{display} -> {target}] {message}");
+        var sentRules = List.of("已发送 {display} ➦ {target} : {message}");
+        var received = ServerTemplateRecognition.parse(incoming, null, "Remote", bob, List.of(), receivedRules,
+                sentRules, List.of(), ComponentIdentity.inspect(incoming));
+        assertNotNull(received);
+        assertEquals(SenderMeta.WhisperDirection.INCOMING, received.whisperDirection());
+        assertEquals(alice, received.whisperPartnerUuid());
+        assertEquals("Local", received.whisperPartner());
+        assertEquals("12:34", received.contentText());
+        var sent = ServerTemplateRecognition.parse(outgoing, null, "Local", alice, List.of(), receivedRules,
+                sentRules, List.of(), ComponentIdentity.inspect(outgoing));
+        assertNotNull(sent);
+        assertEquals(SenderMeta.WhisperDirection.OUTGOING, sent.whisperDirection());
+        assertEquals(bob, sent.whisperPartnerUuid());
+        assertEquals("Remote", sent.whisperPartner());
+        assertEquals("12:34", sent.contentText());
+        var observed = ServerTemplateRecognition.parse(incoming, null, "Monitor", UUID.randomUUID(),
+                List.of(), receivedRules, sentRules, List.of(), ComponentIdentity.inspect(incoming));
+        assertTrue(observed.system());
+        assertNull(observed.whisperPartnerUuid());
+    }
+
+    @Test void identicalPrivateFormatsRequireTwoVerifiedParticipantsAndAnUnambiguousLocalRole() {
+        UUID alice = SELF, bob = PEER;
+        var from = actor("[管理] Red Fox", "Local", alice);
+        var to = actor("[会员] Blue Fox", "Remote", bob);
+        var line = Component.literal("私信 ").append(from).append(" → ").append(to).append(" | hi");
+        var rules = List.of("私信 {display} → {target} | {message}");
+        var sent = ServerTemplateRecognition.parse(line, null, "Local", alice, List.of(), rules, rules,
+                List.of(), ComponentIdentity.inspect(line));
+        var received = ServerTemplateRecognition.parse(line, null, "Remote", bob, List.of(), rules, rules,
+                List.of(), ComponentIdentity.inspect(line));
+        assertEquals(SenderMeta.WhisperDirection.OUTGOING, sent.whisperDirection());
+        assertEquals(bob, sent.whisperPartnerUuid());
+        assertEquals(SenderMeta.WhisperDirection.INCOMING, received.whisperDirection());
+        assertEquals(alice, received.whisperPartnerUuid());
+        var noProof = Component.literal("私信 ").append(from).append(" → me | hi");
+        for (var unresolved : List.of(
+                ServerTemplateRecognition.parse(line, null, "Monitor", UUID.randomUUID(), List.of(), rules, rules,
+                        List.of(), ComponentIdentity.inspect(line)),
+                ServerTemplateRecognition.parse(noProof, null, "Remote", bob, List.of(), rules, rules,
+                        List.of("Local","Remote"), ComponentIdentity.inspect(noProof)),
+                ServerTemplateRecognition.parse(line, null, "Local", alice, rules, rules, rules,
+                        List.of(), ComponentIdentity.inspect(line)))) {
+            assertNull(unresolved.whisperPartnerUuid());
+            assertTrue(unresolved.system());
+        }
+    }
+
+    private static SenderMeta bothWays(Component line, String format) {
+        var rules = List.of(format);
+        return ServerTemplateRecognition.parse(line, null, "Remote", PEER, List.of(), rules, rules,
+                List.of("Local", "Remote"), ComponentIdentity.inspect(line));
+    }
+
+    @Test void decorationAloneDoesNotIdentifyTheRecipient() {
+        var line = Component.literal("私信 ").append(actor("Red", "Local", SELF)).append(" → ")
+                .append(actor("[VIP]", "Remote", PEER)).append(" Bob | hi");
+        assertNull(bothWays(line, "私信 {display} → {target} | {message}").whisperPartnerUuid());
+    }
+
+    @Test void verifiedDisplayCorroboratesPlainAccount() {
+        var line = Component.literal("Local (").append(actor("Red", "Local", SELF)).append(") → ")
+                .append(actor("Blue", "Remote", PEER)).append(" | hi");
+        assertEquals(SELF, bothWays(line, "{sender} ({display}) → {target} | {message}").whisperPartnerUuid());
+    }
+
+    @Test void standaloneBoundaryWinsOverBodyRunPrefix() {
+        var line = Component.literal("[").append(actor("Red", "Local", SELF)).append(" → ")
+                .append(actor("Blue", "Remote", PEER)).append("] ").append("hello").append("] reply");
+        var received = bothWays(line, "[{display} → {target}] {message}");
+        assertEquals(SELF, received.whisperPartnerUuid());
+        assertEquals("hello] reply", received.contentText());
+    }
 }

@@ -30,20 +30,29 @@ Search the log for `HeadlessException`, `java.awt.headless` or `Image picker`. O
 
 Grey means the client cannot tell whether that line is a player message, so it plays safe and renders it as a system line (that is the **design**, not a mis-detection). It usually happens with nickname / title plugins that use a message format the client does not know.
 
-Describe the format in `config/atomchat/atomchat-client.json`. `chatTemplates` matches public chat and `whisperTemplates` matches incoming whispers. **Reopen the chat screen** after editing.
+In `config/atomchat/atomchat-client.json`, use `chatTemplates` for public chat, `whisperTemplates` for incoming whispers and `outgoingWhisperTemplates` for outgoing whispers. Match the format shown by your server and keep your other settings.
 
 ```json
 {
   "chatTemplates": ["[{channel}] {sender}: {message}"],
-  "whisperTemplates": ["[{sender} ➥ {target}] {message}"]
+  "whisperTemplates": ["[{display} ➥ {target}] {message}"],
+  "outgoingWhisperTemplates": ["[{display} ➦ {target}] {message}"]
 }
 ```
 
 Preview the same format in the server template editor. Use `{display}` for nicknames. `{message}` is required and keeps spaces, punctuation, and line breaks after the delimiter. Existing local templates still accept `{name}`, `{display_name}`, `{prefix}`, `{suffix}`, `{sep}`, and `{content}`. Use one placeholder set per rule. If `{sep}` yields multiple splits, replace it with the literal separator, such as `: `.
 
-Conflicts in direction or field boundaries preserve the original line. The server preview explains conflicts, and the client debug log reports rejected rules and fallback reasons. Formatted messages with insufficient identity evidence are marked “Unknown identity”.
+Mark the sender’s full decorated name as `{display}` and the recipient’s as `{target}`. In the editor, mark the body separately before generating the template. The sample text is not saved.
+
+If both directions look the same, put the same rule in both whisper lists. A text preview may report a direction conflict. At runtime, AtomChat can resolve it when both identities are independently established, exactly one is the local player, the fields align and no public rule conflicts. An arrow, a nickname or plain `me` alone cannot establish the recipient. Check the player components sent by the server. Unverified public messages may show an unknown identity and whispers may show an unconfirmed recipient.
+
+Other unresolved conflicts preserve the original line. The template preview and client debug log explain conflicts and fallback decisions.
 
 Messages with an unknown translation key at the root are treated as system notices to preserve their styles and interactions. Public-chat templates do not override this rule, so player chat sent with a custom root translation key may also appear as a system message.
+
+## Forge 1.20.1 with E33Chat 2.4.17
+
+In testing, E33Chat took over the chat screen. A whisper it delivered again could enter AtomChat’s local public chat history and show its original text on the HUD without a whisper notification. Local classification does not imply that the server broadcast the whisper. Avoid running both chat screen mods together if you need private conversations kept separate.
 
 ## Images
 

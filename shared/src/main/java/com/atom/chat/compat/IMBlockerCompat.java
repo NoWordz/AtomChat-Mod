@@ -26,6 +26,31 @@ public final class IMBlockerCompat {
             "io.github.reserveword.imblocker.common.gui.MinecraftTextFieldWidget"
     };
 
+    private static final ClassValue<Method> BOUNDS_CHANGED = new ClassValue<>() {
+        @Override
+        protected Method computeValue(Class<?> type) {
+            try {
+                return type.getMethod("imblocker$onBoundsChanged");
+            } catch (NoSuchMethodException absent) {
+                return null;
+            }
+        }
+    };
+
+    public static boolean tracksBounds(Object field) {
+        return field != null && BOUNDS_CHANGED.get(field.getClass()) != null;
+    }
+
+    public static void boundsChanged(Object field) {
+        Method notify = BOUNDS_CHANGED.get(field.getClass());
+        if (notify == null) return;
+        try {
+            notify.invoke(field);
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            AtomChat.LOGGER.debug(AtomChatLog.message("compat", "IMBlocker bounds refresh failed: {}"), failure.toString());
+        }
+    }
+
     private static final ClassValue<Method> COMMAND_MODE = new ClassValue<>() {
         @Override
         protected Method computeValue(Class<?> fieldType) {

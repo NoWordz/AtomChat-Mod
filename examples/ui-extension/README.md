@@ -1,6 +1,6 @@
 # AtomChat 会话扩展示例
 
-在 AtomChat 聊天列表添加两个折叠组和一个按会话权限开放的频道。示例使用附属本地的会话状态。安装对应目标的 AtomChat 候选包和配套 AtomLib 即可试用。宿主需包含 `ConversationUi` 和三参数 `NavigationUi.Page`。
+在 AtomChat 聊天列表添加两个折叠组和一个按会话权限开放的频道。示例使用附属本地的会话状态。示例 0.2.0 要求 AtomChat 1.2.1 或更高版本，图标延迟到图形库准备好后创建。安装对应目标的 AtomChat 候选包和配套 AtomLib 即可试用。宿主需包含 `ConversationUi` 和三参数 `NavigationUi.Page`。
 
 ## 构建
 
@@ -12,6 +12,12 @@
 ```
 
 `-Ptarget` 可选 `1.20.1-forge`、`1.21.1-neoforge`、`1.21.1-fabric`、`1.21.11-fabric`、`26.1.2-fabric`、`26.2-fabric`、`26.3-fabric`。每次传入相同目标的宿主 JAR。示例产物位于 `build/<目标>/libs/`。
+
+## 复制当前可见正文
+
+右键一条普通玩家文字消息，选择「复制可见正文」。连续点选同一玩家的两条不同消息，分别核对剪贴板中的正文。启用 Markdown 后，检查复制结果是否与排版后的正文一致。试用时请避免覆盖重要剪贴板内容。
+
+Right-click a player text bubble and choose **Copy visible text**. Try two messages from the same sender. Each click copies the selected body with the current Markdown presentation. The callback receives no signature or chat history.
 
 ## 在游戏里回放
 

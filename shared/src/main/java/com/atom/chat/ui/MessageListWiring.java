@@ -153,6 +153,13 @@ public final class MessageListWiring<S> {
         pendingClickMoved = false;
     }
 
+    /** A higher layer can consume the release, so cancel as soon as it takes over. */
+    public void syncPointerLayer(MessageListView view, boolean covered) {
+        if (!covered) return;
+        clearClick();
+        if (view.isSelecting()) view.clearSelection();
+    }
+
     /** Drops the candidate without firing it (a later branch claimed the press). */
     public void clearClick() {
         pendingClickSpan = null;

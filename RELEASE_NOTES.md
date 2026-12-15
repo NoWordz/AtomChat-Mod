@@ -1,5 +1,23 @@
 # Release Notes
 
+## v1.2.1
+
+- 修复与 Diorama 同装时的启动崩溃，保留路标点击操作。
+- 私聊保留附加按钮，第三方聊天控件可接收滚轮操作。
+- 使用 IMBlocker 时，长文本换行和恢复长草稿后预编辑框跟随光标。
+- Java 附属可为文字气泡添加右键动作，读取该条消息的展示正文。
+- 按住聊天链接时打开菜单或图片预览，松开鼠标不再误触链接。
+- 修复加载字体许可文件时的资源路径报错。
+
+----
+
+- Fixed a startup crash with Diorama and preserved waypoint clicks.
+- Whispers retain attached buttons, and third-party chat widgets receive scroll events.
+- With IMBlocker, the composition window follows the caret after wrapping or restoring a long draft.
+- Java add-ons can register context menu actions for text bubbles and read the selected message’s displayed text.
+- Releasing the mouse after a menu or image preview takes over no longer activates the chat link underneath.
+- Fixed a resource path error when loading the font license.
+
 ## v1.2.0
 
 - 游戏运行时添加或修改预设，设置页会自动刷新，导入失败时会提示原因。

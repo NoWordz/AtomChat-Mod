@@ -54,43 +54,32 @@ public class MessageHandlerMixin {
     private void atomchat$captureVisiblePlayer(ChatComponent hud, Component visible, MessageSignature signature, GuiMessageTag tag,
                                                Operation<Void> add, ChatType.Bound bound, PlayerChatMessage message,
                                                Component decorated, GameProfile gameProfile, boolean secure, Instant instant) {
-        MessageCapture.deliver(atomchat$nativeMeta(bound, message, gameProfile),
+        MessageCapture.deliver(Component.class, visible, signature,
+                actual -> atomchat$nativeMeta(bound, message, gameProfile, actual),
                 () -> add.call(hud, visible, signature, tag));
     }
 
     @org.spongepowered.asm.mixin.Unique
-    private SenderMeta atomchat$nativeMeta(ChatType.Bound bound, PlayerChatMessage message, GameProfile gameProfile) {
+    private SenderMeta atomchat$nativeMeta(ChatType.Bound bound, PlayerChatMessage message, GameProfile gameProfile, Component delivered) {
         UUID uuid = message.sender() != null ? message.sender() : gameProfile.id();
         String profile = gameProfile.name();
         Component body = message.filterMask().isEmpty() ? message.decoratedContent()
                 : message.filterMask().applyWithFormatting(message.signedContent());
         if (body == null) return null;
-        Component visible = bound.decorate(body);
-        SenderMeta privateMeta = PrivateChatParser.tryParse(visible);
-        if (privateMeta == null) {
-            return ChatPipeline.nativePublicLine(visible, bound.name(), body, uuid, profile)
-                    .withOriginalContent(message.signedContent())
-                    .withPublicEchoEligible(ChatPipeline.isNativePublicEcho(bound));
-        }
-        if (privateMeta.system()) return privateMeta;
         var local = Minecraft.getInstance().player;
-        boolean outgoingKey = PrivateChatParser.isOutgoingKey(bound.chatType().value().chat().translationKey());
-        if (outgoingKey && (local == null || !uuid.equals(local.getUUID()))) {
-            return SenderMeta.systemMeta().withEvidence(com.atom.chat.chat.IdentityEvidence.CONFLICT);
-        }
-        return new SenderMeta(uuid, outgoingKey ? profile : privateMeta.senderName(), profile, body.getString(), false, true,
-                outgoingKey ? privateMeta.whisperPartner() : profile, outgoingKey ? bound.name() : privateMeta.senderComponent(),
-                body, com.atom.chat.chat.IdentityEvidence.NATIVE, message.signedContent(),
-                outgoingKey ? privateMeta.whisperPartnerUuid() : uuid)
-                .withWhisperDirection(privateMeta.whisperDirection());
+        SenderMeta meta = ChatPipeline.deliveredPlayerLine(bound.decorate(body), delivered, bound.name(), body,
+                uuid, profile, local == null ? null : local.getUUID());
+        if (meta.system()) return meta;
+        meta = meta.withOriginalContent(message.signedContent());
+        return meta.whisper() ? meta : meta.withPublicEchoEligible(ChatPipeline.isNativePublicEcho(bound));
     }
 
     @WrapOperation(method = "method_45745", at = @At(value = "INVOKE", target =
             "Lnet/minecraft/client/gui/components/ChatComponent;addMessage(Lnet/minecraft/network/chat/Component;)V"))
     private void atomchat$captureDisguised(ChatComponent hud, Component visible,
                                           Operation<Void> add, ChatType.Bound bound, Component body, Instant instant) {
-        SenderMeta meta = PrivateChatParser.tryParse(bound.decorate(body));
-        MessageCapture.deliver(meta, () -> add.call(hud, visible));
+        MessageCapture.deliver(Component.class, visible, null, PrivateChatParser::tryParse,
+                () -> add.call(hud, visible));
     }
 
     @WrapMethod(method = "handleSystemMessage")

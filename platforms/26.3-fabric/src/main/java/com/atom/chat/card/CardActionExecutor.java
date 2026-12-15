@@ -111,6 +111,11 @@ public final class CardActionExecutor {
     private static boolean addWaypoint(ShareCard card, Minecraft client, FeedbackSink sink) {
         ShareCard.LocationPayload loc = card.location();
         if (loc == null) return false;
+        String link = DioramaWaypoint.verifiedLink(card);
+        if (link != null && sink != null && com.atom.chat.platform.Platform.isModLoaded("diorama")) {
+            sink.runComponentCommand(link);
+            return true;
+        }
         if (isModLoaded("xaerominimap")) {
             String cmd = loc.nativeAddCommand() == null ? "" : loc.nativeAddCommand().trim();
             String stripped = cmd.startsWith("/") ? cmd.substring(1) : cmd;

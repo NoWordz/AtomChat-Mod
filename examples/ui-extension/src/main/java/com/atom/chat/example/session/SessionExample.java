@@ -3,6 +3,8 @@ package com.atom.chat.example.session;
 import com.atom.chat.api.ui.ComposerUi;
 import com.atom.chat.api.ui.ConversationUi;
 import com.atom.chat.api.ui.NavigationUi;
+import com.atom.chat.api.ui.MessageActionUi;
+import com.atom.chat.api.ui.UiContributions;
 import com.atom.chat.api.ui.UiContributions.Position;
 import io.github.humbleui.skija.Canvas;
 import io.github.humbleui.skija.Paint;
@@ -23,6 +25,12 @@ public final class SessionExample {
     private SessionExample() {}
 
     public static void register() {
+        MessageActionUi.register(MOD_ID + ":copy_body", TEXT + "copy_body",
+                MessageActionUi.Icon.COPY, MessageActionUi.Context::copyText);
+        UiContributions.whenGraphicsReady(MOD_ID + ":icons", SessionExample::registerGraphics);
+    }
+
+    private static void registerGraphics() {
         var session = new LocalSession();
         // Path handles are borrowed by the host for the whole registration.
         var icon = Path.makeFromSVGString("M4 5h16v12H9l-5 4z M8 10h8 M8 13h6");

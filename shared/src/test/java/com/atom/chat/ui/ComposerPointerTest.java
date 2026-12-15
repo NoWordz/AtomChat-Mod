@@ -71,9 +71,18 @@ class ComposerPointerTest {
     @TempDir
     Path tmp;
 
+    public static final class TrackedWidget {
+        int refreshes;
+        public void imblocker$onBoundsChanged() { refreshes++; }
+    }
+
     /** One fake field behind both ports: the composer's text/caret and the geometry. */
     private static final class FakeField implements ComposerInput.Field, ComposerPointer.Field {
         final List<String> calls = new ArrayList<>();
+        Object widget;
+        int start;
+        @Override public Object imeWidget() { return widget; }
+        @Override public int displayStart() { return start; }
         boolean present = true;
         String text = "";
         int caret;
@@ -176,6 +185,7 @@ class ComposerPointerTest {
         double density = 1.0;
         double guiScale = 1.0;
         int vanillaWidth = 40;
+        String measured;
         ProfilePage.SignatureAnchor anchor;
 
         @Override
@@ -190,6 +200,7 @@ class ComposerPointerTest {
 
         @Override
         public int vanillaPrefixWidth(String prefix) {
+            measured = prefix;
             return vanillaWidth;
         }
 
@@ -241,6 +252,40 @@ class ComposerPointerTest {
     }
 
     // ------------------------------------------------------- 1. the IME anchor
+
+    @Test
+    void restoredDraftKeepsTheNativeCaretInsideTheField() {
+        setUp();
+        field.widget = new TrackedWidget();
+        field.text = "中文草稿".repeat(15);
+        field.caret = field.text.length();
+        host.vanillaWidth = 1200;
+        pointer.positionField(LAYOUT);
+        int expected = Math.round(LAYOUT.inputTextX() + com.atom.chat.render.PlainText.width(
+                inputFont(), pointer.linePrefixAt(LAYOUT, field.caret)));
+        assertEquals(expected, field.fieldX + Math.min(host.vanillaWidth, field.fieldWidth));
+    }
+
+    @Test
+    void onlyTrackedFieldsUseTheVisiblePrefixAndRefreshAfterMoving() {
+        setUp();
+        field.text = "隐藏中文草稿";
+        field.caret = 4;
+        field.start = 2;
+        field.widget = new Object();
+        pointer.positionField(LAYOUT);
+        assertEquals("隐藏中文", host.measured);
+        TrackedWidget widget = new TrackedWidget();
+        field.widget = widget;
+        pointer.positionField(LAYOUT);
+        assertEquals("中文", host.measured);
+        pointer.positionField(LAYOUT);
+        assertEquals(1, widget.refreshes);
+        field.caret = 1;
+        pointer.positionField(LAYOUT);
+        assertEquals("", host.measured);
+        assertEquals(2, widget.refreshes);
+    }
 
     @Test
     void borrowedPresetCaretMovesNativeAnchorWithoutChangingTheComposerText() {

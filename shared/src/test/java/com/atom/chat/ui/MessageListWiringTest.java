@@ -271,6 +271,22 @@ class MessageListWiringTest {
     // ------------------------------------------------------- 3. the drag/click
 
     @Test
+    void aPopupTakingThePointerInvalidatesTheLinkEvenIfDismissedBeforeRelease() {
+        setUp();
+        var view = new MessageListView(wiring.viewHost());
+        host.spanAtPoint = "link";
+        wiring.armClickAt(1F, 2F);
+        wiring.syncPointerLayer(view, true);
+        assertFalse(wiring.hasPendingClick());
+        wiring.syncPointerLayer(view, false);
+        assertFalse(wiring.shouldFireClick(wiring.takePending(), 1F, 2F));
+
+        wiring.armClickAt(1F, 2F);
+        wiring.syncPointerLayer(view, false);
+        assertTrue(wiring.shouldFireClick(wiring.takePending(), 1F, 2F));
+    }
+
+    @Test
     void aPressArmsTheSpanUnderThePointer() {
         setUp();
         host.spanAtPoint = "link";

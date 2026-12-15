@@ -833,8 +833,6 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
                             : topPage() == AppPage.PRIVATE_CHAT && partner.equals(activePrivateTarget())));
     private final String originalChatText;
 
-    private boolean foreignPointerHeld;
-    private int foreignPointerButton = -1;
     private final com.atom.chat.compat.ForeignChatPointer foreignPointer =
             new com.atom.chat.compat.ForeignChatPointer();
 
@@ -886,19 +884,25 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
             composerIme.updateFocus(minecraft, input, false);
         }
         pointerFocused = focused;
+        syncMessagePointerLayer();
+    }
+
+    private void syncMessagePointerLayer() {
+        if (messageWiring.hasPendingClick() || messageListView.isSelecting()) {
+            messageWiring.syncPointerLayer(messageListView, messagePointerCovered()
+                    || tutorial.active() || emojiPanel.isOpen() || quickPhrasePanel.isOpen());
+        }
     }
 
     private void cancelScreenPointer() {
+        foreignPointer.cancelForReinit();
         gate.cancelPointer(0);
         gate.cancelPointer(1);
         gate.cancelPointer(2);
     }
 
     private void cancelTransitionPointer(int button) {
-        if (button == foreignPointerButton) {
-            foreignPointerHeld = false;
-            foreignPointerButton = -1;
-        }
+        foreignPointer.cancel(button);
         if (button != 0) return;
         imagePreview.endDrag();
         imageCropper.endDrag();
@@ -926,36 +930,26 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
                 if (covered) return suggestorWiring.mouseClicked((int) x, (int) y, button);
                 for (var child : children()) {
                     if (child != input && child.isMouseOver(x, y) && child.mouseClicked(new MouseButtonEvent(x, y, new MouseButtonInfo(SdlScreenInput.nativeButton(button), 0)), false)) {
+                        foreignPointer.capture(button, child);
                         setFocused(child);
-                        foreignPointerHeld = true;
-                        foreignPointerButton = button;
                         return true;
                     }
                 }
                 // Quark's NotButton polls the raw button state in render(), so
                 // keep this screen alive until its original renderable sees it.
                 if (com.atom.chat.compat.QuarkEmotesCompat.hovered(renderables, x, y)) {
-                    foreignPointerHeld = true;
-                    foreignPointerButton = button;
+                    foreignPointer.captureRaw(button);
                     return true;
                 }
                 return false;
             }
-            @Override public boolean onDrag(double x, double y, int button, double dx, double dy) {
-                if (!foreignPointerHeld || button != foreignPointerButton) return false;
+
+            @Override public boolean onScroll(double x, double y, double horizontal, double vertical) {
+                if (!canUseForeignChatUi() || suggestorWiring.hovered(x, y)) return false;
                 for (var child : children()) {
-                    if (child != input) child.mouseDragged(new MouseButtonEvent(x, y, new MouseButtonInfo(SdlScreenInput.nativeButton(button), 0)), dx, dy);
+                    if (child != input && child.isMouseOver(x, y) && child.mouseScrolled(x, y, horizontal, vertical)) return true;
                 }
-                return true;
-            }
-            @Override public boolean onRelease(double x, double y, int button) {
-                if (!foreignPointerHeld || button != foreignPointerButton) return false;
-                foreignPointerHeld = false;
-                foreignPointerButton = -1;
-                for (var child : children()) {
-                    if (child != input) child.mouseReleased(new MouseButtonEvent(x, y, new MouseButtonInfo(SdlScreenInput.nativeButton(button), 0)));
-                }
-                return true;
+                return false;
             }
         };
     }
@@ -1689,6 +1683,18 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
      */
     private final ContextMenuController<ChatMessage> contextMenu =
             new ContextMenuController<>(new ContextMenuController.Host() {
+        @Override public java.util.function.Supplier<String> visibleMessageBody(Object row) {
+            if (!(row instanceof ChatMessage message)) return null;
+            var page = topNav();
+            return com.atom.chat.ui.MessageMenuActions.visibleBody(message, () ->
+                    !closing && topNav() == page && messageListView.hasVisibleMessage(message)
+                            && messageWiring.messagesForNav(page).contains(message));
+        }
+        @Override public boolean copyVisibleBody(String text) {
+            boolean copied = copyToClipboard(text);
+            feedback("atomchat.feedback.copied", copied);
+            return copied;
+        }
         @Override public boolean canReact(Object row) {
             return row instanceof ChatMessage message && com.atom.chat.reaction.ReactionClient.available(message);
         }
@@ -2647,6 +2653,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         }
         // Keep third-party chat additions in their original GUI coordinates.
         // The inherited input field remains only an IME carrier, never painted.
+        if (foreignPointer.hasCapture() && !canUseForeignChatUi()) foreignPointer.cancelForReinit();
         if (canRenderForeignChatUi()) {
             boolean maskPointer = !canUseForeignChatUi() || foreignPointer.hoverMasked(suggestorWiring.hovered(mouseX, mouseY));
             int foreignMouseX = maskPointer ? Integer.MIN_VALUE : mouseX;
@@ -2680,7 +2687,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         }
         if (inputVisible && input != null) {
             composerPointer.positionField(layout());
-            composerIme.extract(minecraft, context, input, font);
+            composerIme.extract(minecraft, context, input, imeAdvance);
             suggestorWiring.setSuppressed(composerTools.searching() || composerIme.composing());
             suggestorWiring.render(context, mouseX, mouseY, canUseCompletions());
         }
@@ -2713,6 +2720,9 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
      * the flag has to be handed to them; private controllers are created on
      * demand and therefore have to be refreshed too.
      */
+    // SDL must add back exactly the advance subtracted by ComposerPointer.
+    private int imeAdvance;
+
     /**
      * The composer's hidden field and the pointer around it (D21b): the IME
      * anchor, the virtual-point→index hit test, the selection highlight and the
@@ -2736,7 +2746,8 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
 
         @Override
         public int vanillaPrefixWidth(String prefix) {
-            return minecraft.font.width(prefix);
+            imeAdvance = minecraft.font.width(prefix);
+            return imeAdvance;
         }
 
         @Override
@@ -2749,6 +2760,9 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
             return Mth.clamp(value, lo, hi);
         }
     }, new ComposerPointer.Field() {
+        @Override public Object imeWidget() { return input; }
+        @Override public int displayStart() { return input.displayPos; }
+
         @Override
         public boolean present() {
             return input != null;
@@ -2829,8 +2843,6 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         String restoredText = previousText != null ? previousText
                 : draftStore.draftForNav(topNav(), false, null);
         foreignPointer.cancelForReinit();
-        foreignPointerHeld = false;
-        foreignPointerButton = -1;
         chatEffects.install();
         if (!feedbackOpened) {
             feedbackOpened = true;
@@ -3939,6 +3951,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
                     && !PanelOpenMotion.animating(panelProgress, closing))
                 clickRipples.click(toVirtualX(mouseX), toVirtualY(mouseY));
             Boolean direct = gate.click(mouseX, mouseY, button);
+            syncMessagePointerLayer();
             if (direct != null) return direct;
             return super.mouseClicked(event, doubleClick);
         } finally {
@@ -3952,6 +3965,12 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         int button = SdlScreenInput.pointerButton(event.button());
         syncNativeMessages();
         rememberPointer(mouseX, mouseY);
+        if (foreignPointer.owns(button)) {
+            syncPointerFocus();
+            var child = foreignPointer.target(button, children(), canUseForeignChatUi());
+            if (child != null) child.mouseDragged(event, dragX, dragY);
+            return true;
+        }
         Boolean direct = gate.drag(mouseX, mouseY, button, dragX, dragY);
         if (direct != null) {
             return direct;
@@ -3969,6 +3988,11 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         foreignPointer.release(button);
         com.atom.chat.audio.FeedbackSoundController.beginAction();
         try {
+            if (foreignPointer.owns(button)) {
+                var child = foreignPointer.finish(button, children(), canUseForeignChatUi());
+                if (child != null) child.mouseReleased(event);
+                return true;
+            }
             Boolean direct = gate.release(mouseX, mouseY, button);
             if (direct != null) return direct;
             return super.mouseReleased(event);
@@ -4012,6 +4036,15 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
             if (line != null) com.atom.chat.diagnostics.AtomChatLog.diagnostic("probe", line);
             return true;
         }
+        // Focus may have moved since the last draw. Enter belongs to the actual native
+        // child now, even if the composer has not synchronized its focus flag yet.
+        var focusedChild = getFocused();
+        if (focusedChild != null && focusedChild != input && (SdlScreenInput.logicalKey(event) == 257 || SdlScreenInput.logicalKey(event) == 335)
+                && canUseForeignChatUi()) {
+            if (focusedChild.isFocused() && children().contains(focusedChild)) focusedChild.keyPressed(event);
+            return true;
+        }
+        syncMessagePointerLayer();
         Boolean direct = gate.key(SdlScreenInput.logicalKey(event), event.key(), modifiers);
         if (direct != null) {
             return direct;
@@ -4303,8 +4336,12 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
     }
 
     private boolean motionPointerExcluded() {
+        return messagePointerCovered() || composerTools.searching();
+    }
+
+    private boolean messagePointerCovered() {
         return imagePreview.isActive() || imageCropper.isActive() || colorPicker.isActive()
-                || (contextMenu.hasMessageMenu() || contextMenu.hasPlayerCardMenu()) || settingsSectionPage.confirmation().isActive() || composerTools.active();
+                || (contextMenu.hasMessageMenu() || contextMenu.hasPlayerCardMenu()) || settingsSectionPage.confirmation().isActive() || composerTools.menuOpen();
     }
 
     private boolean pointerInBottom(float y) {

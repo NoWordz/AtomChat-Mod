@@ -57,9 +57,9 @@ public final class ComposerIme {
         };
     }
 
-    void extract(Minecraft client, GuiGraphicsExtractor gui, EditBox input, Font font) {
+    void extract(Minecraft client, GuiGraphicsExtractor gui, EditBox input, int advance) {
         if (input == null || owner != input) return;
-        int x = input.getX() + font.width(input.getValue().substring(0, input.getCursorPosition()));
+        int x = input.getX() + advance;
         extract(client, gui, x, input.getY(), x + 1, input.getY() + 10);
     }
 

@@ -17,6 +17,7 @@ import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL15C;
 import org.lwjgl.opengl.GL21C;
+import org.lwjgl.opengl.GL30C;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AvatarReadbackWiringTest {
@@ -97,6 +98,49 @@ class AvatarReadbackWiringTest {
                 GLFW.glfwTerminate();
                 glfwInitialized = false;
             }
+        }
+
+        @Test
+        void coldSkinUploadCannotChangeTheStrideOfTheNextGlyphUpload() {
+            GL11C.glPixelStorei(GL11C.GL_UNPACK_ALIGNMENT, 1);
+            assertEquals(64, SkinTextureReader.lookupGl(() -> {
+                GL11C.glPixelStorei(GL11C.GL_UNPACK_ROW_LENGTH, 64);
+                return 64;
+            }));
+            int glyph = GL11C.glGenTextures();
+            textures.add(glyph);
+            GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, glyph);
+            var rows = ByteBuffer.allocateDirect(512 * 2);
+            rows.put(64, (byte) 7).put(512, (byte) 99);
+            GL11C.glTexImage2D(GL11C.GL_TEXTURE_2D, 0, GL30C.GL_R8,
+                    512, 2, 0, GL11C.GL_RED, GL11C.GL_UNSIGNED_BYTE, rows);
+            assertEquals(0, GL11C.glGetInteger(GL11C.GL_UNPACK_ROW_LENGTH));
+            int framebuffer = GL30C.glGenFramebuffers();
+            try {
+                GL30C.glBindFramebuffer(GL30C.GL_FRAMEBUFFER, framebuffer);
+                GL30C.glFramebufferTexture2D(GL30C.GL_FRAMEBUFFER,
+                        GL30C.GL_COLOR_ATTACHMENT0, GL11C.GL_TEXTURE_2D, glyph, 0);
+                var pixel = ByteBuffer.allocateDirect(4);
+                GL11C.glReadPixels(0, 1, 1, 1, GL11C.GL_RED, GL11C.GL_UNSIGNED_BYTE, pixel);
+                assertEquals(99, pixel.get(0));
+            } finally {
+                GL30C.glDeleteFramebuffers(framebuffer);
+            }
+            // A non-default caller must be restored even on a failed lookup.
+            GL11C.glPixelStorei(GL11C.GL_UNPACK_ROW_LENGTH, 37);
+            GL11C.glPixelStorei(GL11C.GL_UNPACK_SKIP_ROWS, 2);
+            GL11C.glPixelStorei(GL11C.GL_UNPACK_SKIP_PIXELS, 5);
+            assertThrows(IllegalStateException.class, () -> SkinTextureReader.lookupGl(() -> {
+                GL11C.glPixelStorei(GL11C.GL_UNPACK_ROW_LENGTH, 64);
+                GL11C.glPixelStorei(GL11C.GL_UNPACK_SKIP_ROWS, 0);
+                GL11C.glPixelStorei(GL11C.GL_UNPACK_SKIP_PIXELS, 0);
+                GL11C.glPixelStorei(GL11C.GL_UNPACK_ALIGNMENT, 4);
+                throw new IllegalStateException("skin upload failed");
+            }));
+            assertEquals(37, GL11C.glGetInteger(GL11C.GL_UNPACK_ROW_LENGTH));
+            assertEquals(2, GL11C.glGetInteger(GL11C.GL_UNPACK_SKIP_ROWS));
+            assertEquals(5, GL11C.glGetInteger(GL11C.GL_UNPACK_SKIP_PIXELS));
+            assertEquals(1, GL11C.glGetInteger(GL11C.GL_UNPACK_ALIGNMENT));
         }
 
         @Test

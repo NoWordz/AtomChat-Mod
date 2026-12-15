@@ -232,9 +232,9 @@ public final class FirstOpenWarmup {
      * The caller runs its platform GL warmup and reports the wall clock.
      */
     public static boolean consumeGlWarmup() {
-        if (!SkiaSupport.available() || !GL_PENDING.compareAndSet(true, false)) {
-            return false;
-        }
+        if (!SkiaSupport.available()) return false;
+        GraphicsInitializers.runPending();
+        if (!GL_PENDING.compareAndSet(true, false)) return false;
         return GL_DONE.compareAndSet(false, true);
     }
 

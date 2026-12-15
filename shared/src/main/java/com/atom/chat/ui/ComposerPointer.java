@@ -18,7 +18,7 @@ import java.util.List;
  *
  * <p><b>The IME anchor is the reason this half exists.</b> The field is what
  * anchors Minecraft's native IME composition window, and it computes its screen
- * caret as its own X plus the <em>vanilla</em> font's width of the whole prefix.
+ * caret as its own X plus the vanilla width of the prefix seen by the input backend.
  * AtomChat draws the committed text with Skia instead, so the field's X is
  * shifted by exactly that difference: the Skia caret position (bar X + text inset
  * + Skia prefix width) minus the vanilla prefix width. Get the sign or the font
@@ -57,6 +57,10 @@ public final class ComposerPointer {
     public interface Field {
         /** {@code input != null} */
         boolean present();
+
+        /** Native SDL uses the entire prefix; IMBlocker uses the scrolled viewport. */
+        default Object imeWidget() { return null; }
+        default int displayStart() { return 0; }
 
         /** {@code input.setX(x)} */
         void setFieldX(int x);
@@ -105,6 +109,8 @@ public final class ComposerPointer {
     private final ComposerInput composer;
     private final Host host;
     private final Field field;
+    private Object lastWidget;
+    private int lastX, lastY, lastWidth, lastHeight;
 
     private boolean inputDragging;
     private int inputDragAnchor = -1;
@@ -149,15 +155,40 @@ public final class ComposerPointer {
 
     // ------------------------------------------------------------- the anchor
 
+    private int advance(String text, int caret) {
+        int end = Math.min(caret, text.length());
+        int start = com.atom.chat.compat.IMBlockerCompat.tracksBounds(field.imeWidget())
+                ? Math.max(0, Math.min(field.displayStart(), end)) : 0;
+        return host.vanillaPrefixWidth(text.substring(start, end));
+    }
+
+    private void position(int x, int y, int width, int height, int advance) {
+        Object widget = field.imeWidget();
+        boolean tracked = com.atom.chat.compat.IMBlockerCompat.tracksBounds(widget);
+        // A restored draft may have been measured before the field was resized.
+        if (tracked) width = Math.max(width, advance);
+        x -= advance;
+        field.setFieldX(x);
+        field.setFieldY(y);
+        field.setFieldWidth(width);
+        field.setFieldHeight(height);
+        if (tracked && (widget != lastWidget || x != lastX || y != lastY || width != lastWidth || height != lastHeight)) {
+            lastWidget = widget;
+            lastX = x;
+            lastY = y;
+            lastWidth = width;
+            lastHeight = height;
+            com.atom.chat.compat.IMBlockerCompat.boundsChanged(widget);
+        }
+    }
+
     public void positionBorrowedCaret(UiLayout.Rect caret) {
         double ratio = host.density() / host.guiScale();
         String text = composer.text();
-        String prefix = text.substring(0, Math.min(field.cursorPosition(), text.length()));
-        int advance = host.vanillaPrefixWidth(prefix);
-        field.setFieldX((int) Math.round(caret.x() * ratio) - advance);
-        field.setFieldY((int) Math.round(caret.y() * ratio));
-        field.setFieldWidth(advance + Math.max(1, (int) Math.round(caret.w() * ratio)));
-        field.setFieldHeight(Math.max(1, (int) Math.round(caret.h() * ratio)));
+        int advance = advance(text, field.cursorPosition());
+        position((int) Math.round(caret.x() * ratio), (int) Math.round(caret.y() * ratio),
+                advance + Math.max(1, (int) Math.round(caret.w() * ratio)),
+                Math.max(1, (int) Math.round(caret.h() * ratio)), advance);
     }
 
     public void useNativeIme() {
@@ -184,13 +215,9 @@ public final class ComposerPointer {
             float skiaSignPrefixVirtual = SkiaFontRenderer.getStringWidth(signFont, wholePrefix);
             int desiredGuiX = (int) Math.round((signAnchor.textX() + skiaSignPrefixVirtual)
                     * density / scaleFactor);
-            int vanillaWholePrefixGuiWidth = host.vanillaPrefixWidth(wholePrefix);
-            field.setFieldX(desiredGuiX - vanillaWholePrefixGuiWidth);
-            field.setFieldY((int) Math.round(
-                    (signAnchor.baselineY() - signAnchor.lineH()) * density / scaleFactor));
-            field.setFieldWidth((int) Math.max(10.0F,
-                    Math.round(signAnchor.textMaxW() * density / scaleFactor)));
-            field.setFieldHeight((int) Math.round(signAnchor.lineH() * density / scaleFactor));
+            position(desiredGuiX, (int) Math.round((signAnchor.baselineY() - signAnchor.lineH()) * density / scaleFactor),
+                    Math.max(10, (int) Math.round(signAnchor.textMaxW() * density / scaleFactor)),
+                    (int) Math.round(signAnchor.lineH() * density / scaleFactor), advance(wholePrefix, wholePrefix.length()));
             return;
         }
         // The hidden EditBox is what anchors the native IME composition window.
@@ -200,14 +227,14 @@ public final class ComposerPointer {
         // (no visible gap before the IME pre-edit box).
         String current = composer.text();
         int caret = composer.caretIndex();
-        String wholePrefix = current.substring(0, Math.min(caret, current.length()));
         String linePrefix = linePrefixAt(layout, caret);
         Font inputFont = FontManager.font(UiTokens.FONT_INPUT);
         float skiaLinePrefixVirtual = com.atom.chat.render.PlainText.width(inputFont, linePrefix);
         int desiredGuiX = (int) Math.round((layout.inputBar.x() + UiTokens.INPUT_TEXT_X + skiaLinePrefixVirtual)
                 * density / scaleFactor);
-        int vanillaWholePrefixGuiWidth = host.vanillaPrefixWidth(wholePrefix);
-        field.setFieldX(desiredGuiX - vanillaWholePrefixGuiWidth);
+        position(desiredGuiX, (int) Math.round(composer.caretLineTopY() * density / scaleFactor),
+                Math.max(10, (int) Math.round(layout.inputTextMaxWidth() * density / scaleFactor)),
+                (int) Math.round(composer.lineHeight() * density / scaleFactor), advance(current, caret));
         // IMBlocker bridge: English IME while a command is being typed
         // (e33chat parity). Change-guarded — the reflection call only fires
         // when the command/native state actually flips.
@@ -216,9 +243,6 @@ public final class ComposerPointer {
             imeEnglishState = commandMode;
             field.setCommandMode(commandMode);
         }
-        field.setFieldY((int) Math.round(composer.caretLineTopY() * density / scaleFactor));
-        field.setFieldWidth((int) Math.max(10.0F, Math.round((layout.inputBar.w() - UiTokens.INPUT_TEXT_X * 2.0F) * density / scaleFactor)));
-        field.setFieldHeight((int) Math.round(composer.lineHeight() * density / scaleFactor));
     }
 
     /** Skia width of the committed text before the caret on the caret's wrapped line. */

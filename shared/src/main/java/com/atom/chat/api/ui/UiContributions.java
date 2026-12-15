@@ -19,6 +19,12 @@ public final class UiContributions<T> {
     private static final java.util.concurrent.atomic.AtomicLong REVISION =
             new java.util.concurrent.atomic.AtomicLong();
 
+    /** Queue UI setup that allocates native paths. Runs once on a graphics-ready client tick. */
+    public static void whenGraphicsReady(String id, Runnable initializer) {
+        requireId(id);
+        com.atom.chat.render.GraphicsInitializers.register(id, initializer);
+    }
+
     public static long revision() { return REVISION.get(); }
 
     static void changed() { REVISION.incrementAndGet(); }

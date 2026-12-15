@@ -12,7 +12,7 @@ displayTest="IGNORE_ALL_VERSION"
 [[dependencies.atomchat_session_example]]
 modId="atomchat"
 mandatory=true
-versionRange="[1.0.0-Preview,)"
+versionRange="[1.2.1,)"
 ordering="AFTER"
 side="CLIENT"
 

@@ -36,7 +36,7 @@ public final class PrivateChatParser {
         Object[] args = tc.getArgs();
         if (key.equals(INCOMING) && args.length >= 2) {
             Text name = asText(args[0]);
-            Text content = asText(args[1]);
+            Text content = visibleBody(envelope, asText(args[1]));
             String display = clean(name.getString());
             var identity = ComponentIdentity.resolveSender(name);
             if (identity.conflict()) return SenderMeta.systemMeta().withEvidence(IdentityEvidence.CONFLICT);
@@ -48,7 +48,7 @@ public final class PrivateChatParser {
         }
         if (key.equals(OUTGOING) && args.length >= 2) {
             Text partnerText = asText(args[0]);
-            Text content = asText(args[1]);
+            Text content = visibleBody(envelope, asText(args[1]));
             var peer = ComponentIdentity.resolveSender(partnerText);
             if (peer.conflict()) return SenderMeta.systemMeta().withEvidence(IdentityEvidence.CONFLICT);
             if (ownUuid == null || peer.uuid() == null || !peer.evidence().confirmsIdentity() || peer.account() == null) {
@@ -63,6 +63,35 @@ public final class PrivateChatParser {
         return null;
     }
 
+    /** Only an already identified native whisper may accept an outer action wrapper. */
+    static SenderMeta decoratedDelivery(Text delivered) {
+        SenderMeta direct = tryParse(delivered);
+        if (direct != null || !delivered.getContent().equals(Text.empty().getContent())) return direct;
+        var parts = delivered.getSiblings();
+        if (parts.size() < 2) return null;
+        Text first = parts.get(0);
+        if (!(first.getContent() instanceof TranslatableTextContent)) return null;
+        SenderMeta parsed = tryParse(first);
+        if (parsed == null || parsed.system()) return parsed;
+        // Keep the translation and its siblings at their original depth. A command
+        // on the translation must never become the parent style of a passive suffix.
+        var displayed = Text.empty().setStyle(delivered.getStyle()).append(parsed.contentComponent());
+        for (int i = 1; i < parts.size(); i++) displayed.append(parts.get(i));
+        return new SenderMeta(parsed.senderUuid(), parsed.senderName(), parsed.profileName(),
+                displayed.getString(), false, true, parsed.whisperPartner(), parsed.senderComponent(), displayed,
+                parsed.evidence(), parsed.originalContent(), parsed.whisperPartnerUuid())
+                .withWhisperDirection(parsed.whisperDirection());
+    }
+
+    // Client decorators append actions beside the translation, outside its body argument.
+    // Inherit the envelope style without modifying the original contents or sender evidence.
+    private static Text visibleBody(Text envelope, Text body) {
+        if (envelope.getSiblings().isEmpty() && envelope.getStyle().equals(net.minecraft.text.Style.EMPTY)) return body;
+        var result = Text.empty().setStyle(envelope.getStyle()).append(body);
+        for (Text sibling : envelope.getSiblings()) result.append(sibling);
+        return result;
+    }
+
     private static Text unwrap(Text message) {
         Text current = message;
         for (int depth = 0; depth < 32 && current.getContent().equals(Text.empty().getContent()); depth++) {
@@ -73,7 +102,8 @@ public final class PrivateChatParser {
                 only = sibling;
             }
             if (only == null) return current;
-            current = only;
+            current = current.getStyle().equals(net.minecraft.text.Style.EMPTY) ? only
+                    : only.copy().setStyle(only.getStyle().withParent(current.getStyle()));
         }
         return current;
     }

@@ -34,6 +34,7 @@ class ServerConfigPageTest {
         JsonObject language;
         int saves,backs,rescans,imports,clipboardReads,assetRequests;
         boolean clipboardFails;
+        String clipboardText="pasted";
         long clipboardDelayMs;
         byte[] serverImage;
         Host(String locale) throws Exception {
@@ -46,7 +47,7 @@ class ServerConfigPageTest {
         public void refresh(){}
         public void rescan(){rescans++;}
         public void back(){backs++;}
-        public String clipboard(){clipboardReads++;if(clipboardFails)throw new IllegalStateException("clipboard unavailable");if(clipboardDelayMs>0)try{Thread.sleep(clipboardDelayMs);}catch(InterruptedException e){Thread.currentThread().interrupt();}return "pasted";}
+        public String clipboard(){clipboardReads++;if(clipboardFails)throw new IllegalStateException("clipboard unavailable");if(clipboardDelayMs>0)try{Thread.sleep(clipboardDelayMs);}catch(InterruptedException e){Thread.currentThread().interrupt();}return clipboardText;}
         public void clipboard(String text){}
         public boolean administration(){return true;}
         public void chooseImage(java.util.function.Consumer<Path> receive){imports++;receive.accept(null);}
@@ -177,6 +178,56 @@ class ServerConfigPageTest {
             }
         }
     }
+    @Test void trChatSampleGeneratesAnEditableFormatWithoutSavingTheChatLine(@TempDir Path out) throws Exception {
+        var rule = new com.atom.chat.chat.MessageTemplate("global", "Global",
+                com.atom.chat.chat.MessageTemplate.Kind.PUBLIC, "{sender}: {message}", true);
+        var host = new Host("zh_cn");
+        String label = "「 登陆大厅 」[ 万年鸽王服主 ] xll_x66";
+        host.clipboardText = label + " ➤ 1";
+        var page = new ServerConfigPage(host, 1, values().withExtras(64, List.of(rule)));
+        var layout = UiLayout.ofDetail(10, 10, 420, 850);
+        var edit = ServerConfigPage.class.getDeclaredMethod("templateAction", int.class, String.class);
+        edit.setAccessible(true);
+        try (var surface = Surface.makeRasterN32Premul(450, 880)) {
+            edit.invoke(page, 0, "edit");
+            page.render(surface.getCanvas(), layout, -1, -1, 16);
+            captureRow(page, surface, layout, "template.sample", out.resolve("sample.png"));
+            var boxes = groupHits(page, "sample");
+            assertEquals(4, boxes.size());
+            click(page, boxes.get(0));
+            page.key(86, 2); // paste
+            page.render(surface.getCanvas(), layout, -1, -1, 16);
+            boxes = groupHits(page, "sample");
+            click(page, boxes.get(3));
+            assertEquals(rule, page.draft().templates().get(0), "unmarked paste must not replace the rule");
+            page.render(surface.getCanvas(), layout, -1, -1, 16);
+            boxes = groupHits(page, "sample");
+            click(page, boxes.get(0));
+            page.key(268, 2); // Ctrl+Home
+            for (int i = 0; i < label.length(); i++) page.key(262, 1);
+            click(page, boxes.get(1)); // display
+            page.render(surface.getCanvas(), layout, -1, -1, 16);
+            boxes = groupHits(page, "sample");
+            click(page, boxes.get(0));
+            page.key(269, 2); // Ctrl+End
+            page.key(263, 1);
+            click(page, boxes.get(2)); // body
+            page.render(surface.getCanvas(), layout, -1, -1, 16);
+            click(page, groupHits(page, "sample").get(3));
+            assertEquals("{display} ➤ {message}", page.draft().values().templates().get(0).format());
+            assertNull(page.draft().values().validate());
+            click(page, ServerConfigLayout.of(layout).save());
+            assertEquals(0, host.saves);
+            edit.invoke(page, 0, "edit");
+            var value = ServerConfigPage.class.getDeclaredMethod("value", String.class);
+            value.setAccessible(true);
+            assertEquals("", value.invoke(page, "template.sample"));
+            assertEquals("{display} ➤ {message}", value.invoke(page, "template.format"));
+        } finally {
+            page.dispose();
+        }
+    }
+
     @Test void templateEditorDoneAndBackRetainOneDraftUntilRootSave() throws Exception {
         var config=new AtomChatConfig();config.animationEnabled=false;configField.set(null,config);
         var host=new Host("zh_cn");var page=new ServerConfigPage(host,4,values());var layout=UiLayout.ofDetail(10,10,420,850);

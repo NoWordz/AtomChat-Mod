@@ -30,10 +30,19 @@ public final class MessagePresentation {
         if (text == null || onlineNames == null) {
             return Optional.empty();
         }
+        // Resolve the server tag once, before longest-name matching. Its text may
+        // itself be an online account, including the actual speaker's account.
+        String leading = text.stripLeading();
+        int end = serverTagEnd(leading);
+        if (end >= 0 && BROADCAST_LABELS.contains(leading.substring(1, end).strip().toLowerCase(java.util.Locale.ROOT))) {
+            return Optional.empty();
+        }
+        int tagStart = text.length() - leading.length();
+        int afterTag = end < 0 ? 0 : tagStart + end + 1;
         return onlineNames.stream()
                 .filter(n -> n != null && !n.isBlank())
                 .sorted(Comparator.comparingInt(String::length).reversed())
-                .flatMap(name -> parseGeneric(text, name).stream())
+                .flatMap(name -> parseGeneric(text, name, tagStart, afterTag).stream())
                 .findFirst();
     }
 
@@ -42,15 +51,19 @@ public final class MessagePresentation {
      * checks, then skips any mix of whitespace and common separator characters
      * (>, :, ：, », -, |) to locate the message content.
      */
-    static Optional<PlayerLine> parseGeneric(String text, String name) {
-        if (text == null || name == null) {
-            return Optional.empty();
-        }
+    private static Optional<PlayerLine> parseGeneric(String text, String name, int tagStart, int afterTag) {
         String cleanName = name.replaceAll("§.", "");
         if (cleanName.isEmpty()) {
             return Optional.empty();
         }
-        int[] hit = indexOfNameTolerant(text, cleanName);
+        // A component can supply a whole decorated display name. Keep its original
+        // offsets only if the candidate includes the entire tag and extends beyond it.
+        int from = afterTag;
+        if (afterTag > 0 && text.regionMatches(tagStart, cleanName, 0, afterTag - tagStart)
+                && cleanName.stripTrailing().length() > afterTag - tagStart) {
+            from = tagStart;
+        }
+        int[] hit = indexOfNameTolerant(text, cleanName, from);
         if (hit == null) {
             return Optional.empty();
         }
@@ -62,7 +75,7 @@ public final class MessagePresentation {
         String beforeName = text.substring(0, idx);
         if (beforeName.indexOf('>') >= 0 || beforeName.indexOf('»') >= 0
                 || beforeName.indexOf('|') >= 0 || beforeName.indexOf(':') >= 0
-                || beforeName.indexOf('：') >= 0) {
+                || beforeName.indexOf('：') >= 0 || beforeName.indexOf('➤') >= 0) {
             return Optional.empty();
         }
         // Prose guard: real chat formats only decorate before the sender
@@ -72,10 +85,8 @@ public final class MessagePresentation {
         // parsing it would push the prose into the sender label and split the
         // message across the name and the bubble. TrChat's own shapes
         // ("[生存] Steve: hi", "Steve: hi", "<Steve> hi") stay decorative.
-        if (hasProseBeforeName(text, idx)) {
-            return Optional.empty();
-        }
-        if (isBroadcastLabelPrefix(text, idx)) {
+        String prefix = beforeName.substring(Math.min(afterTag, idx)).stripLeading();
+        if (hasProseBeforeName(prefix, prefix.length()) || isBroadcastLabelPrefix(prefix, prefix.length())) {
             return Optional.empty();
         }
 
@@ -114,8 +125,8 @@ public final class MessagePresentation {
             return Optional.empty();
         }
 
-        int decorativeLen = countDecorativePrefix(text, idx);
-        if (idx - decorativeLen >= 30) {
+        int decorativeLen = countDecorativePrefix(prefix, prefix.length());
+        if (prefix.length() - decorativeLen >= 30) {
             return Optional.empty();
         }
 
@@ -154,8 +165,8 @@ public final class MessagePresentation {
         }
 
         int labelEnd = labelTailEnd(text, after);
-        int sep = colonBodyStart(text, labelEnd);
-        if (sep < 0) sep = skipSeparators(text, after);
+        int sep = delimitedBodyStart(text, labelEnd);
+        if (sep < 0) sep = skipSeparators(text, after, true);
         if (sep >= text.length()) {
             // Kaomoji guard: a bracket-only message like "<Steve> (￣▽￣)" is
             // shaped exactly like a name-suffix decoration, but a real label
@@ -198,11 +209,24 @@ public final class MessagePresentation {
                 idx, after, labelEnd, sep));
     }
 
-    private static int colonBodyStart(String text, int labelEnd) {
-        int colon = labelEnd;
-        while (colon < text.length() && Character.isWhitespace(text.charAt(colon))) colon++;
-        int body = colon + 1;
-        if (body >= text.length() || (text.charAt(colon) != ':' && text.charAt(colon) != '：')
+    // A TrChat player action may include its delimiter. Never let a second delimiter
+    // move the trusted span across the body boundary.
+    static String senderSpanLabel(String span) {
+        String visible = span.stripTrailing();
+        if (visible.endsWith(":") || visible.endsWith("：") || visible.endsWith("➤")) {
+            visible = visible.substring(0, visible.length() - 1).stripTrailing();
+            if (visible.indexOf(':') >= 0 || visible.indexOf('：') >= 0 || visible.indexOf('➤') >= 0) return "";
+        }
+        return visible;
+    }
+
+    // Stop after one explicit delimiter. A second arrow, colon or bracket belongs to the body.
+    private static int delimitedBodyStart(String text, int labelEnd) {
+        int delimiter = labelEnd;
+        while (delimiter < text.length() && Character.isWhitespace(text.charAt(delimiter))) delimiter++;
+        int body = delimiter + 1;
+        if (body >= text.length() || (text.charAt(delimiter) != ':' && text.charAt(delimiter) != '：'
+                && text.charAt(delimiter) != '➤')
                 || !Character.isWhitespace(text.charAt(body))) {
             return -1;
         }
@@ -230,9 +254,9 @@ public final class MessagePresentation {
      * {@code null} when the name does not occur. The match must start at a
      * real (non-§) character so leading decoration is never consumed.
      */
-    static int[] indexOfNameTolerant(String text, String name) {
+    private static int[] indexOfNameTolerant(String text, String name, int from) {
         int n = text.length();
-        for (int i = 0; i < n; i++) {
+        for (int i = from; i < n; i++) {
             if (text.charAt(i) != name.charAt(0)) {
                 continue;
             }
@@ -309,7 +333,8 @@ public final class MessagePresentation {
      * decorations parse the same way prefix decorations do.
      */
     public static int skipSeparators(String text, int from) {
-        return skipSeparators(text, from, true);
+        int body = delimitedBodyStart(text, from);
+        return body < 0 ? skipSeparators(text, from, true) : body;
     }
 
     static int skipSeparators(String text, int from, boolean skipBrackets) {
@@ -398,6 +423,26 @@ public final class MessagePresentation {
             i++;
         }
         return tokens >= 2;
+    }
+
+    // TrChat Global prefixes only. Never skip 「引用 ...」 or 《...》 after a sender.
+    private static int serverTagEnd(String text) {
+        if (text.isEmpty()) return -1;
+        char close = switch (text.charAt(0)) {
+            case '「' -> '」';
+            case '《' -> '》';
+            case '[' -> ']';
+            default -> '\0';
+        };
+        if (close == '\0') return -1;
+        for (int i = 1; i < text.length() && i <= 33; i++) {
+            char ch = text.charAt(i);
+            if (ch == close) return i > 1 ? i : -1;
+            if (!Character.isLetterOrDigit(ch) && ch != ' ' && ch != '_' && ch != '%' && ch != '-' && ch != '.') {
+                return -1;
+            }
+        }
+        return -1;
     }
 
     private static boolean isProseScript(char ch) {

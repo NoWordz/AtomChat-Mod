@@ -136,7 +136,7 @@ for target in ['official','fabric']:
   source=(root/'layers/mapping/official/src/main/java' if target=='official' else root/'platforms/1.21.1-fabric/src/main/java')
   shared=root/'shared/src/main/java/com/atom/chat'
   diagnostics=shared/'diagnostics'
-  files=[shared/'render/EdgePixelGrid.java',
+  files=[shared/'render/EdgePixelGrid.java',shared/'render/GraphicsInitializers.java',
          source/'com/atom/chat/render/SkiaGraphics.java',source/'com/atom/chat/notification/NotificationHudOverlay.java',
          *(diagnostics/name for name in ('FrameProfile.java','FrameSegments.java','AtomChatLog.java','AsyncDiagnosticOutput.java')),
          *(shared/'api/ui'/name for name in ('OverlayUi.java','UiContributions.java')),

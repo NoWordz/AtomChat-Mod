@@ -13,7 +13,7 @@
 分组是编译期事实：甲组少一个类型，那个目标当场编不过。判据用简单名的词边界匹配
 （覆盖 import 全限定名与同包简单名两种写法），偏保守 —— 注释里的提及也算，宁可多列。
 
-当前：甲组 **581** 个，乙组 **402** 个。
+当前：甲组 **583** 个，乙组 **402** 个。
 
 ## 甲：共用代码引用了的（接缝）
 
@@ -82,6 +82,7 @@
 | `com.atom.chat.image.OwnPlayerAvatarSource` | 1.21.1-fabric, 1.21.11-fabric, 26.1.2-fabric, 26.2-fabric, 26.3-fabric |
 | `com.atom.chat.image.SkinResolver` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric, 26.1.2-fabric, 26.2-fabric, 26.3-fabric |
 | `com.atom.chat.mixin.ChatHudMixin` | 1.20.1-forge, 1.21.1-fabric, 1.21.1-neoforge, 1.21.11-fabric, 26.1.2-fabric, 26.2-fabric, 26.3-fabric |
+| `com.atom.chat.mixin.ChildFocusAccessor` | 1.21.1-fabric, 1.21.11-fabric |
 | `com.atom.chat.mixin.ComposerSuggestionAccessor` | 1.21.1-fabric, 1.21.11-fabric, 26.1.2-fabric, 26.2-fabric, 26.3-fabric |
 | `com.atom.chat.mixin.MessageHandlerMixin` | 1.21.1-fabric, 1.21.11-fabric, 26.1.2-fabric, 26.2-fabric, 26.3-fabric |
 | `com.atom.chat.mixin.MinecraftClientMixin` | 1.21.1-fabric, 1.21.11-fabric, 26.1.2-fabric, 26.2-fabric, 26.3-fabric |

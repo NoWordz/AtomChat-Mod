@@ -1,6 +1,7 @@
 package com.atom.chat.mixin;
 
-import com.atom.chat.chat.ChatClassifier;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.atom.chat.chat.ChatPipeline;
 import com.atom.chat.chat.MessageCapture;
 import com.atom.chat.chat.PrivateChatParser;
@@ -16,10 +17,7 @@ import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -47,74 +45,37 @@ public class MessageHandlerMixin {
         return com.atom.chat.reaction.ReactionClient.defer(original);
     }
 
-    @Inject(method = "processChatMessageInternal", at = @At("RETURN"))
-    private void atomchat$clearDeliveredCapture(CallbackInfoReturnable<Boolean> ci) {
-        MessageCapture.consume();
+    @WrapOperation(method = "processChatMessageInternal", at = @At(value = "INVOKE", target =
+            "Lnet/minecraft/client/gui/hud/ChatHud;addMessage(Lnet/minecraft/text/Text;Lnet/minecraft/network/message/MessageSignatureData;Lnet/minecraft/client/gui/hud/MessageIndicator;)V"))
+    private void atomchat$captureVisiblePlayer(ChatHud hud, Text visible,
+            net.minecraft.network.message.MessageSignatureData signature, net.minecraft.client.gui.hud.MessageIndicator indicator,
+            Operation<Void> add, MessageType.Parameters bound, SignedMessage message, Text decorated,
+            GameProfile gameProfile, boolean secure, Instant instant) {
+        MessageCapture.deliver(Text.class, visible, signature,
+                actual -> atomchat$nativeMeta(bound, message, gameProfile, actual),
+                () -> add.call(hud, visible, signature, indicator));
     }
 
-    /** Capture only when the native listener actually delivers a visible message. */
-    @Inject(method = "processChatMessageInternal", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/hud/ChatHud;addMessage(Lnet/minecraft/text/Text;Lnet/minecraft/network/message/MessageSignatureData;Lnet/minecraft/client/gui/hud/MessageIndicator;)V"))
-    private void atomchat$captureSignedBeforeAdd(MessageType.Parameters bound, SignedMessage message, Text decorated,
-                                            GameProfile gameProfile, boolean secure, Instant instant, CallbackInfoReturnable<Boolean> ci) {
+    @org.spongepowered.asm.mixin.Unique
+    private SenderMeta atomchat$nativeMeta(MessageType.Parameters bound, SignedMessage message,
+                                           GameProfile gameProfile, Text visible) {
         UUID uuid = message.getSender() != null ? message.getSender() : gameProfile.getId();
-        String profile = gameProfile.getName();
-        // Never restore masked content through the native unsigned/decorated body.
-        Text contentComponent = message.filterMask().isPassThrough() ? message.getContent()
+        Text body = message.filterMask().isPassThrough() ? message.getContent()
                 : message.filterMask().getFilteredText(message.getSignedContent());
-        if (contentComponent == null) return;
-        String content = contentComponent.getString();
-        Text senderComponent = bound.name();
-        Text visible = bound.applyChatDecoration(contentComponent);
-        SenderMeta privateMeta = PrivateChatParser.tryParse(visible);
-        if (privateMeta != null) {
-            if (privateMeta.system()) { MessageCapture.set(privateMeta); return; }
-            var local = MinecraftClient.getInstance().player;
-            boolean outgoing = privateMeta.whisperDirection() == SenderMeta.WhisperDirection.OUTGOING;
-            if (outgoing && (local == null || !uuid.equals(local.getUuid()))) {
-                MessageCapture.set(SenderMeta.systemMeta().withEvidence(com.atom.chat.chat.IdentityEvidence.CONFLICT));
-                return;
-            }
-            String partner = outgoing ? privateMeta.whisperPartner() : profile;
-            MessageCapture.set(new SenderMeta(uuid, outgoing ? profile : privateMeta.senderName(), profile,
-                    content, false, true, partner, outgoing ? senderComponent : privateMeta.senderComponent(),
-                    contentComponent, com.atom.chat.chat.IdentityEvidence.NATIVE,
-                    message.getSignedContent(), outgoing ? privateMeta.whisperPartnerUuid() : uuid)
-                    .withWhisperDirection(privateMeta.whisperDirection()));
-            return;
+        var local = MinecraftClient.getInstance().player;
+        SenderMeta meta = body == null ? null : ChatPipeline.deliveredPlayerLine(bound.applyChatDecoration(body),
+                visible, bound.name(), body, uuid, gameProfile.getName(), local == null ? null : local.getUuid());
+        if (meta != null && !meta.system()) {
+            meta = meta.withOriginalContent(message.getSignedContent());
+            if (!meta.whisper()) meta = meta.withPublicEchoEligible(ChatPipeline.isNativePublicEcho(bound));
         }
-        MessageCapture.set(ChatPipeline.nativePublicLine(visible, senderComponent, contentComponent, uuid, profile).withOriginalContent(message.getSignedContent())
-                .withPublicEchoEligible(ChatPipeline.isNativePublicEcho(bound)));
+        return meta;
     }
 
-    /**
-     * Profileless / disguised chat is decorated by {@code method_45745} just
-     * before it reaches {@code ChatHud.addMessage}. Injecting there lets us run
-     * the text-level parser on the decorated line instead of the raw body.
-     */
-    @Inject(method = "method_45745", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/hud/ChatHud;addMessage(Lnet/minecraft/text/Text;)V"))
-    private void atomchat$captureProfilelessBeforeAdd(MessageType.Parameters bound, Text message,
-                                                      Instant instant,
-                                                      CallbackInfoReturnable<Boolean> ci) {
-        Text decorated = bound.applyChatDecoration(message);
-        SenderMeta privateMeta = PrivateChatParser.tryParse(decorated);
-        if (privateMeta != null) { MessageCapture.set(privateMeta); return; }
-        if (ChatClassifier.isVanillaBroadcast(decorated)) return;
-        // The final HUD pass can apply templates to the complete rendered envelope.
-        // A profileless bound nickname alone cannot identify a player across servers.
-        // Identity-less delivery is classified once, at the final HUD component.
-    }
-
-    /**
-     * System/game messages. The inject sits on the non-overlay branch that
-     * actually calls {@code ChatHud.addMessage}, after vanilla's
-     * hide-matched-names and blocked-sender early returns.
-     */
-
-
-
-    @Inject(method = "method_45745", at = @At("RETURN"))
-    private void atomchat$clearDisguisedDelivery(CallbackInfoReturnable<Boolean> ci) {
-        MessageCapture.consume();
+    @WrapOperation(method = "method_45745", at = @At(value = "INVOKE", target =
+            "Lnet/minecraft/client/gui/hud/ChatHud;addMessage(Lnet/minecraft/text/Text;)V"))
+    private void atomchat$captureDisguised(ChatHud hud, Text visible, Operation<Void> add) {
+        MessageCapture.deliver(Text.class, visible, null, PrivateChatParser::tryParse, () -> add.call(hud, visible));
     }
 
     @Redirect(method = "onGameMessage", at = @At(value = "INVOKE",

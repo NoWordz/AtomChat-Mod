@@ -1,4 +1,5 @@
 {
+  "atomchat_session_example.copy_body": "Copy visible text",
   "atomchat_session_example.connection_group": "Connection",
   "atomchat_session_example.session_group": "Session channels",
   "atomchat_session_example.connection": "Open session controls",

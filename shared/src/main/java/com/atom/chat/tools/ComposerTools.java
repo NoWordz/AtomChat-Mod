@@ -74,6 +74,7 @@ public final class ComposerTools implements InputHandler {
         return menu.paintedRow(host.layout(), menu.indexOfAction(actionId));
     }
     public boolean active() { return menu.isOpen() || searching(); }
+    public boolean menuOpen() { return menu.isOpen(); }
     public boolean searching() { return search.active(); }
     public com.atom.chat.chat.DraftStore.ComposerTextPort draftPort(com.atom.chat.chat.DraftStore.ComposerTextPort live) {
         return search.draftPort(live);

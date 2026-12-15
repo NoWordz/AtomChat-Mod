@@ -170,9 +170,29 @@ public final class TemplateParser {
         if (matches.size() > 1) {
             String delimiter = standaloneSegments.isEmpty() ? null : bodyDelimiter(rule, kind, hasPrivateRoleValidation);
             if (delimiter != null) {
+                // A rank inside the target may contain the same delimiter. TrChat can
+                // put the closing bracket and the body in one component. Only the
+                // private runtime path rechecks the entire recipient against its entity.
+                Set<Span> boundaries = standaloneSegments;
+                if (kind != MessageTemplate.Kind.PUBLIC && hasPrivateRoleValidation) {
+                    // Prefer an exact standalone separator before considering a
+                    // separator sharing a component with the beginning of the body.
+                    matches.clear();
+                    walk(rule, kind, names, text, 0, 0, new LinkedHashMap<>(), new LinkedHashMap<>(),
+                            matches, budget, delimiter, standaloneSegments);
+                    if (budget[0] <= 0) return result(State.AMBIGUOUS, "input_limit");
+                    if (matches.size() == 1) return new Preview(State.MATCH, matches.get(0), "");
+                    if (matches.size() > 1) return result(State.AMBIGUOUS, "split_conflict");
+                    boundaries = new HashSet<>(standaloneSegments);
+                    for (Span part : standaloneSegments) {
+                        int end = part.start() + delimiter.length();
+                        if (end < part.end() && text.startsWith(delimiter, part.start())) {
+                            boundaries.add(new Span(part.start(), end));
+                        }
+                    }
+                }
                 matches.clear();
-                walk(rule, kind, names, text, 0, 0, new LinkedHashMap<>(), new LinkedHashMap<>(), matches, budget,
-                        delimiter, standaloneSegments);
+                walk(rule, kind, names, text, 0, 0, new LinkedHashMap<>(), new LinkedHashMap<>(), matches, budget, delimiter, boundaries);
                 if (budget[0] > 0 && matches.size() == 1) return new Preview(State.MATCH, matches.get(0), "");
             }
             return result(State.AMBIGUOUS, "split_conflict");

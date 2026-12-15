@@ -33,7 +33,7 @@ public final class AtomChatJeiPlugin implements IModPlugin {
                 card -> I18n.get("atomchat_jei_example.show_recipes"),
                 card -> showCardLookup && runtime != null && !ItemCardItems.copyStack(card).isEmpty(),
                 AtomChatJeiPlugin::showRecipes));
-        registerExampleUi();
+        UiContributions.whenGraphicsReady(MOD_ID + ":icons", AtomChatJeiPlugin::registerExampleUi);
     }
 
     @Override
