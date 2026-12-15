@@ -1,5 +1,22 @@
 # AtomChat 当前状态
 
+## 2026-12-16 · AtomChat 1.2.2 已发布
+
+- [v1.2.2](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.2.2) 指向 `1bffcfb4`，北京时间 00:10 成为 GitHub Latest。八个附件已下载并核对 SHA-256、归档完整性和加载图标接入。
+- [主线构建](https://github.com/NoWordz/AtomChat-Mod/actions/runs/49579271127) 12/12 通过。[发版工作流](https://github.com/NoWordz/AtomChat-Mod/actions/runs/49579271565) 16/16 通过。Forge 1.20.1 Linux 首轮在原生字形测试初始化 GLFW 时失败，同一提交重跑通过。
+- [CurseForge 独立发布](https://github.com/NoWordz/AtomChat-Mod/actions/runs/49586189116) 已接收八个文件。回执及八个公开 CDN 下载的 SHA-256 均与 GitHub 一致。商店详情 API 本机返回 403，未确认列表展示。Modrinth 未配置。
+
+| 目标 | CurseForge | 正式附件 SHA-256 |
+| --- | --- | --- |
+| 1.20.1-fabric | [10332566](https://www.curseforge.com/minecraft/mc-mods/atomchat/files/10332566) | `664d28d91b5b8d869bf4cc1345b0e7a98edd55f8c870d2919b4d4103663f7c2c` |
+| 1.20.1-forge | [10332567](https://www.curseforge.com/minecraft/mc-mods/atomchat/files/10332567) | `3a41858f3f16996d5cd10168277f90a2ed80b29a13516a52927aa0212afdaba5` |
+| 1.21.1-fabric | [10332568](https://www.curseforge.com/minecraft/mc-mods/atomchat/files/10332568) | `67f8a787faadb80c6143d08d45ef37d3133684e3a4bd3bfbe6cfdf758fa4bbc0` |
+| 1.21.1-neoforge | [10332569](https://www.curseforge.com/minecraft/mc-mods/atomchat/files/10332569) | `5ee5ef28353e576dc0849cf56307b59fcc972de8dc035f8cf53bff4adbf978a9` |
+| 1.21.11-fabric | [10332570](https://www.curseforge.com/minecraft/mc-mods/atomchat/files/10332570) | `9ff86df2b65bfcff03108427b64accf87e0024a3b82b4e4429b813a7aa1b3aaa` |
+| 26.1.2-fabric | [10332571](https://www.curseforge.com/minecraft/mc-mods/atomchat/files/10332571) | `14aa058bc551f5dd0a3620481d3e389f2113c66148a822fa8b760aa66dbe4e1d` |
+| 26.2-fabric | [10332572](https://www.curseforge.com/minecraft/mc-mods/atomchat/files/10332572) | `0290e8b83bb1887029527d716fdfc64373a7df4802a5ac62c8a2f07b2af50d97` |
+| 26.3-fabric | [10332573](https://www.curseforge.com/minecraft/mc-mods/atomchat/files/10332573) | `ebfd57bc9262a640766ee0904eebd325746bc390587727019b57ec62aa0d45b4` |
+
 ## 2026-12-15 · AtomChat 1.2.2 验收通过
 
 - 基于 [v1.2.1](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.2.1)（`a8ea9791`），复用消息筛选、折叠和历史排版结果，图片气泡改用环形加载图标。详见[性能方案](superpowers/plans/2026-12-15-atomchat-v122-performance.md)。
