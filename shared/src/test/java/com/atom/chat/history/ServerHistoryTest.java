@@ -8,6 +8,21 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ServerHistoryTest {
+    @Test void switchingStorageNeverPersistsVolatileRowsOrLosesOnlineHistory() throws Exception {
+        var memory = new History(false,true,10,5);
+        var saved = new History(true,true,10,5);
+        try (var log = new ServerHistory(world)) {
+            log.record(memory,UUID.randomUUID(),line("volatile"));
+            log.record(saved,UUID.randomUUID(),line("saved"));
+            assertEquals(2,log.recent(saved).size());
+            log.record(memory,UUID.randomUUID(),line("volatile2"));
+            assertEquals(3,log.recent(memory).size());
+            assertEquals(List.of("volatile","saved","volatile2"),log.recent(saved).stream().map(r->r.entry().contentText).toList());
+        }
+        try (var log = new ServerHistory(world)) {
+            assertEquals(List.of("saved"),log.recent(saved).stream().map(r->r.entry().contentText).toList());
+        }
+    }
     @TempDir Path world;
     @Test void emptyServerFallbackOnlyAcceptsJoinAnnouncements() {
         assertTrue(ServerHistory.joinEvent("multiplayer.player.joined"));

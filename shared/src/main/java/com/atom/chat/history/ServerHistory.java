@@ -12,6 +12,7 @@ public final class ServerHistory implements AutoCloseable {
     private static final System.Logger LOG = System.getLogger(ServerHistory.class.getName());
     private final Path file;
     private final LinkedHashMap<UUID,Row> rows = new LinkedHashMap<>();
+    private final LinkedHashMap<UUID,Row> online = new LinkedHashMap<>();
     private final ExecutorService io = Executors.newSingleThreadExecutor(r -> new Thread(r,"AtomChat public history"));
     private boolean persistent, dirty;
     private int onDisk;
@@ -75,18 +76,28 @@ public final class ServerHistory implements AutoCloseable {
             }
             persistent = options.save();
         }
-        trim(persistent ? options.limit() : options.distribute() ? options.count() : 0);
+        trim(persistent ? options.limit() : 0);
+        trimOnline(options);
         if (persistent && onDisk>options.limit()) dirty=true;
     }
     private void trim(int limit) {
         while (rows.size()>limit) rows.remove(rows.keySet().iterator().next());
     }
+    private void trimOnline(History options) {
+        int limit = options.distribute() ? options.count() : 0;
+        while (online.size()>limit) online.remove(online.keySet().iterator().next());
+    }
     void record(History options, UUID id, HistoryStore.Entry entry) throws IOException {
         var row = new Row(id,entry);
         configure(options);
-        if ((!persistent && !options.distribute()) || rows.putIfAbsent(id,row)!=null) return;
-        trim(persistent ? options.limit() : options.count());
+        if (online.containsKey(id) || rows.containsKey(id)) return;
+        if (options.distribute()) {
+            online.put(id,row);
+            trimOnline(options);
+        }
         if (!persistent) return;
+        rows.put(id,row);
+        trim(options.limit());
         dirty=true;
         Files.createDirectories(file.getParent());
         Files.writeString(file,row.encode()+System.lineSeparator(),StandardOpenOption.CREATE,StandardOpenOption.APPEND);
@@ -96,7 +107,11 @@ public final class ServerHistory implements AutoCloseable {
     List<Row> recent(History options) throws IOException {
         configure(options);
         if (!options.distribute()) return List.of();
-        return rows.values().stream().skip(Math.max(0,rows.size()-options.count())).toList();
+        var tail = new LinkedHashMap<UUID,Row>();
+        rows.values().stream().skip(Math.max(0,rows.size()-options.count()))
+                .filter(row -> !online.containsKey(row.id())).forEach(row -> tail.put(row.id(),row));
+        tail.putAll(online);
+        return tail.values().stream().skip(Math.max(0,tail.size()-options.count())).toList();
     }
     private void compact() throws IOException {
         if (!dirty) return;

@@ -650,7 +650,7 @@ public final class ServerConfigPage {
 
     private static boolean numericDraftError(String id, String raw) {
         int max=switch(id){case "maxFileKb"->16384;case "maxTotalMb","maxAvatarTotalMb","maxProfileTotalMb"->65536;
-            case "retentionDays"->3650;case "uploadCooldownMs"->600000;case "packMaxFiles"->200;case "packMaxMb"->16;case "historyLimit","historyCount"->Integer.MAX_VALUE;default->-1;};
+            case "retentionDays"->3650;case "uploadCooldownMs"->600000;case "packMaxFiles"->200;case "packMaxMb"->16;case "historyCount"->500;case "historyLimit"->Integer.MAX_VALUE;default->-1;};
         if(max<0)return false;
         try{int n=Integer.parseInt(raw);return n<((id.equals("retentionDays")||id.equals("uploadCooldownMs"))?0:1)||n>max;}
         catch(NumberFormatException e){return true;}
