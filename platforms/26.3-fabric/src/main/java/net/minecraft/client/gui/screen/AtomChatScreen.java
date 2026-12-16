@@ -1048,7 +1048,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
             var owner=topNav();
             var dialog=settingsSectionPage.confirmation();
             if(dialog.isActive()){editors.close();return;}
-            dialog.openConsent(tr(title),tr(body),tr(remember),tr(confirm),
+            dialog.openConsent(tr(title),tr(body),tr(remember),tr("atomchat.config.cancel"),tr(confirm),
                 rememberChoice->{if(!closing && owner.equals(topNav())) accept.accept(rememberChoice);else editors.close();},editors::close);
         }
         public Object searchScope() { return topNav(); }

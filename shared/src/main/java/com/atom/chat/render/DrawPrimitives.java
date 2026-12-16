@@ -293,7 +293,7 @@ public final class DrawPrimitives {
         if (capsule) paintCapsule(canvas, r.x(), r.y(), r.w(), r.h(), dt, hover, pressed, pressed,
                 motion.fade, motion.scale, button.icon(), button.painter());
         else paintKey(canvas, r.x(), r.y(), dt, hover, pressed, pressed, motion.fade, motion.scale,
-                button.icon(), pressed, button.painter());
+                button.icon(), pressed || button.active().getAsBoolean(), button.painter());
     }
 
     private void paintCapsule(Canvas canvas, float bx, float by, float width, float height, float frameDt,

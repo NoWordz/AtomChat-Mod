@@ -19,7 +19,7 @@ public final class ConfirmationDialog {
     private static final float NAMED_BODY_HEIGHT = 158;
     private static final float NAME_LABEL_HEIGHT = 19;
     private static final float NAME_PREVIEW_GAP = 6;
-    private enum Action { CANCEL, CONFIRM, DISMISS, FIELD }
+    private enum Action { REMEMBER, CANCEL, CONFIRM, DISMISS, FIELD }
     private record PointerId(Object prompt, Action action) {}
 
     private final ConfirmationState state = new ConfirmationState();
@@ -45,6 +45,8 @@ public final class ConfirmationDialog {
     public boolean hasPendingAction() { return state.active(); }
     ConfirmationLayout geometry() { return geometry; }
     public void open(String title, String message, String cancelLabel, String confirmLabel, Runnable action) {
+        if(consentDismiss!=null) cancel();
+        rememberRect=null;rememberAction=null;
         tutorial = false; dangerous = true; dismissAction = secondaryAction = null;
         named = null;
         nameBounds = null;
@@ -103,12 +105,14 @@ public final class ConfirmationDialog {
     public void openDangerous(String title,String message,String cancel,String confirm,Runnable action) {
         open(title,message,cancel,confirm,action);dangerous=true;
     }
-    /** Only an explicit button choice discards the draft. Escape and backdrop clicks keep it. */
-    public void openConsent(String title,String message,String remember,String confirm,java.util.function.Consumer<Boolean> accept,Runnable dismiss) {
-        boolean[] checked={false};
-        openDangerous(title,message,"[ ] "+remember,confirm,()->{ consentDismiss=null;accept.accept(checked[0]); });
+    private String rememberLabel;
+    private Runnable rememberAction;
+    private UiLayout.Rect rememberRect;
+    public void openConsent(String title,String message,String remember,String cancel,String confirm,java.util.function.Consumer<Boolean> accept,Runnable dismiss) {
+        openDangerous(title,message,cancel,confirm,()->{ consentDismiss=null;accept.accept(false); });
         consentDismiss=dismiss;
-        secondaryAction=()->{checked[0]=!checked[0];cancelLabel=(checked[0]?"[x] ":"[ ] ")+remember;};
+        rememberLabel=remember;
+        rememberAction=()->{consentDismiss=null;cancel();accept.accept(true);};
     }
     private Runnable consentDismiss;
     public void openConflict(String title, String message, String reloadLabel, String overwriteLabel,
@@ -120,7 +124,6 @@ public final class ConfirmationDialog {
         secondaryAction = reload;
     }
     private void secondary() {
-        if(consentDismiss!=null && state.active()){secondaryAction.run();return;}
         Runnable action = state.active() ? secondaryAction : null;
         cancel();
         if (action != null) action.run();
@@ -139,6 +142,7 @@ public final class ConfirmationDialog {
         if (run && dismissAction != null) dismissAction.run();
     }
     public void reset() {
+        if(consentDismiss!=null)cancel();
         secondaryAction = null; state.cancel(); visible = false; progress = 0; geometry = null; named = null; nameBounds = null;
     }
     public boolean scroll(float x,float y,double amount) {
@@ -149,10 +153,10 @@ public final class ConfirmationDialog {
     public void key(int key) {
         if (!state.active()) return;
         if (tutorial && key == 256) return;
-        if (secondaryAction != null && key == 256) { cancel(); return; }
+        if ((consentDismiss != null || secondaryAction != null) && key == 256) { cancel(); return; }
         if (progress < 1 && (key == 257 || key == 335 || key == 32)) return;
         if (key == 257 || key == 335 || key == 32) press(state.confirmFocused() ? 1 : 0);
-        if ((tutorial || secondaryAction != null) && (key == 257 || key == 335 || key == 32)) {
+        if ((tutorial || consentDismiss != null || secondaryAction != null) && (key == 257 || key == 335 || key == 32)) {
             if (state.confirmFocused()) state.confirm(); else secondary();
         } else state.key(key);
     }
@@ -160,6 +164,8 @@ public final class ConfirmationDialog {
     public ClickTarget clickTarget(float x, float y, int button) {
         if (!visible) return null;
         if (button != 0 || geometry == null || !state.active() || progress < 1) return ClickTarget.blocked();
+        if (consentDismiss!=null && rememberRect!=null && rememberRect.contains(x,y))
+            return ClickTarget.action(new PointerId(prompt,Action.REMEMBER),rememberAction);
         if (geometry.cancel().contains(x, y)) return buttonTarget(Action.CANCEL, 0, this::secondary);
         if (geometry.confirm().contains(x, y)) {
             return buttonTarget(Action.CONFIRM, 1, named == null ? state::confirm : this::submitName);
@@ -255,6 +261,18 @@ public final class ConfirmationDialog {
                     y += lineHeight;
                 }
             } finally { canvas.restore(); }
+            if (consentDismiss!=null) {
+                float gap=UiTokens.BUTTON_GAP;
+                float third=Math.max(0,(box.w()-2*pad-2*gap)/3);
+                float top=geometry.cancel().y();
+                rememberRect=new UiLayout.Rect(x,top,third,UiTokens.BUTTON_H);
+                geometry=new ConfirmationLayout(box,new UiLayout.Rect(x+third+gap,top,third,UiTokens.BUTTON_H),
+                    new UiLayout.Rect(x+2*(third+gap),top,third,UiTokens.BUTTON_H),pad);
+                var font=FontManager.font(UiTokens.SETTINGS_TILE_SUB);
+                SkiaFontRenderer.drawText(canvas,font,SkiaFontRenderer.truncate(font,rememberLabel,third),x,
+                    SkiaFontRenderer.centerBaselineY(font,top+UiTokens.BUTTON_H/2),
+                    rememberRect.contains(mx,my)?com.atom.chat.config.AtomChatConfig.get().accentColor:0xFFB9C3D2);
+            }
             pulse = Math.max(0, pulse - Math.max(0, dt));
             drawButton(canvas, 0, geometry.cancel(), cancelLabel, !state.confirmFocused(), state.active() && geometry.cancel().contains(mx, my), dt);
             drawButton(canvas, 1, geometry.confirm(), confirmLabel, state.confirmFocused(), state.active() && geometry.confirm().contains(mx, my), dt);

@@ -37,6 +37,11 @@ public final class ComposerButtonLayout {
     static Band measure(List<UiContributions.Entry<ComposerUi.Button>> buttons, float width, float gap) {
         if (buttons.isEmpty()) return new Band(List.of(), -UiTokens.INPUT_ROW_H);
         List<Slot> slots = new ArrayList<>(buttons.size());
+        int start = buttons.size();
+        if (buttons.get(start-1).id().equals(ComposerUi.SEND_BUTTON)) {
+            start--;
+            while (start>0 && buttons.get(start-1).value().trailing()) start--;
+        }
         float cursor = 0;
         int row = 0;
         for (int i = 0; i < buttons.size(); i++) {
@@ -48,9 +53,18 @@ public final class ComposerButtonLayout {
             float height = capsule ? UiTokens.BUTTON_H : UiTokens.ACTION_BUTTON_SIZE;
             float buttonWidth = Math.min(naturalWidth, width);
             float minimumWidth = trailingSend ? Math.min(UiTokens.ACTION_BUTTON_SIZE, width) : buttonWidth;
-            if (cursor > 0 && (cursor + minimumWidth > width || (trailingSend && row > 0))) {
+            if (cursor > 0 && (cursor + minimumWidth > width || (trailingSend && row > 0 && start == i))) {
                 row++;
                 cursor = 0;
+            }
+            if (i == start && !trailingSend) {
+                float group = UiTokens.BUTTON_W;
+                for (int k=start;k<buttons.size()-1;k++)
+                    group += gap + (buttons.get(k).value().shape()==ComposerUi.ButtonShape.CAPSULE ? UiTokens.BUTTON_W : UiTokens.ACTION_BUTTON_SIZE);
+                if (group <= width) {
+                    if (cursor > width-group) row++;
+                    cursor = width-group;
+                }
             }
             float left = cursor;
             if (trailingSend) {

@@ -73,7 +73,14 @@ public final class ComposerUi {
             painter.draw(canvas, width, height, hover, pressed);
         } finally { canvas.restoreToCount(save); }
     }
-    public record Button(Path icon, Consumer<Context> action, ButtonShape shape, Painter painter, Feedback feedback) {
+    public record Button(Path icon, Consumer<Context> action, ButtonShape shape, Painter painter, Feedback feedback,
+                         boolean trailing, java.util.function.BooleanSupplier active) {
+        public Button(Path icon, Consumer<Context> action, ButtonShape shape, Painter painter, Feedback feedback) {
+            this(icon,action,shape,painter,feedback,false,()->false);
+        }
+        public Button besideSend(java.util.function.BooleanSupplier selected) {
+            return new Button(icon,action,shape,painter,feedback,true,selected);
+        }
         public Button(Path icon, Consumer<Context> action, ButtonShape shape, Painter painter) {
             this(icon, action, shape, painter, Feedback.ATOMCHAT);
         }
@@ -81,6 +88,7 @@ public final class ComposerUi {
             this(icon, action, shape, null);
         }
         public Button {
+            Objects.requireNonNull(active);
             Objects.requireNonNull(feedback);
             if (feedback == Feedback.CUSTOM) Objects.requireNonNull(painter);
             if (painter == null) Objects.requireNonNull(icon);
