@@ -22,6 +22,17 @@ class ComponentIdentityTest {
         assertNull(ComponentIdentity.detect(wide));
     }
 
+    @Test void onlyEntityInAuthorSlotSpeaks() {
+        UUID id = UUID.randomUUID();
+        var label = Text.literal("Bob").setStyle(Style.EMPTY.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_ENTITY,
+                new HoverEvent.EntityContent(EntityType.VILLAGER,id,Optional.of(Text.literal("Bob"))))));
+        var line = ComponentIdentity.entityAuthor(Text.empty().append(label).append(": hello"));
+        assertNotNull(line);
+        assertEquals(id,line.speaker().uuid());
+        assertEquals("hello",line.body());
+        assertNull(ComponentIdentity.entityAuthor(Text.literal("Joe: ").append(label).append(": hello")));
+        assertNull(ComponentIdentity.entityAuthor(Text.empty().append(nickname(id)).append(": hello")));
+    }
     @BeforeAll static void bootstrap() { net.minecraft.SharedConstants.createGameVersion(); net.minecraft.Bootstrap.initialize(); }
     @AfterEach void clear() {
         SeenPlayers.clear();

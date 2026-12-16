@@ -105,6 +105,18 @@ public final class HistoryStore {
      * lookup was unavailable.
      */
     public static final class Entry {
+        private com.atom.chat.api.ui.EntityChat.Speaker speaker;
+        public com.atom.chat.api.ui.EntityChat.Speaker entitySpeaker() { return speaker; }
+        public Entry withEntitySpeaker(com.atom.chat.api.ui.EntityChat.Speaker value) { speaker = value; return this; }
+        private com.atom.chat.api.card.ShareCard card;
+        public com.atom.chat.api.card.ShareCard card() { return card; }
+        public Entry withCard(com.atom.chat.api.card.ShareCard value) {
+            card = value == null || nativeMeta.deleted() ? null : value.hidePrivateRedPacketPassword();
+            return this;
+        }
+        private UUID broadcastId;
+        public UUID broadcastId() { return broadcastId; }
+        public Entry withBroadcastId(UUID id) { broadcastId = id; return this; }
         public final long timestamp;
         public final boolean priv;
         /** Private channel partner: UUID string when known, otherwise the name. */
@@ -177,7 +189,7 @@ public final class HistoryStore {
 
     public static Entry deleted(Entry e) {
         return new Entry(e.timestamp,e.priv,e.peer,e.own,e.system,null,null,e.senderUuid,e.senderName,e.profileName,
-                null,null,e.senderComponentJson,null,e.nativeMeta.asDeleted(),e.peerName);
+                null,null,e.senderComponentJson,null,e.nativeMeta.asDeleted(),e.peerName).withBroadcastId(e.broadcastId);
     }
 
     /** Historical accounts for rows that already carry a peer UUID. */
@@ -227,6 +239,10 @@ public final class HistoryStore {
     static String toLine(Entry e, boolean includePresentation) {
         if(e.nativeMeta.deleted())e=deleted(e);
         JsonObject o = new JsonObject();
+        if (e.card != null) o.add("card", JsonParser.parseString(new String(
+                com.atom.chat.api.card.CardWireCodec.encodeCard(e.card),java.nio.charset.StandardCharsets.UTF_8)));
+        if (e.speaker != null) o.add("entitySpeaker", GSON.toJsonTree(e.speaker));
+        if (e.broadcastId != null) o.addProperty("broadcastId", e.broadcastId.toString());
         o.addProperty("v", FORMAT_VERSION);
         if(e.nativeMeta.signature()!=null)o.addProperty("sig",e.nativeMeta.signature());
         if(e.nativeMeta.captured())o.addProperty("nativeKnown",true);
@@ -299,7 +315,10 @@ public final class HistoryStore {
             String bodyComp = o.has("bodyComp") ? o.get("bodyComp").toString() : null;
             var metadata=readNativeMeta(o);
             return new Entry(ts, priv, peer, own, system, qn, qt, uuid, sender, profile, content, comp,
-                    senderComp, bodyComp,metadata,peerName);
+                    senderComp, bodyComp,metadata,peerName).withCard(o.has("card") ? com.atom.chat.api.card.CardWireCodec.decodeRemoteCard(
+                            o.get("card").toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)) : null).withEntitySpeaker(
+                            GSON.fromJson(o.get("entitySpeaker"), com.atom.chat.api.ui.EntityChat.Speaker.class)).withBroadcastId(
+                            o.has("broadcastId") ? UUID.fromString(o.get("broadcastId").getAsString()) : null);
         } catch (Exception e) {
             return null;
         }

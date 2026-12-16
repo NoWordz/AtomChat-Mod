@@ -12,7 +12,7 @@
     "fabricloader": ">=${fabric}",
     "minecraft": "${minecraft}",
     "java": ">=${java}",
-    "atomchat": ">=1.2.1"
+    "atomchat": ">=1.2.3"
   },
   "license": "MIT"
 }

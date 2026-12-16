@@ -68,6 +68,7 @@ import com.atom.chat.settings.SettingsSectionPage;
 import com.atom.chat.ui.Animations;
 import com.atom.chat.ui.BottomTabBar;
 import com.atom.chat.ui.CanvasLeakWatch;
+import com.atom.chat.api.ui.ChatEditor;
 import com.atom.chat.ui.ComposerInput;
 import com.atom.chat.ui.ComposerPointer;
 import com.atom.chat.api.ui.ComposerUi;
@@ -796,7 +797,34 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
     private final com.atom.chat.compat.ForeignChatPointer foreignPointer =
             new com.atom.chat.compat.ForeignChatPointer();
 
+    private final ChatEditor.Session editors = new ChatEditor.Session();
+    private final ChatEditor.Host editorHost = new ChatEditor.Host() {
+        public String text() { return composer.text(); }
+        public int caret() { return composer.caretIndex(); }
+        public int anchor() { return input.highlightPos; }
+        public boolean focused() { return composer.focused() && composer.fieldFocused(); }
+        public void focus(boolean value) {
+            if (value) composer.focus();
+            else { composer.setFocused(false); input.setFocused(false); }
+        }
+        public void update(String text, int caret, int anchor) {
+            composer.setText(text);
+            int length = composer.text().length();
+            composer.moveCaretTo(Math.max(0,Math.min(length,caret)));
+            input.setHighlightPos(Math.max(0,Math.min(length,anchor)));
+        }
+        public void submit() { sendMessage(composer.text()); }
+    };
+    private ChatEditor activeEditor() {
+        if (!ChatEditor.FACTORIES.hasEdits()) return editors.current(null);
+        return editors.current(!closing && !tutorial.active() && isWorldChatPage() && !isPrivateReadOnly()
+                && !composerTools.searching() && !quickPhrasePanel.isEditing() && input != null ? topNav() : null);
+    }
+    private boolean editorPointer(ChatEditor.Phase phase, float x, float y) {
+        return activeEditor() != null && editors.pointer(editorHost,phase,x,y);
+    }
     private boolean canUseCompletions() {
+        if (activeEditor() != null) return false;
         return !tutorial.active() && !closing && isWorldChatPage() && !imagePreview.isActive() && !imageCropper.isActive()
                 && !colorPicker.isActive() && !settingsSectionPage.confirmation().isActive() && !composerTools.active()
                 && !isPrivateReadOnly() && !emojiPanel.isOpen() && (!quickPhrasePanel.isOpen() || quickPhrasePanel.isEditing());
@@ -2625,7 +2653,12 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         updatePresetNameIme(closing ? null : settingsSectionPage.confirmation().focusedTextBounds());
         if (!closing && !settingsSectionPage.confirmation().isActive() && input != null
                 && (isWorldChatPage() || profilePage.isSignatureEditing())) {
-            composerPointer.positionField(layout());
+            var customEditor = activeEditor();
+            if (customEditor == null) composerPointer.positionField(layout());
+            else {
+                var caret = customEditor.ime(editorHost);
+                if (caret != null) composerPointer.positionBorrowedCaret(new UiLayout.Rect(caret.x(),caret.y(),caret.width(),caret.height()));
+            }
             // IMBlocker samples this query during vanilla EditBox rendering.
             input.isFocused();
             suggestorWiring.setSuppressed(composerTools.searching());
@@ -3036,6 +3069,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
 
     @Override
     public void removed() {
+        editors.close();
         themeReveal.close();
         conversationListPage.channelFeed().close();
         cancelScreenPointer();
@@ -3393,7 +3427,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
                     }
                 }
             }
-            composerTools.renderExtensionButtons(canvas, layout, toVirtualX(mouseX), toVirtualY(mouseY));
+            composerTools.renderExtensionButtons(canvas, layout, toVirtualX(mouseX), toVirtualY(mouseY), primitives);
         }
 
         // Input text: rendered by Skia at fixed density; the hidden EditBox is the
@@ -3410,7 +3444,11 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         float clipBottom = bar.bottom() - UiTokens.INPUT_ROW_PAD;
         canvas.save();
         CornerGeometry.clip(canvas, textX, clipTop, layout.inputTextMaxWidth(), Math.max(0.0F, clipBottom - clipTop), 0.0F);
-        if (readOnly) {
+        if (!readOnly && view.ownsField() && activeEditor() != null) {
+            try {
+                activeEditor().draw(editorHost, canvas, new ChatEditor.Area(textX,clipTop,layout.inputTextMaxWidth(),Math.max(0,clipBottom-clipTop)));
+            } finally { canvas.restore(); }
+        } else if (readOnly) {
             SkiaFontRenderer.drawText(canvas, inputFont, view.readOnlyHint(), textX,
                     SkiaFontRenderer.centerBaselineY(inputFont, layout.inputTextCenterY), textSecondary());
             canvas.restore();
@@ -4878,6 +4916,9 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
                         : null;
             }
             if (headerChrome.isVisibleBackButtonHit(mx, my)) return backTarget();
+            var custom = headerChrome.customAt(mx,my);
+            if (custom != null) return new ClickTarget(new ScreenClick(topNav(), "headerSlot", custom),
+                    () -> headerChrome.press(custom), () -> headerChrome.press(null), custom.button().action());
             if (topPage() == AppPage.WORLD_CHAT && headerChrome.isActionVisible(topNav()) && isFilterButtonHit(mx, my)) {
                 return new ClickTarget(new ScreenClick(topNav(), "worldFilter", null), ShellHeader::armActionPress, () -> {}, () -> {
                     cycleWorldFilter();
@@ -5139,6 +5180,10 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
             dismissMessagePopups();
             dismissSuggestor();
             if (button == 0 && layout.inputBar.contains((float) mx, (float) my)) {
+                if (activeEditor() != null) {
+                    editorHost.focus(true);
+                    return editorPointer(ChatEditor.Phase.DOWN,(float)mx,(float)my);
+                }
                 composer.setFocused(true);
                 setFocused(input);
                 input.setFocused(true);
@@ -5208,6 +5253,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
                 return false;
             }
             // Input drag selection: extend from the press anchor to the pointer.
+            if (button == 0 && editorPointer(ChatEditor.Phase.DRAG,toVirtualX(mouseX),toVirtualY(mouseY))) return true;
             if (composerPointer.dragging() && button == 0 && input != null) {
                 int idx = composerPointer.caretIndexAt(layout(), toVirtualX(mouseX), toVirtualY(mouseY));
                 input.setHighlightPos(idx);
@@ -5233,6 +5279,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
 
         @Override
         public boolean onRelease(double mouseX, double mouseY, int button) {
+            if (button == 0 && editorPointer(ChatEditor.Phase.UP,toVirtualX(mouseX),toVirtualY(mouseY))) return true;
             if (!isWorldChatPage()) {
                 return false;
             }
@@ -5304,6 +5351,11 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         @Override
         public boolean onKey(int keyCode, int scanCode, int modifiers) {
             if (composerTools.searching()) return false;
+            var editor = activeEditor();
+            if (editor != null) {
+                if (editorHost.focused()) editor.key(editorHost,keyCode,scanCode,modifiers);
+                return true;
+            }
             if (!isWorldChatPage()) {
                 return false;
             }
@@ -5376,6 +5428,11 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
 
         @Override
         public boolean onChar(char chr, int modifiers) {
+            var editor = activeEditor();
+            if (editor != null) {
+                if (editorHost.focused()) editor.character(editorHost,chr,modifiers);
+                return true;
+            }
             if (!isWorldChatPage()) {
                 return false;
             }

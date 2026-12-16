@@ -33,7 +33,7 @@ class ServerConfigPageTest {
     private static final class Host implements ServerConfigPage.Host {
         JsonObject language;
         int saves,backs,rescans,imports,clipboardReads,assetRequests;
-        boolean clipboardFails;
+        boolean clipboardFails, admin = true;
         String clipboardText="pasted";
         long clipboardDelayMs;
         byte[] serverImage;
@@ -49,12 +49,96 @@ class ServerConfigPageTest {
         public void back(){backs++;}
         public String clipboard(){clipboardReads++;if(clipboardFails)throw new IllegalStateException("clipboard unavailable");if(clipboardDelayMs>0)try{Thread.sleep(clipboardDelayMs);}catch(InterruptedException e){Thread.currentThread().interrupt();}return clipboardText;}
         public void clipboard(String text){}
-        public boolean administration(){return true;}
+        public boolean administration(){return admin;}
         public void chooseImage(java.util.function.Consumer<Path> receive){imports++;receive.accept(null);}
         public void requestAsset(AdminAsset asset,java.util.function.Consumer<byte[]> receive){assetRequests++;if(asset.data()!=null)receive.accept(asset.bytes());else if(serverImage!=null)receive.accept(serverImage);}
     }
+    private static void selectStorage(ServerConfigPage page) throws Exception {
+        var chips = ServerConfigPage.class.getDeclaredField("chips");
+        chips.setAccessible(true);
+        ((com.atom.chat.settings.SettingsChipBar) chips.get(page)).select(2);
+        page.release();
+    }
+
+    @Test void historySwitchesGateOnlyTheirOwnNumberAndKeepEditsAcrossTabs() throws Exception {
+        var host = new Host("en_us");
+        var page = new ServerConfigPage(host, 1, values());
+        var layout = UiLayout.ofDetail(10, 10, 480, 1000);
+        try (var surface = Surface.makeRasterN32Premul(500, 1020)) {
+            Runnable draw = () -> page.render(surface.getCanvas(), layout, -1, -1, 16);
+            draw.run();
+            assertEquals(ServerConfigValues.History.DEFAULT, page.draft().values().history());
+            assertEquals(1, groupHits(page, "history").size());
+            assertEquals(1, groupHits(page, "distribution").size());
+            page.key(258, 0); page.character('9');
+            assertFalse(page.draft().dirty());
+            click(page, groupHits(page, "distribution").get(0)); draw.run();
+            assertEquals(1, groupHits(page, "history").size());
+            assertEquals(2, groupHits(page, "distribution").size());
+            page.key(258, 0); page.key(65, 2); page.character('7'); draw.run();
+            assertEquals(new ServerConfigValues.History(false, true, 10000, 7), page.draft().values().history());
+            click(page, groupHits(page, "history").get(0)); draw.run();
+            click(page, groupHits(page, "history").get(1));
+            page.key(65, 2); page.character('0'); draw.run();
+            click(page, ServerConfigLayout.of(layout).save()); assertEquals(0, host.saves);
+            click(page, groupHits(page, "history").get(1));
+            page.key(65, 2); page.character('5'); draw.run();
+            click(page, groupHits(page, "history").get(0)); draw.run();
+            assertEquals(1, groupHits(page, "history").size());
+            click(page, layout.chipRect(2, 3)); draw.run();
+            assertEquals(1, groupHits(page, "hosting").size());
+            click(page, layout.chipRect(0, 3)); draw.run();
+            assertEquals(new ServerConfigValues.History(false, true, 5, 7), page.draft().values().history());
+            click(page, ServerConfigLayout.of(layout).save()); assertEquals(1, host.saves);
+        } finally { page.dispose(); }
+    }
+
+    @Test void oldAdminSnapshotKeepsTemplatesButDoesNotOfferUnsavableHistory() throws Exception {
+        var snapshot = new ServerConfigValues(true, true, 2048, 512, 64, 7, 3000, 32, 8,
+                "My server", List.of(), 64, List.of(), null);
+        var page = new ServerConfigPage(new Host("en_us"), 1, snapshot);
+        var layout = UiLayout.ofDetail(10, 10, 420, 820);
+        try (var surface = Surface.makeRasterN32Premul(440, 840)) {
+            page.render(surface.getCanvas(), layout, -1, -1, 16);
+            assertTrue(groupHits(page, "history").isEmpty());
+            assertTrue(groupHits(page, "distribution").isEmpty());
+            assertEquals(1, groupHits(page, "parsing").size());
+            assertNull(page.draft().values().history());
+        } finally { page.dispose(); }
+    }
+
+    @Test void packContentFoldsTogetherWithoutHidingLimits() throws Exception {
+        var page = new ServerConfigPage(new Host("zh_cn"), 1, values());
+        var layout = UiLayout.ofDetail(10, 10, 460, 1400);
+        try (var surface = Surface.makeRasterN32Premul(480, 1420)) {
+            Runnable draw = () -> page.render(surface.getCanvas(), layout, -1, -1, 16);
+            draw.run(); click(page, layout.chipRect(1, 3)); draw.run();
+            assertEquals(2, groupHits(page, "pack-limits").size());
+            assertTrue(groupHits(page, "phrases-entry").get(0).bottom() < groupHits(page, "pack-limits").get(0).y());
+            click(page, groupHits(page, "header:contents").get(0));
+            for (int i=0; i<60; i++) draw.run();
+            assertTrue(groupHits(page, "contents").isEmpty());
+            assertTrue(groupHits(page, "phrases-entry").isEmpty());
+            assertEquals(2, groupHits(page, "pack-limits").size());
+        } finally { page.dispose(); }
+    }
+
+    @Test void legacyPageKeepsHostingAndTemplateTabsWithoutHistory() throws Exception {
+        var host = new Host("zh_cn"); host.admin = false;
+        var page = new ServerConfigPage(host, 1, values());
+        var layout = UiLayout.ofDetail(10, 10, 420, 820);
+        try (var surface = Surface.makeRasterN32Premul(440, 840)) {
+            page.render(surface.getCanvas(), layout, -1, -1, 16);
+            assertEquals(1, groupHits(page, "hosting").size());
+            assertTrue(groupHits(page, "history").isEmpty());
+            click(page, layout.chipRect(2, 3));
+            page.render(surface.getCanvas(), layout, -1, -1, 16);
+            assertEquals(1, groupHits(page, "template-guide-entry").size());
+        } finally { page.dispose(); }
+    }
+
     @Test void ordinaryKeysNeverReadClipboardAndFailedPastePreservesTheDraft() throws Exception {
-        var host=new Host("zh_cn");var page=new ServerConfigPage(host,1,values());page.key(258,0);
+        var host=new Host("zh_cn");var page=new ServerConfigPage(host,1,values());selectStorage(page);page.key(258,0);
         page.key(263,0);page.key(259,0);page.key(65,2);
         assertEquals(0,host.clipboardReads,"ordinary editing and Select All must not call the system clipboard");
         var before=page.draft().text("maxFileKb");host.clipboardFails=true;
@@ -70,7 +154,7 @@ class ServerConfigPageTest {
         }finally{page.dispose();}
     }
     @Test void inputAndLayoutCpuProbe() throws Exception {
-        var host=new Host("zh_cn");host.clipboardDelayMs=2;var page=new ServerConfigPage(host,1,values());page.key(258,0);
+        var host=new Host("zh_cn");host.clipboardDelayMs=2;var page=new ServerConfigPage(host,1,values());selectStorage(page);page.key(258,0);
         long started=System.nanoTime();for(int i=0;i<12;i++)page.key(263,0);long elapsed=System.nanoTime()-started;
         System.out.println("INPUT_PROBE syntheticClipboardDelayMs=2 keys=12 reads="+host.clipboardReads+" elapsedNs="+elapsed);page.dispose();
         for(int length:new int[]{32,512,4096}){
@@ -156,7 +240,7 @@ class ServerConfigPageTest {
             var layout = UiLayout.ofDetail(10, 10, 280, 820);
             try (var surface = Surface.makeRasterN32Premul(300, 840)) {
                 page.render(surface.getCanvas(), layout, -1, -1, 16);
-                click(page, layout.chipRect(2, 3));
+                openTemplates(page, surface, layout);
                 page.render(surface.getCanvas(), layout, -1, -1, 16);
                 var guides = groupHits(page, "template-guide-entry");
                 assertEquals(1, guides.size(), "the template tab has a visible tutorial entry");
@@ -168,7 +252,7 @@ class ServerConfigPageTest {
 
                 click(page, ServerConfigLayout.of(layout).save());
                 page.render(surface.getCanvas(), layout, -1, -1, 16);
-                assertEquals(2, page.chip());
+                assertEquals(0, page.chip());
                 assertEquals(1, groupHits(page, "template-guide-entry").size());
                 assertEquals(prior, page.draft().values());
                 assertFalse(page.draft().dirty());
@@ -233,7 +317,7 @@ class ServerConfigPageTest {
         var host=new Host("zh_cn");var page=new ServerConfigPage(host,4,values());var layout=UiLayout.ofDetail(10,10,420,850);
         try(var surface=Surface.makeRasterN32Premul(450,880)){
             page.render(surface.getCanvas(),layout,-1,-1,16);
-            var chip=layout.chipRect(2,3);page.click(chip.x()+1,chip.y()+1,0);page.release();page.render(surface.getCanvas(),layout,-1,-1,16);
+            openTemplates(page, surface, layout);page.render(surface.getCanvas(),layout,-1,-1,16);
             var viewport=ServerConfigLayout.of(layout).viewport();
             click(page,groupHits(page,"header:templates").get(0));
             page.render(surface.getCanvas(),layout,-1,-1,16);
@@ -244,7 +328,10 @@ class ServerConfigPageTest {
             assertEquals("Global",page.draft().templates().get(0).name());
             var done=ServerConfigLayout.of(layout).save();page.click(done.x()+1,done.y()+1,0);
             page.render(surface.getCanvas(),layout,-1,-1,16);
-            assertEquals(0,host.saves);assertTrue(page.draft().dirty());assertEquals(2,page.chip());
+            assertEquals(0,host.saves);assertTrue(page.draft().dirty());assertEquals(0,page.chip());
+            assertEquals("消息模板",page.title());
+            click(page,done);page.render(surface.getCanvas(),layout,-1,-1,16);
+            assertEquals(0,host.saves);assertEquals(host.label("atomchat.config.title"),page.title());
             page.click(done.x()+1,done.y()+1,0);assertEquals(1,host.saves);assertTrue(page.draft().saving());
             page.dispose();
         }
@@ -279,7 +366,7 @@ class ServerConfigPageTest {
                 drawHeader(page,surface,layout);
                 try(var image=surface.makeImageSnapshot();var data=image.encodeToData()){Files.write(out.resolve(prefix+"-phrases-hover.png"),data.getBytes());}
                 page.leave(new ConfirmationDialog());
-                var templateChip=layout.chipRect(2,3);page.render(surface.getCanvas(),layout,-1,-1,16);page.click(templateChip.x()+1,templateChip.y()+1,0);page.release();
+                openTemplates(page, surface, layout);
                 writeFrame(page,surface,layout,out.resolve(prefix+"-templates.png"));
                 edit.invoke(page,0,"edit");change.invoke(page,"template.sample","[Global] Alice: Hello 😀");
                 writeFrame(page,surface,layout,out.resolve(prefix+"-template.png"));
@@ -385,6 +472,14 @@ class ServerConfigPageTest {
             assertTrue(page.draft().assets().isEmpty());assertEquals(1,baseline.size());assertTrue(page.draft().dirty());assertEquals(0,host.saves);
             page.render(surface.getCanvas(),layout,-1,-1,16);click(page,ServerConfigLayout.of(layout).save());assertEquals(1,host.saves);
         }finally{page.dispose();}
+    }
+    private static void openTemplates(ServerConfigPage page, Surface surface, UiLayout layout) throws Exception {
+        click(page, layout.chipRect(0, 3));
+        page.render(surface.getCanvas(), layout, -1, -1, 16);
+        var viewport = ServerConfigLayout.of(layout).viewport();
+        page.scroll(viewport.x()+1, viewport.y()+1, -100);
+        for (int i=0; i<40; i++) page.render(surface.getCanvas(), layout, -1, -1, 16);
+        click(page, groupHits(page, "parsing").get(0));
     }
     private static void click(ServerConfigPage page,UiLayout.Rect box){page.click(box.x()+box.w()/2,box.y()+box.h()/2,0);page.release();}
     @Test void compactPhraseArrowCellsDoNotOpenTheEditorAndReorderOnlyTheDraft() throws Exception {

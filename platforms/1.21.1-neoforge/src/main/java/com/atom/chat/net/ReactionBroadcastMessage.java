@@ -7,6 +7,10 @@ import net.minecraft.network.chat.Component;
 public final class ReactionBroadcastMessage implements OutgoingChatMessage {
     private final OutgoingChatMessage delegate;
     private final UUID id=UUID.randomUUID();
+    public com.atom.chat.api.card.ShareCard publicCard() {
+        return cardDelivery == null ? null : cardDelivery.card().hidePrivateRedPacketPassword();
+    }
+    public UUID broadcastId() { return id; }
     private final CardCompanionServer.PlayerShareDelivery cardDelivery;
     public ReactionBroadcastMessage(OutgoingChatMessage delegate, CardCompanionServer.PlayerShareDelivery cardDelivery) {
         this.delegate=delegate;

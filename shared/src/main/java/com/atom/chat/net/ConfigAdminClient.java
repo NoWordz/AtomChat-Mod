@@ -19,7 +19,9 @@ public final class ConfigAdminClient {
     private static Conflict conflict;
     private static AvatarRequest avatarRequest;
     private static final PublicAvatarSubscription publicAvatar = new PublicAvatarSubscription();
-    private static boolean joined, templatesSubscribed;
+    private static boolean joined, templatesSubscribed, requestedHistory;
+    private static String historyRequest, historyKey;
+    public static void cancelHistory() { historyRequest = null; }
     private static ConfigAdminServer.SyncStatus sync;
     private static long pollUntil,lastPoll;
     public static ConfigAdminServer.SyncStatus sync(){return sync;}
@@ -43,7 +45,8 @@ public final class ConfigAdminClient {
     }
 
     public static void onDisconnect(){
-        joined = templatesSubscribed = false;
+        joined = templatesSubscribed = requestedHistory = false;
+        historyRequest = historyKey = null;
         publicAvatar.reset();
         com.atom.chat.render.PublicChatAvatarPaint.clear();
         conflict=null;avatarRequest=null;outgoing.clear();files.clear();receiver=new AdminProtocol.Receiver();ServerTemplateStore.clear();
@@ -51,6 +54,16 @@ public final class ConfigAdminClient {
     }
     public static void tick(){
         if (!joined) return;
+        if (!requestedHistory && ConfigAdminClientTransport.available()) {
+            historyKey = com.atom.chat.history.ChatHistory.currentKey();
+            if (com.atom.chat.history.HistoryStore.isWorldSpecific(historyKey)) {
+                long cutoff = com.atom.chat.history.ReplayCutoff.read(historyKey);
+                var request = new AdminProtocol.Request("history",0,null,null,null,Long.toString(cutoff));
+                requestedHistory = true;
+                historyRequest = request.requestId();
+                send(request);
+            }
+        }
         long now=System.currentTimeMillis();receiver.expire(now);
         if (conflict != null && ConfigScreenClient.page() != conflict.owner()) conflict = null;
         updateReception(AtomChatConfig.get().serverPacksEnabled, ConfigAdminClientTransport.available(), ConfigAdminClient::send);
@@ -132,6 +145,14 @@ public final class ConfigAdminClient {
         try{
             String text=receiver.offer(chunk,System.currentTimeMillis());if(text==null)return;
             var reply=AdminProtocol.JSON.fromJson(text,AdminProtocol.Reply.class);if(reply==null)return;
+            if ("history".equals(reply.action())) {
+                if (!joined || historyRequest == null || !historyRequest.equals(reply.requestId())) return;
+                cancelHistory();
+                if (reply.ok() && reply.history() != null && reply.history().size() <= 500
+                        && historyKey.equals(com.atom.chat.history.ChatHistory.currentKey()))
+                    com.atom.chat.history.ChatHistory.replay(reply.history());
+                return;
+            }
             if (publicAvatar.receive(reply, AtomChatConfig.get().serverPacksEnabled)) return;
             if (conflict != null && conflict.id().equals(reply.requestId())
                     && ("snapshot".equals(reply.action()) || "open_error".equals(reply.action()))) {

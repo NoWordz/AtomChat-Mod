@@ -132,6 +132,9 @@ public final class MessageMerge {
         if (a == null || b == null) {
             return false;
         }
+        if (a.entitySpeaker() != null || b.entitySpeaker() != null)
+            return a.entitySpeaker() != null && b.entitySpeaker() != null
+                    && a.entitySpeaker().uuid().equals(b.entitySpeaker().uuid());
         if (a.isIdentityUnknown() || b.isIdentityUnknown()) return false;
         UUID au = a.getSenderUuid();
         UUID bu = b.getSenderUuid();

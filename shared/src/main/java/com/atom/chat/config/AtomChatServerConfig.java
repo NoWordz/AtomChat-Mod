@@ -29,6 +29,10 @@ public class AtomChatServerConfig {
 
     /** Master switch: host uploaded media and avatars on this server. */
     public boolean hostingEnabled = true;
+    public boolean historySave;
+    public boolean historyDistribute;
+    public int historyLimit = 10_000;
+    public int historyCount = 100;
     /** Largest single hosted file, in KB. */
     public int maxFileKb = 2048;
     /** Total bytes kept in the media store, in MB. */

@@ -1,6 +1,18 @@
 # AtomChat 会话扩展示例
 
-在 AtomChat 聊天列表添加两个折叠组和一个按会话权限开放的频道。示例使用附属本地的会话状态。示例 0.2.0 要求 AtomChat 1.2.1 或更高版本，图标延迟到图形库准备好后创建。安装对应目标的 AtomChat 候选包和配套 AtomLib 即可试用。宿主需包含 `ConversationUi` 和三参数 `NavigationUi.Page`。
+示例 0.2.0 要求 AtomChat 1.2.3 或更高版本和配套 AtomLib。聊天列表包含两个折叠组和一个按会话权限开放的频道。发送按钮旁的会话按钮打开控制页，点击头栏状态点切换本地登录状态。图标延迟到图形库准备好后创建。
+
+### 客户端扩展入口（com.atom.chat.api.ui）
+
+每个按钮独立选择反馈方式，可以混用：
+
+- 标准图标：头栏用 `ChatHeader.Button.icon(path, action)`，下栏用 `new ComposerUi.Button(path, action, shape)`。宿主管理图标尺寸、配色、悬停、按压和涟漪
+- 自绘图标、跟随 AC 动效：头栏用 `new ChatHeader.Button(painter, action)`，下栏用 `new ComposerUi.Button(null, action, shape, painter)`。示例的状态点使用此模式
+- 完全自绘：在上述两个自绘构造器最后追加 `ComposerUi.Feedback.CUSTOM`。宿主只负责布局和点击，附属按 hover、pressed 自行绘制图标、背景、高亮与动效。画布原点为槽位左上角，绘制裁剪在槽内。注销用对应注册表的 unregister(id)
+
+- 见 SessionExample：用 ComposerUi.buttons().add 和 Position.before(ComposerUi.SEND_BUTTON) 在发送前插入按钮。ChatHeader.buttons() 提供 BACK 和 FILTER 锚点。使用带模组命名空间的 ID，可排序、隐藏、替换和自绘，布局与点击由宿主处理。
+- ChatEditor.FACTORIES 注册编辑器工厂，首个生效。通过 Host.update 同步文字、光标及选区，用 focus 管理焦点、submit 提交。实现 draw、key、character 和 pointer，ime 返回虚拟界面中的候选框定位区域或返回 null 自管。close 释放资源。只接管会话输入，不替换其他页面的文本框。
+- EntityChat.resolvers() 注册发言者解析器，仅在有可靠作者信息时返回带 UUID、类型和显示名的 Speaker 与正文，否则返回 null。EntityChat.avatars() 注册头像适配器，提供 face 或 draw。不要按同名推断身份。第三方模组的模型与纹理适配由附属提供。
 
 ## 构建
 

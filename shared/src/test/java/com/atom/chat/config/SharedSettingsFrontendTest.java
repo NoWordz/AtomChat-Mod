@@ -97,6 +97,13 @@ class SharedSettingsFrontendTest {
         }
         String tr(String key){return language.has(key)?language.get(key).getAsString():key;}
         NavPage nav(){return admin?NavPage.of(AppPage.SERVER_CONFIG):NavPage.settingsSection(SettingsSection.CHAT);}
+        void startStorage() throws Exception { startTab(2); }
+        void startTab(int index) throws Exception {
+            var field = ServerConfigPage.class.getDeclaredField("chips");
+            field.setAccessible(true);
+            ((com.atom.chat.settings.SettingsChipBar) field.get(server)).select(index);
+            server.release();
+        }
         void chip(int value){if(admin){var cell=layout.chipRect(value,3);server.click(cell.x()+cell.w()/2,cell.y()+cell.h()/2,0);server.release();}else settings.selectChip(SettingsSection.CHAT,value);}
         void fold(){
             float x=layout.list.x()+UiTokens.SETTINGS_ROW_PAD,y=SettingsGroupFrontend.contentTop(layout,SettingsGroupFrontend.chipBand())+UiTokens.SETTINGS_LABEL_H/2;
@@ -135,6 +142,7 @@ class SharedSettingsFrontendTest {
         var cues=new ArrayList<FeedbackCue>();FeedbackSoundController.observeCuesForTest(cues::add);
         var surface=Surface.makeRasterN32Premul(460,900);
         try(var language=PreviewLanguage.install("zh_cn");var pane=new Pane(true,420,"zh_cn")){
+            pane.startStorage();
             var registry = SettingsContractResources.approved();
             var contractCues = new ArrayList<UiSoundIntent>();
             if (registry != null) {
@@ -151,18 +159,25 @@ class SharedSettingsFrontendTest {
             assertEquals(registry != null, pane.server.hostingBodyMounted());
             pane.chip(1);assertEquals(List.of(FeedbackCue.BUTTON),cues,"a tab switch is one button cue");
             pane.chip(1);assertEquals(1,cues.size(),"re-clicking the selected tab stays silent");
-            pane.chip(0);assertEquals(2,cues.size());
-            var edit=ServerConfigPage.class.getDeclaredMethod("templateAction",int.class,String.class);edit.setAccessible(true);edit.invoke(pane.server,0,"edit");
-            for(int i=0;i<4;i++)pane.frame(surface,1900+i*16);
-            var save=ServerConfigLayout.of(pane.layout).save();pane.server.click(save.x()+save.w()/2,save.y()+save.h()/2,0);pane.server.release();
-            assertEquals(3,cues.size(),"Done on an internal page is one button cue");
-            for(int i=0;i<4;i++)pane.frame(surface,2000+i*16);
+            pane.chip(2);assertEquals(2,cues.size());
+            // Both switches happened between frames. No composite arrival resets the wall-clock entrance.
+            pane.server.markEntered(pane.now);
+            for(int i=0;i<42;i++)pane.frame(surface,1900+i*16);
             boolean before=pane.server.draft().enabled("hostingEnabled");var toggle=rowBox(pane.server,pane.layout,"hostingEnabled").rect();
             pane.server.click(toggle.x()+toggle.w()/2,toggle.y()+toggle.h()/2,0);pane.server.release();
-            assertEquals(4,cues.size(),"a committed toggle is one button cue");assertNotEquals(before,pane.server.draft().enabled("hostingEnabled"));
-            pane.chip(2);assertEquals(5,cues.size());
+            assertEquals(3,cues.size(),"a committed toggle is one button cue");assertNotEquals(before,pane.server.draft().enabled("hostingEnabled"));
+            pane.chip(0);assertEquals(4,cues.size());
+            for(int i=0;i<42;i++)pane.frame(surface,2700+i*16);
+            var entry=rowBox(pane.server,pane.layout,"templates:list").rect();
+            pane.server.click(entry.x()+entry.w()/2,entry.y()+entry.h()/2,0);pane.server.release();
+            assertEquals(pane.tr("atomchat.admin.templates"),pane.server.title());
+            assertEquals(5,cues.size(),"Opening the template list is one button cue");
+            var edit=ServerConfigPage.class.getDeclaredMethod("templateAction",int.class,String.class);edit.setAccessible(true);edit.invoke(pane.server,0,"edit");
+            for(int i=0;i<4;i++)pane.frame(surface,3500+i*16);
+            var save=ServerConfigLayout.of(pane.layout).save();pane.server.click(save.x()+save.w()/2,save.y()+save.h()/2,0);pane.server.release();
+            assertEquals(6,cues.size(),"Done on an internal page is one button cue");
             // rowBox supplies the settled positions, so sample past the template card's stagger.
-            for(int i=0;i<42;i++)pane.frame(surface,2100+i*16);
+            for(int i=0;i<42;i++)pane.frame(surface,3600+i*16);
             var template=rowBox(pane.server,pane.layout,"template:0");var rowType=Class.forName("com.atom.chat.config.ServerConfigPage$Row");
             var inline=ServerConfigPage.class.getDeclaredMethod("inlineList",rowType,float.class);inline.setAccessible(true);
             float size=SettingsListAction.HEIGHT;boolean inLine=(Boolean)inline.invoke(pane.server,template.row(),template.rect().w());
@@ -171,7 +186,7 @@ class SharedSettingsFrontendTest {
                     actionY+(size-UiTokens.SWITCH_H)/2,UiTokens.SWITCH_W,UiTokens.SWITCH_H);
             boolean templateBefore=pane.server.draft().templates().get(0).enabled();
             pane.server.click(templateToggle.x()+templateToggle.w()/2,templateToggle.y()+templateToggle.h()/2,0);pane.server.release();
-            assertEquals(6,cues.size(),"a template enable switch is one button cue");assertNotEquals(templateBefore,pane.server.draft().templates().get(0).enabled());
+            assertEquals(7,cues.size(),"a template enable switch is one button cue");assertNotEquals(templateBefore,pane.server.draft().templates().get(0).enabled());
             assertEquals(registry == null ? 0 : 1, contractCues.size(),
                     "Only the selected hosting toggle emits through the contract");
         }finally{surface.close();}
@@ -184,8 +199,10 @@ class SharedSettingsFrontendTest {
                 var measure=ServerConfigPage.class.getDeclaredMethod("rowText",rowType,float.class);measure.setAccessible(true);
                 var description=rowType.getDeclaredMethod("description");description.setAccessible(true);
                 var title=rowType.getDeclaredMethod("title");title.setAccessible(true);
-                for(int view=0;view<2;view++){
-                    if(view==1){var edit=ServerConfigPage.class.getDeclaredMethod("templateAction",int.class,String.class);edit.setAccessible(true);edit.invoke(pane.server,0,"edit");}
+                for(int view=0;view<3;view++){
+                    if(view==0)pane.startStorage();
+                    if(view==1)pane.startTab(0);
+                    if(view==2){var edit=ServerConfigPage.class.getDeclaredMethod("templateAction",int.class,String.class);edit.setAccessible(true);edit.invoke(pane.server,0,"edit");}
                     for(var group:(List<?>)content.invoke(pane.server)){
                         var rows=group.getClass().getDeclaredMethod("rows");rows.setAccessible(true);
                         for(var row:(List<?>)rows.invoke(group)){
@@ -206,7 +223,7 @@ class SharedSettingsFrontendTest {
         for(String locale:List.of("zh_cn","en_us"))for(int width:new int[]{280,420})for(boolean light:List.of(false,true)){
             var config=new AtomChatConfig();config.animationEnabled=true;if(light)ThemeService.MINIMAL.applyTo(config);config.blurEnabled=false;configField.set(null,config);
             try(var language=PreviewLanguage.install(locale);var normal=new Pane(false,width,locale);var admin=new Pane(true,width,locale);var left=Surface.makeRasterN32Premul(width+40,900);var right=Surface.makeRasterN32Premul(width+40,900);var pair=Surface.makeRasterN32Premul((width+40)*2,900)){
-                SettingsSectionPage.clearTranslationCache();normal.chip(1);
+                SettingsSectionPage.clearTranslationCache();normal.chip(1);admin.startStorage();
                 for(int i=0;i<50;i++){normal.frame(left,1000+i*16);admin.frame(right,1000+i*16);}
                 try(var a=left.makeImageSnapshot();var b=right.makeImageSnapshot()){pair.getCanvas().drawImage(a,0,0);pair.getCanvas().drawImage(b,width+40,0);}
                 String prefix=locale+"-"+width+"-"+(light?"light":"dark");png(pair,out().resolve("pairs/"+prefix+"-history-hosting.png"));
@@ -214,7 +231,7 @@ class SharedSettingsFrontendTest {
                 normal.settings.beginNumberEdit(normal.settings.rows(SettingsSection.CHAT).stream().filter(row->row.slider()!=null&&row.slider().id().equals("history_retention")).findFirst().orElseThrow().slider());admin.server.key(258,0);
                 for(int i=0;i<4;i++){normal.frame(left,1850+i*16);admin.frame(right,1850+i*16);}
                 try(var a=left.makeImageSnapshot();var b=right.makeImageSnapshot()){pair.getCanvas().drawImage(a,0,0);pair.getCanvas().drawImage(b,width+40,0);}png(pair,out().resolve("pairs/"+prefix+"-numeric-focus.png"));normal.settings.cancelNumberEdit();
-                for(int chip=1;chip<=2;chip++){admin.chip(chip);for(int i=0;i<50;i++)admin.frame(right,2000+chip*1000+i*16);png(right,out().resolve("pages/"+prefix+"-root-"+chip+".png"));}
+                for(int chip:new int[]{2,0,1}){admin.chip(chip);for(int i=0;i<50;i++)admin.frame(right,2000+((chip+1)%3)*1000+i*16);png(right,out().resolve("pages/"+prefix+"-root-"+chip+".png"));}
                 var action=ServerConfigPage.class.getDeclaredMethod("act",String.class);action.setAccessible(true);
                 action.invoke(admin.server,"assets:list");for(int i=0;i<50;i++)admin.frame(right,5000+i*16);png(right,out().resolve("pages/"+prefix+"-assets.png"));
                 action.invoke(admin.server,"phrases:list");for(int i=0;i<50;i++)admin.frame(right,6000+i*16);png(right,out().resolve("pages/"+prefix+"-phrases.png"));
@@ -269,13 +286,14 @@ class SharedSettingsFrontendTest {
                 for(int i=1;i<50;i++)pane.frame(surface,6000+i*16);
                 pane.server.leave(new ConfirmationDialog());pane.frame(surface,7000);assertDirection(pane,true,7001);
                 for(int i=1;i<50;i++)pane.frame(surface,7000+i*16);
-                pane.chip(2);for(int i=0;i<50;i++)pane.frame(surface,8000+i*16);
+                pane.chip(0);for(int i=0;i<50;i++)pane.frame(surface,8000+i*16);
+                act.invoke(pane.server,"templates:list");for(int i=0;i<50;i++)pane.frame(surface,8800+i*16);
                 var template=ServerConfigPage.class.getDeclaredMethod("templateAction",int.class,String.class);template.setAccessible(true);template.invoke(pane.server,0,"edit");
-                for(int i=0;i<30;i++){pane.frame(surface,9000+i*16);png(surface,out().resolve("motion/internal-"+style.name().toLowerCase()+"/forward/"+String.format("%03d.png",i)));}
-                assertDirection(pane,false,9016);
+                for(int i=0;i<30;i++){pane.frame(surface,9600+i*16);png(surface,out().resolve("motion/internal-"+style.name().toLowerCase()+"/forward/"+String.format("%03d.png",i)));}
+                assertDirection(pane,false,9616);
                 pane.server.click(done.x()+10,done.y()+done.h()/2,0);pane.server.release();
-                for(int i=0;i<30;i++){pane.frame(surface,10000+i*16);png(surface,out().resolve("motion/internal-"+style.name().toLowerCase()+"/backward/"+String.format("%03d.png",i)));}
-                assertDirection(pane,true,10016);assertEquals(0,pane.saves);
+                for(int i=0;i<30;i++){pane.frame(surface,10600+i*16);png(surface,out().resolve("motion/internal-"+style.name().toLowerCase()+"/backward/"+String.format("%03d.png",i)));}
+                assertDirection(pane,true,10616);assertEquals(0,pane.saves);
             }
         }
     }
@@ -290,6 +308,7 @@ class SharedSettingsFrontendTest {
     @Test void foldUsesTheActualSettingsTimeConstantInBothPages()throws Exception{
         AtomChatConfig.get().animationEnabled=true;
         try(var language=PreviewLanguage.install("zh_cn");var normal=new Pane(false,420,"zh_cn");var admin=new Pane(true,420,"zh_cn");var left=Surface.makeRasterN32Premul(460,900);var right=Surface.makeRasterN32Premul(460,900);var pair=Surface.makeRasterN32Premul(920,900)){
+            admin.startStorage();
             for(int i=0;i<50;i++){normal.frame(left,1000+i*16);admin.frame(right,1000+i*16);}normal.fold();admin.fold();
             var folds=ServerConfigPage.class.getDeclaredField("folds");folds.setAccessible(true);
             for(int i=0;i<30;i++){

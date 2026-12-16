@@ -76,7 +76,7 @@ public class AtomChat {
         // can only be reached with the debug switch on (see the class docs).
         MinecraftForge.EVENT_BUS.addListener(com.atom.chat.net.TestCompanionServer::onRegisterCommands);
         MinecraftForge.EVENT_BUS.addListener((ServerStartedEvent event) -> {
-            com.atom.chat.net.ServerHotReload.start(event.getServer(), event.getServer()::execute);
+            com.atom.chat.net.ServerHotReload.start(event.getServer(), event.getServer()::execute, event.getServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT));
             com.atom.chat.net.CompanionMaintenance.onServerStarted();
         });
         MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.server.ServerStoppedEvent event) ->

@@ -2,6 +2,9 @@ package com.atom.chat.ui;
 
 
 import com.atom.lib.design.atomchat.UiTokens;
+import com.atom.chat.api.ui.ChatHeader;
+import com.atom.chat.api.ui.ComposerUi;
+import com.atom.chat.api.ui.UiContributions;
 import com.atom.chat.nav.AppPage;
 import com.atom.chat.nav.NavPage;
 import com.atom.chat.chat.PlayerRef;
@@ -120,6 +123,29 @@ class HeaderChromeTest {
     private void setUp() {
         host = new Recorder();
         chrome = new HeaderChrome(host);
+    }
+
+    @Test void extensionCanOwnOrInheritHoverWithoutChangingItsHitBox() {
+        String id = "test:header_feedback";
+        for (var mode : ComposerUi.Feedback.values()) {
+            setUp();
+            var nav = NavPage.of(AppPage.WORLD_CHAT);
+            boolean[] seen = {false};
+            var button = new ChatHeader.Button((canvas,w,h,hover,pressed) -> seen[0] = hover, () -> {}, mode);
+            ChatHeader.buttons().add(id, button, UiContributions.Position.first());
+            try (var idle = Surface.makeRasterN32Premul(SURFACE_W, SURFACE_H);
+                 var over = Surface.makeRasterN32Premul(SURFACE_W, SURFACE_H)) {
+                var x = HEADER.x() + UiTokens.EDGE_CONTROL_INSET + UiTokens.ACTION_BUTTON_SIZE / 2;
+                var y = HEADER.y() + HEADER.h() / 2;
+                chrome.drawNavigationHeader(idle.getCanvas(), HEADER, nav, -1, -1, null, null, 5000);
+                assertFalse(seen[0]);
+                chrome.drawNavigationHeader(over.getCanvas(), HEADER, nav, x, y, null, null, 5000);
+                assertTrue(seen[0]);
+                assertEquals(id, chrome.customAt(x, y).id());
+                long delta = colourMass(idle, over, new int[]{(int)x-4,(int)y-4,8,8});
+                assertEquals(mode == ComposerUi.Feedback.ATOMCHAT, delta > 0, mode.name());
+            } finally { ChatHeader.buttons().unregister(id); }
+        }
     }
 
     // ------------------------------------------------------------- 1. the titles

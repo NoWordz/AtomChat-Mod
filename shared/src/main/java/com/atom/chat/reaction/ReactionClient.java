@@ -63,6 +63,7 @@ public final class ReactionClient {
 
     public static void bind(ChatMessage row) {
         UUID id=activeDelivery.get();
+        if (id != null && row != null) row.withBroadcastId(id);
         if(id!=null && row!=null && !row.isSystem()) { KEYS.put(row.getId(),id); cap(KEYS); }
     }
 

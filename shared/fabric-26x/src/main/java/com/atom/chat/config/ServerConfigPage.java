@@ -52,7 +52,7 @@ public final class ServerConfigPage {
     private static final MessageTemplate GUIDE_EXAMPLE = new MessageTemplate(
             "tutorial", "Tutorial", MessageTemplate.Kind.PUBLIC, "[{channel}] {sender}: {message}", true);
 
-    private enum View { ROOT, PHRASES, PHRASE, TEMPLATE, EMOTES, IMAGE, TEMPLATE_GUIDE }
+    private enum View { ROOT, PHRASES, PHRASE, TEMPLATE, EMOTES, IMAGE, TEMPLATE_GUIDE, TEMPLATES }
     private enum Kind { TOGGLE, NUMBER, TEXT, MULTILINE, ACTION, PHRASE, TEMPLATE, ASSET, TYPES, FIELDS, SAMPLE_FIELDS, PREVIEW, IMAGE, MEDIA, INFO }
     private record Row(String id,String title,String description,Kind kind,String unit,int index){}
     private record Group(String id,String title,io.github.humbleui.skija.Path icon,List<Row> rows){}
@@ -98,6 +98,7 @@ public final class ServerConfigPage {
     private AdminAsset shownImage;
     private Hit dragging;
     private String requestedFocus;
+    private boolean historyAvailable;
     private boolean closed,requestedSnapshot,legacyConflict;
     private volatile boolean importing;
     private long acknowledgedAt;
@@ -111,10 +112,12 @@ public final class ServerConfigPage {
     private SettingsContractMount hostingMount;
 
     public ServerConfigPage(Host host,int version,ServerConfigValues values){
-        this.host=host;draft=new ServerConfigDraft(version,values);entrance.markEntered();
+        this.host=host;draft=new ServerConfigDraft(version,values);
+        historyAvailable = values.history() != null;
+        entrance.markEntered();
     }
     public ServerConfigDraft draft(){return draft;}
-    private boolean hostingRouteActive(){return !closed&&host.administration()&&view==View.ROOT&&chip()==0;}
+    private boolean hostingRouteActive(){return !closed&&host.administration()&&view==View.ROOT&&extensionScope()==ServerConfigUi.Scope.HOSTING;}
     /** Supplies the hosting tab's real draft data to its bound component recipes. */
     public HostingFieldsPage hostingFields(){
         if(!hostingRouteActive()){
@@ -177,8 +180,8 @@ public final class ServerConfigPage {
 
     private List<Group> hostingGroups() {
         return List.of(
-                group("hosting",t("group.hosting"),DrawPrimitives.ICON_IMAGE_PATH,row("hostingEnabled",Kind.TOGGLE,"")),
-                group("storage",t("group.storage"),SettingsGroupGlyphs.LAYOUT,row("maxFileKb",Kind.NUMBER,"KiB"),
+                group("hosting",t(host.administration()?"group.file_hosting":"group.hosting"),host.administration()?SettingsGroupGlyphs.CLOUD:DrawPrimitives.ICON_IMAGE_PATH,row("hostingEnabled",Kind.TOGGLE,"")),
+                group("storage",t("group.storage"),host.administration()?SettingsGroupGlyphs.CAPACITY:SettingsGroupGlyphs.LAYOUT,row("maxFileKb",Kind.NUMBER,"KiB"),
                         row("maxTotalMb",Kind.NUMBER,"MiB"),row("maxAvatarTotalMb",Kind.NUMBER,"MiB"),row("maxProfileTotalMb",Kind.NUMBER,"MiB")),
                 group("retention",t("group.retention"),AppIcons.ICON_CLOCK_PATH,row("retentionDays",Kind.NUMBER,t("days")),row("uploadCooldownMs",Kind.NUMBER,"ms")));
     }
@@ -232,7 +235,7 @@ public final class ServerConfigPage {
     public void bindNavigationDirection(Consumer<Boolean> direction){navigationDirection=Objects.requireNonNull(direction);}
     public String title(){return switch(view){
         case PHRASES->t("phrases"); case PHRASE->t("edit_phrase");
-        case TEMPLATE->t("edit_template"); case TEMPLATE_GUIDE->t("template_guide.title"); case EMOTES->t("emotes");
+        case TEMPLATES->t("templates"); case TEMPLATE->t("edit_template"); case TEMPLATE_GUIDE->t("template_guide.title"); case EMOTES->t("emotes");
         case IMAGE->t("preview_image"); default->host.label("atomchat.config.title");};}
     private String t(String key){return host.label("atomchat.admin."+key);}
     public void status(String summary){legacyPackSummary=summary;}
@@ -250,7 +253,7 @@ public final class ServerConfigPage {
             return true;
         }
         if(!draft.saving()||!draft.acknowledged())return false;
-        draft.confirm(v,values);feedback="saved";requestedSnapshot=false;blur();return true;
+        draft.confirm(v,values);historyAvailable=values.history()!=null;feedback="saved";requestedSnapshot=false;blur();return true;
     }
     public void conflict(AdminProtocol.Snapshot current) {
         if (closed || draft.saving() || current == null || current.values() == null
@@ -261,6 +264,7 @@ public final class ServerConfigPage {
             fields.clear();
             failedImages.clear();
             draft.reload(current);
+            historyAvailable = current.values().history() != null;
             publicAvatarSnapshot(current.publicAvatarRevision());
             feedback = publicAvatarFeedback = "";
             show(View.ROOT);
@@ -302,7 +306,15 @@ public final class ServerConfigPage {
         dialog.openDangerous(host.label("atomchat.config.unsaved_title"),host.label("atomchat.config.unsaved"),
                 host.label("atomchat.config.cancel"),host.label("atomchat.config.discard"),()->{dispose();host.back();});
     }
-    private void navigateBack(){cue();show(view==View.PHRASE?View.PHRASES:view==View.IMAGE?imageReturn:View.ROOT,true);}
+    private void navigateBack(){
+        cue();
+        show(switch(view){
+            case PHRASE -> View.PHRASES;
+            case IMAGE -> imageReturn;
+            case TEMPLATE, TEMPLATE_GUIDE -> host.administration() ? View.TEMPLATES : View.ROOT;
+            default -> View.ROOT;
+        },true);
+    }
     private static void cue(){com.atom.chat.audio.FeedbackSoundController.play(com.atom.chat.audio.FeedbackCue.BUTTON);}
     private void show(View next){show(next,false);}
     private void show(View next,boolean backwards){
@@ -342,11 +354,7 @@ public final class ServerConfigPage {
     private MessageTemplate rule(){return draft.templates().get(editIndex);}
     private ServerConfigUi.Scope extensionScope() {
         if (view != View.ROOT) return ServerConfigUi.Scope.valueOf(view.name());
-        return switch (chip()) {
-            case 0 -> ServerConfigUi.Scope.HOSTING;
-            case 1 -> ServerConfigUi.Scope.PACK;
-            default -> ServerConfigUi.Scope.TEMPLATES;
-        };
+        return ServerConfigLayout.tab(chip(), host.administration());
     }
 
     private static boolean extensionEdits(ServerConfigUi.Scope scope) {
@@ -425,22 +433,46 @@ public final class ServerConfigPage {
         }
         if(view==View.IMAGE)return List.of(group("image",shownImage.name(),DrawPrimitives.ICON_IMAGE_PATH,
                 new Row("image",shownImage.name(),"",Kind.IMAGE,"",-1)));
-        if(chip()==0)return hostingGroups();
-        if (chip() == 1) {
+        var scope = extensionScope();
+        if (scope == ServerConfigUi.Scope.MESSAGES) return messageGroups();
+        if (scope == ServerConfigUi.Scope.HOSTING) return hostingGroups();
+        if (scope == ServerConfigUi.Scope.PACK) {
             var groups = new ArrayList<Group>();
-            groups.add(group("pack",t("group.pack"),SettingsGroupGlyphs.LAYOUT,row("packEnabled",Kind.TOGGLE,""),
-                    row("packName",Kind.TEXT,""),row("packMaxFiles",Kind.NUMBER,t("files")),row("packMaxMb",Kind.NUMBER,"MiB")));
+            boolean admin = host.administration();
+            var basic = new ArrayList<Row>();
+            basic.add(row("packEnabled",Kind.TOGGLE,""));
+            basic.add(row("packName",Kind.TEXT,""));
+            var limits = List.of(row("packMaxFiles",Kind.NUMBER,t("files")),row("packMaxMb",Kind.NUMBER,"MiB"));
+            if (!admin) basic.addAll(limits);
+            groups.add(new Group("pack",t("group.pack"),admin?SettingsGroupGlyphs.PACKAGE:SettingsGroupGlyphs.LAYOUT,basic));
             if (publicAvatarRevision != null) {
                 var rows = new ArrayList<Row>();
                 rows.add(action("avatar:choose", t("avatar_choose"), t("avatar_hint")));
                 if (!publicAvatarRevision.isEmpty()) rows.add(action("avatar:reset", t("avatar_reset"), ""));
                 groups.add(new Group("public-avatar", t("group.public_avatar"), AppIcons.ICON_GLOBE_PATH, rows));
             }
-            groups.add(new Group("contents",t("group.contents"),DrawPrimitives.ICON_EMOJI_PATH,assetRows(true)));
+            groups.add(new Group("contents",t("group.contents"),admin?TablerIcons.DOWNLOAD:DrawPrimitives.ICON_EMOJI_PATH,assetRows(true)));
             groups.add(group("phrases-entry","",DrawPrimitives.ICON_PHRASE_PATH,
                     action("phrases:list",t("phrases"),draft.phrases().size()+" "+t("phrases_count")+" · "+t("click_edit"))));
+            if (admin) groups.add(new Group("pack-limits",t("group.storage"),SettingsGroupGlyphs.CAPACITY,limits));
             return groups;
         }
+        return templateGroups();
+    }
+
+    private List<Group> messageGroups() {
+        var parsing = group("parsing", t("group.parsing"), SettingsGroupGlyphs.MESSAGE_LIST,
+                action("templates:list", t("templates"), templateCount() + " · " + t("templates_hint")));
+        if (!historyAvailable) return List.of(parsing);
+        return List.of(
+                group("history", t("group.history"), SettingsGroupGlyphs.HISTORY,
+                        row("historySave", Kind.TOGGLE, ""), row("historyLimit", Kind.NUMBER, t("entries"))),
+                group("distribution", t("group.distribution"), DrawPrimitives.ICON_SEND_PATH,
+                        row("historyDistribute", Kind.TOGGLE, ""), row("historyCount", Kind.NUMBER, t("entries"))),
+                parsing);
+    }
+
+    private List<Group> templateGroups() {
         var rows=new ArrayList<Row>();
         for(int i=0;i<draft.templates().size();i++){
             var r=draft.templates().get(i);
@@ -479,8 +511,13 @@ public final class ServerConfigPage {
     }
     private static String assetSize(long bytes){return bytes<1024?"<1 KiB":String.format(java.util.Locale.ROOT,"%.1f KiB",bytes/1024d);}
     private String headerAction(Group group){return group.id().equals("phrases")?"phrase:add":group.id().equals("templates")?"template:add":null;}
-    private String foldOwner(String group){return group.equals("result")?"sample":group;}
-    private String headerSummary(Group group){return group.id().equals("phrases")?draft.phrases().size()+" / 20":!host.administration()?t("upgrade_server"):t("template_count").replace("{count}",""+draft.templates().size()).replace("{enabled}",""+draft.templates().stream().filter(MessageTemplate::enabled).count());}
+    private String foldOwner(String group){
+        if (group.equals("result")) return "sample";
+        if (host.administration() && group.equals("phrases-entry")) return "contents";
+        return group;
+    }
+    private String headerSummary(Group group){return group.id().equals("phrases")?draft.phrases().size()+" / 20":!host.administration()?t("upgrade_server"):templateCount();}
+    private String templateCount(){return t("template_count").replace("{count}",""+draft.templates().size()).replace("{enabled}",""+draft.templates().stream().filter(MessageTemplate::enabled).count());}
     private float headerHeight(Group group){return (group.title().isEmpty()?0:UiTokens.SETTINGS_LABEL_H+UiTokens.SETTINGS_ROW_GAP)+(headerAction(group)==null?0:SettingsListAction.HEIGHT+UiTokens.SETTINGS_ROW_GAP*2);}
     private String templateSummary(MessageTemplate rule){
         if(rule.validate()!=null)return t("error.bad_template");
@@ -613,7 +650,7 @@ public final class ServerConfigPage {
 
     private static boolean numericDraftError(String id, String raw) {
         int max=switch(id){case "maxFileKb"->16384;case "maxTotalMb","maxAvatarTotalMb","maxProfileTotalMb"->65536;
-            case "retentionDays"->3650;case "uploadCooldownMs"->600000;case "packMaxFiles"->200;case "packMaxMb"->16;default->-1;};
+            case "retentionDays"->3650;case "uploadCooldownMs"->600000;case "packMaxFiles"->200;case "packMaxMb"->16;case "historyLimit","historyCount"->Integer.MAX_VALUE;default->-1;};
         if(max<0)return false;
         try{int n=Integer.parseInt(raw);return n<((id.equals("retentionDays")||id.equals("uploadCooldownMs"))?0:1)||n>max;}
         catch(NumberFormatException e){return true;}
@@ -698,7 +735,7 @@ public final class ServerConfigPage {
         var full=new ArrayList<Float>();var owners=new ArrayList<String>();
         for(var group:groups){if(headerHeight(group)>0){full.add(headerHeight(group)-UiTokens.SETTINGS_ROW_GAP);owners.add(null);}for(var row:group.rows()){full.add(height(row,geometry.viewport().w()));owners.add(group.id());}}
         float[] fullHeights=new float[full.size()];for(int i=0;i<full.size();i++)fullHeights[i]=full.get(i);
-        var slots=view==View.ROOT&&chip()==0&&host.administration()
+        var slots=hostingRouteActive()
                 ?contractLayout.layout(geometry.viewport().w(),fullHeights,owners.toArray(String[]::new),id->folds.getOrDefault(foldOwner(id),1f)).slots()
                 :SettingsGroupFrontend.layout(fullHeights,owners.toArray(String[]::new),id->folds.getOrDefault(foldOwner(id),1f));
         var viewport=geometry.viewport();float top=SettingsGroupFrontend.contentTop(layout,SettingsGroupFrontend.chipBand());
@@ -746,7 +783,7 @@ public final class ServerConfigPage {
                         if(hover>.01f)CornerGeometry.drawRoundedRect(canvas,box.x(),box.y(),box.w(),box.h(),0,UiTokens.cardHover(hover, AtomChatAppearance.theme()));
                         if(at>start+1)SettingsGroupFrontend.divider(canvas,card,box.y());
                         drawRow(canvas,row,box,m,card,m.x(mx),m.y(my),dt);
-                        if(!draft.saving()&&box.contains(m.x(mx),m.y(my)))hoveredRow[0]=key;
+                        if(!draft.saving()&&fieldEnabled(row.id())&&box.contains(m.x(mx),m.y(my)))hoveredRow[0]=key;
                     }return 0;
                 }));
             }
@@ -763,8 +800,10 @@ public final class ServerConfigPage {
     public void renderFixedChrome(Canvas canvas,UiLayout layout,float mx,float my,float elapsed){
         float dt=Math.min(50,Math.max(1,elapsed));
         this.layout=layout;geometry=ServerConfigLayout.of(layout);var config=AtomChatConfig.get();
-        if(view==View.ROOT)chips.render(canvas,layout,List.of(host.label("atomchat.config.tab.hosting"),host.label("atomchat.config.tab.pack"),t("templates")),mx,my,dt);
-        else{var breadcrumb=FontManager.font(UiTokens.SETTINGS_TILE_SUB);SkiaFontRenderer.drawText(canvas,breadcrumb,t(view==View.TEMPLATE||view==View.TEMPLATE_GUIDE?"breadcrumb.templates":"breadcrumb.pack"),layout.chipBar.x()+UiTokens.SETTINGS_ROW_PAD,SkiaFontRenderer.centerBaselineY(breadcrumb,layout.chipBar.y()+layout.chipBar.h()/2),config.textSecondaryColor);}
+        if(view==View.ROOT)chips.render(canvas,layout,host.administration()
+                ?List.of(t("tab.messages"),host.label("atomchat.config.tab.pack"),t("tab.storage"))
+                :List.of(host.label("atomchat.config.tab.hosting"),host.label("atomchat.config.tab.pack"),t("templates")),mx,my,dt);
+        else{var breadcrumb=FontManager.font(UiTokens.SETTINGS_TILE_SUB);SkiaFontRenderer.drawText(canvas,breadcrumb,t(breadcrumbKey()),layout.chipBar.x()+UiTokens.SETTINGS_ROW_PAD,SkiaFontRenderer.centerBaselineY(breadcrumb,layout.chipBar.y()+layout.chipBar.h()/2),config.textSecondaryColor);}
         var bar=geometry.bar();
         float radius = ChromeMaterial.cornerRadius(bar, UiTokens.shellChromeRadius(AtomChatAppearance.theme()));
         ChromeMaterial.drawShadow(canvas, bar.x(), bar.y(), bar.w(), bar.h(), radius);
@@ -785,6 +824,13 @@ public final class ServerConfigPage {
         SkiaFontRenderer.drawTextCentered(canvas,font,SkiaFontRenderer.truncate(font,status,geometry.status().w()),
                 geometry.status().x()+geometry.status().w()/2,geometry.status().y()+geometry.status().h()/2,
                 !draft.error().isEmpty()?UiTokens.dangerColor():config.textSecondaryColor);
+    }
+    private String breadcrumbKey() {
+        return switch (view) {
+            case TEMPLATES -> "breadcrumb.messages";
+            case TEMPLATE, TEMPLATE_GUIDE -> host.administration() ? "breadcrumb.message_templates" : "breadcrumb.templates";
+            default -> "breadcrumb.pack";
+        };
     }
     private String syncText(){
         var status=com.atom.chat.net.ConfigAdminClient.sync();
@@ -846,6 +892,14 @@ public final class ServerConfigPage {
         }
     }
 
+    private boolean fieldEnabled(String id) {
+        return switch (id) {
+            case "historyLimit" -> draft.enabled("historySave");
+            case "historyCount" -> draft.enabled("historyDistribute");
+            default -> host.administration() || !id.equals("maxProfileTotalMb") && !id.startsWith("template") && !id.startsWith("asset");
+        };
+    }
+
     private void drawRow(Canvas canvas,Row row,UiLayout.Rect rect,Motion motion,UiLayout.Rect clip,float mx,float my,float dt){
         var addon = extensionRows.get(row.id());
         if (addon == null && hostingMountActive()) {
@@ -854,7 +908,7 @@ public final class ServerConfigPage {
         }
         var c=AtomChatConfig.get();
         float pad=UiTokens.SETTINGS_ROW_PAD,left=rect.x()+pad,width=rect.w()-pad*2;
-        boolean enabled=!draft.saving()&&(host.administration()||!row.id().equals("maxProfileTotalMb")&&!row.id().startsWith("template")&&!row.id().startsWith("asset"));
+        boolean enabled=!draft.saving()&&fieldEnabled(row.id());
         if(row.kind()==Kind.PREVIEW){previewLayout(canvas,left,rect.y()+pad,width);return;}
         if(row.kind()==Kind.IMAGE){drawImage(canvas,shownImage,new UiLayout.Rect(left,rect.y()+pad,width,rect.h()-pad*2));return;}
         if(row.kind()==Kind.ASSET){drawAsset(canvas,row,rect,motion,clip,mx,my,dt,enabled);return;}
@@ -991,6 +1045,7 @@ public final class ServerConfigPage {
 
     private void act(String id){
         switch(id){
+            case "templates:list" -> { cue(); show(View.TEMPLATES); }
             case TEMPLATE_GUIDE -> show(View.TEMPLATE_GUIDE);
             case "avatar:choose" -> editPublicAvatar();
             case "avatar:reset" -> resetPublicAvatar();
@@ -1221,7 +1276,7 @@ public final class ServerConfigPage {
         if(draft.saving())return true;
         if(key==258){
             var ids=new ArrayList<String>();
-            for(var g:content())for(var row:g.rows())if((row.kind()==Kind.NUMBER||row.kind()==Kind.TEXT||row.kind()==Kind.MULTILINE)&&(host.administration()||!row.id().equals("maxProfileTotalMb")))ids.add(row.id());
+            for(var g:content())for(var row:g.rows())if((row.kind()==Kind.NUMBER||row.kind()==Kind.TEXT||row.kind()==Kind.MULTILINE)&&fieldEnabled(row.id()))ids.add(row.id());
             if(ids.isEmpty())return true;
             int at=focused==null?((modifiers&1)!=0?0:-1):ids.indexOf(focused);
             blur();focused=ids.get(Math.floorMod(at+((modifiers&1)!=0?-1:1),ids.size()));

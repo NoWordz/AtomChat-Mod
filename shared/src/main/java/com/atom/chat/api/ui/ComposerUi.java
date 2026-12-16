@@ -53,12 +53,33 @@ public final class ComposerUi {
         }
     }
 
+    public enum Feedback { ATOMCHAT, CUSTOM }
     public enum ButtonShape { SQUARE, CAPSULE }
 
     /** Custom button icons are borrowed from the add-on for the registration lifetime. */
-    public record Button(Path icon, Consumer<Context> action, ButtonShape shape) {
+    public interface Painter {
+        void draw(io.github.humbleui.skija.Canvas canvas, float width, float height, boolean hover, boolean pressed);
+    }
+    public static void paint(Painter painter, io.github.humbleui.skija.Canvas canvas,
+                             float x, float y, float width, float height, boolean hover, boolean pressed) {
+        int save = canvas.save();
+        try {
+            canvas.translate(x, y);
+            canvas.clipRect(io.github.humbleui.types.Rect.makeXYWH(0, 0, width, height));
+            painter.draw(canvas, width, height, hover, pressed);
+        } finally { canvas.restoreToCount(save); }
+    }
+    public record Button(Path icon, Consumer<Context> action, ButtonShape shape, Painter painter, Feedback feedback) {
+        public Button(Path icon, Consumer<Context> action, ButtonShape shape, Painter painter) {
+            this(icon, action, shape, painter, Feedback.ATOMCHAT);
+        }
+        public Button(Path icon, Consumer<Context> action, ButtonShape shape) {
+            this(icon, action, shape, null);
+        }
         public Button {
-            Objects.requireNonNull(icon);
+            Objects.requireNonNull(feedback);
+            if (feedback == Feedback.CUSTOM) Objects.requireNonNull(painter);
+            if (painter == null) Objects.requireNonNull(icon);
             Objects.requireNonNull(action);
             Objects.requireNonNull(shape);
         }

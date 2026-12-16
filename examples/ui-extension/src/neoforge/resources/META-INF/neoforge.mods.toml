@@ -11,7 +11,7 @@ description="An AtomChat example with a local session and a permission-gated cha
 [[dependencies.atomchat_session_example]]
 modId="atomchat"
 type="required"
-versionRange="[1.2.1,)"
+versionRange="[1.2.3,)"
 ordering="AFTER"
 side="CLIENT"
 

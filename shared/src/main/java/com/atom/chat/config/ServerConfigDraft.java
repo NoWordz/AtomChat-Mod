@@ -7,7 +7,7 @@ public final class ServerConfigDraft {
     private int version;
     private ServerConfigValues baseline;
     private final Map<String, String> fields = new LinkedHashMap<>();
-    private boolean hosting, pack, saving, acknowledged;
+    private boolean hosting, pack, historySave, historyDistribute, saving, acknowledged;
     private long sentAt;
     private String error = "";
     private List<com.atom.chat.chat.MessageTemplate> templates=List.of();
@@ -46,15 +46,34 @@ public final class ServerConfigDraft {
         return List.copyOf(updated.values());
     }
 
-    public boolean enabled(String id) { return "hostingEnabled".equals(id) ? hosting : pack; }
-    public void toggle(String id) { if (!saving) { if ("hostingEnabled".equals(id)) hosting = !hosting; else pack = !pack; } }
+    public boolean enabled(String id) {
+        return switch (id) {
+            case "hostingEnabled" -> hosting;
+            case "packEnabled" -> pack;
+            case "historySave" -> historySave;
+            case "historyDistribute" -> historyDistribute;
+            default -> throw new IllegalArgumentException(id);
+        };
+    }
+    public void toggle(String id) {
+        if (saving) return;
+        switch (id) {
+            case "hostingEnabled" -> hosting = !hosting;
+            case "packEnabled" -> pack = !pack;
+            case "historySave" -> historySave = !historySave;
+            case "historyDistribute" -> historyDistribute = !historyDistribute;
+            default -> throw new IllegalArgumentException(id);
+        }
+    }
     public boolean dirty() { return !Objects.equals(baseline, values())||!Objects.equals(assets,baselineAssets); }
     public ServerConfigValues values() {
         try {
             return new ServerConfigValues(hosting, pack,
                     number("maxFileKb"), number("maxTotalMb"), number("maxAvatarTotalMb"),
                     number("retentionDays"), number("uploadCooldownMs"), number("packMaxFiles"), number("packMaxMb"),
-                    text("packName"), phrases(),number("maxProfileTotalMb"),templates);
+                    text("packName"), phrases(),number("maxProfileTotalMb"),templates,
+                    baseline.history() == null ? null : new ServerConfigValues.History(historySave, historyDistribute,
+                            number("historyLimit"), number("historyCount")));
         } catch (NumberFormatException invalid) { return null; }
     }
     private int number(String id) { return Integer.parseInt(text(id)); }
@@ -78,6 +97,10 @@ public final class ServerConfigDraft {
         templates=List.copyOf(values.templates());
         phraseValues=List.copyOf(values.phrases());
         hosting = values.hostingEnabled(); pack = values.packEnabled();
+        var history = values.history() == null ? ServerConfigValues.History.DEFAULT : values.history();
+        historySave = history.save(); historyDistribute = history.distribute();
+        fields.put("historyLimit", Integer.toString(history.limit()));
+        fields.put("historyCount", Integer.toString(history.count()));
         fields.put("maxFileKb", "" + values.maxFileKb()); fields.put("maxTotalMb", "" + values.maxTotalMb());
         fields.put("maxAvatarTotalMb", "" + values.maxAvatarTotalMb()); fields.put("retentionDays", "" + values.retentionDays());
         fields.put("uploadCooldownMs", "" + values.uploadCooldownMs()); fields.put("packMaxFiles", "" + values.packMaxFiles());

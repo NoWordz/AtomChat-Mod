@@ -8,6 +8,15 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 
 public class ChatMessage {
+    private com.atom.chat.api.ui.EntityChat.Speaker entitySpeaker;
+    public com.atom.chat.api.ui.EntityChat.Speaker entitySpeaker() { return entitySpeaker; }
+    public ChatMessage withEntitySpeaker(com.atom.chat.api.ui.EntityChat.Speaker speaker) {
+        entitySpeaker = speaker;
+        return this;
+    }
+    private java.util.UUID broadcastId;
+    public java.util.UUID broadcastId() { return broadcastId; }
+    public ChatMessage withBroadcastId(java.util.UUID id) { broadcastId = id; return this; }
     private final Component component;
     private final String rawText;
     private final long timestamp;
@@ -55,7 +64,7 @@ public class ChatMessage {
         ChatMessage copy=new ChatMessage(marker.toText(),own,system,null,null,senderUuid,senderName,profileName,
                 marker.getString(),safe,marker,timestamp,1,id,null);
         copy.nativeMeta=nativeMeta.asDeleted();copy.delivery=delivery;copy.capturedPresentation=true;
-        return copy;
+        return copy.withEntitySpeaker(entitySpeaker).withBroadcastId(broadcastId);
     }
     private boolean capturedPresentation;
     private volatile OutgoingMessages.State delivery = OutgoingMessages.State.RECEIVED;
@@ -97,7 +106,7 @@ public class ChatMessage {
         copy.nativeMeta = nativeMeta;
         copy.delivery = delivery;
         copy.capturedPresentation = capturedPresentation;
-        return copy;
+        return copy.withEntitySpeaker(entitySpeaker).withBroadcastId(broadcastId);
     }
 
     public ShareCard getCard() { return card; }
@@ -406,7 +415,7 @@ public class ChatMessage {
                 senderRich, contentRich, newTimestamp, count, id, card).retainPresentation(capturedPresentation);
         copy.delivery = delivery;
         copy.nativeMeta = nativeMeta;
-        return copy;
+        return copy.withEntitySpeaker(entitySpeaker).withBroadcastId(broadcastId);
     }
 
     public long getId() {

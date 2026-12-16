@@ -19,6 +19,32 @@ public final class ComponentIdentity {
     private static final Inspection NONE = new Inspection(null, false);
 
 
+    public static com.atom.chat.api.ui.EntityChat.Line entityAuthor(Component message) {
+        String text = message.getString();
+        if (text.length() > 32768) return null;
+        var explicit = com.atom.chat.api.ui.EntityChat.resolve(message, text);
+        if (explicit != null) return explicit;
+        if (ChatClassifier.classifyByKey(message) == ChatClassifier.Route.SYSTEM) return null;
+        int[] offset = {0};
+        var result = message.visit((style, part) -> {
+            int start = offset[0];
+            offset[0] += part.length();
+            var hover = style.getHoverEvent();
+            var entity = hover == null ? null : hover.getValue(HoverEvent.Action.SHOW_ENTITY);
+            if (entity != null && entity.type != EntityType.PLAYER && !part.isBlank() && part.length() <= 64
+                    && text.substring(0, start).codePoints().allMatch(ComponentIdentity::isDecoration)) {
+                var parsed = MessagePresentation.parseDecoratedPlayerLine(text, List.of(part));
+                if (parsed.isPresent() && parsed.get().nameStart() == start
+                        && parsed.get().nameEnd() == offset[0] && parsed.get().contentStart() > offset[0]) {
+                    var speaker = new com.atom.chat.api.ui.EntityChat.Speaker(entity.id, entity.type.toString(), part);
+                    return Optional.of(new com.atom.chat.api.ui.EntityChat.Line(speaker, text.substring(parsed.get().contentStart())));
+                }
+            }
+            return Optional.<com.atom.chat.api.ui.EntityChat.Line>empty();
+        }, Style.EMPTY);
+        return result.orElse(null);
+    }
+
     public static Inspection inspect(Component message) {
         if (message == null || ChatClassifier.classifyByKey(message) == ChatClassifier.Route.SYSTEM) return NONE;
         String text = message.getString();

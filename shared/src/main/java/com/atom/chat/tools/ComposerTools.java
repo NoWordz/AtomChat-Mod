@@ -7,7 +7,6 @@ import com.atom.chat.chat.PlayerRef;
 import com.atom.chat.font.FontManager;
 import com.atom.chat.render.SkiaFontRenderer;
 import com.atom.chat.ui.AtomChatAppearance;
-import com.atom.chat.ui.ClickRipples;
 import com.atom.chat.ui.ComposerButtonLayout;
 import com.atom.chat.ui.UiLayout;
 import com.atom.chat.render.DrawPrimitives;
@@ -163,27 +162,15 @@ public final class ComposerTools implements InputHandler {
     }
 
     /** Paints add-on buttons at the same positions used by clickTarget. */
-    public void renderExtensionButtons(Canvas canvas, UiLayout layout, float mx, float my) {
-        if (layout.composerButtons.isEmpty()) return;
-        var theme = AtomChatAppearance.theme();
+    private final java.util.Map<String, DrawPrimitives.ButtonMotion> motions = new java.util.HashMap<>();
+
+    public void renderExtensionButtons(Canvas canvas, UiLayout layout, float mx, float my, DrawPrimitives primitives) {
+        motions.keySet().removeIf(id -> layout.composerButtons.stream().noneMatch(slot -> slot.id().equals(id)));
         for (var slot : layout.composerButtons) {
             if (slot.builtIn() || slot.rect().w() <= 0) continue;
-            var rect = slot.rect();
-            float radius = UiTokens.radius(8, theme);
-            boolean pressed = slot.id().equals(pressedExtensionButton);
-            boolean hover = rect.contains(mx, my);
-            boolean capsule = slot.button().shape() == ComposerUi.ButtonShape.CAPSULE;
-            int fill = capsule ? UiTokens.accentFill(theme) : UiTokens.cardFill(theme);
-            ClickRipples.region(rect.x(), rect.y(), rect.w(), rect.h(), radius, fill);
-            if (capsule) CornerGeometry.drawRoundedRect(canvas, rect.x(), rect.y(), rect.w(), rect.h(), radius, fill);
-            if (hover || pressed) {
-                CornerGeometry.drawRoundedRect(canvas, rect.x(), rect.y(), rect.w(), rect.h(), radius,
-                        UiTokens.cardHover(pressed ? 1F : .65F, theme));
-            }
-            var config = com.atom.chat.config.AtomChatConfig.get();
-            DrawPrimitives.drawIconCentered(canvas, slot.button().icon(), rect.x() + rect.w() / 2,
-                    rect.y() + rect.h() / 2, Math.min(rect.w(), UiTokens.COMPOSER_ICON_SIZE),
-                    capsule ? UiTokens.onAccent(fill) : config.textPrimaryColor);
+            primitives.drawExtension(canvas, slot.rect(), slot.button(),
+                    motions.computeIfAbsent(slot.id(), ignored -> new DrawPrimitives.ButtonMotion()),
+                    slot.rect().contains(mx, my), slot.id().equals(pressedExtensionButton));
         }
     }
 

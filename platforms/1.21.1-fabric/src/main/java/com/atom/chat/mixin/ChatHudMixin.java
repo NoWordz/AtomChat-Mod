@@ -295,6 +295,15 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
             return atomchat$storeConvertedShare(message, nativeMeta, client, convertedShare);
         }
         if (meta == null) {
+            var entityLine = com.atom.chat.chat.ComponentIdentity.entityAuthor(message);
+            if (entityLine != null) {
+                var label = entityLine.speaker().label();
+                var row = new ChatMessage(message, false, false, null, null, null, label, "", entityLine.body(),
+                        RichText.literal(label), ChatPipeline.preserveRichBody(message, entityLine.body()))
+                        .retainPresentation(true).withNativeMeta(nativeMeta).withEntitySpeaker(entityLine.speaker());
+                atomchat$addPublic(row, entityLine.body(), true, false, false, null);
+                return row;
+            }
             meta = ChatPipeline.structuredPlayerLine(message);
         }
         // Machine-to-machine chat protocols must never be claimed as player chat

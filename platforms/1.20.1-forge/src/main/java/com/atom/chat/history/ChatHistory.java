@@ -110,7 +110,26 @@ public final class ChatHistory {
         return enabled() && HistoryStore.isWorldSpecific(currentKey) && HISTORY.hasSavedHistory();
     }
 
+    public static void replay(List<String> lines) {
+        var rows = new ArrayList<ChatMessage>();
+        var self = com.atom.chat.reaction.ReactionClient.self.get();
+        for (String line : lines) {
+            var item = ServerHistory.Row.decode(line);
+            var e = item.entry();
+            boolean own = self != null && self.toString().equals(e.senderUuid);
+            var entry = new Entry(e.timestamp,false,null,own,e.system,e.quoteName,e.quoteText,e.senderUuid,
+                    e.senderName,e.profileName,e.contentText,e.componentJson,e.senderComponentJson,
+                    e.bodyComponentJson,e.nativeMeta).withBroadcastId(item.id()).withCard(e.card());
+            var message = fromEntry(entry);
+            if (message != null) rows.add(message);
+        }
+        ChatStore.get().mergeHistory(rows);
+        if (enabled() && !rows.isEmpty()) markDirty();
+    }
+
     public static void clearCurrent() {
+        com.atom.chat.net.ConfigAdminClient.cancelHistory();
+        ReplayCutoff.clear(currentKey);
         HISTORY.clear();
         com.atom.chat.chat.NativeMessageSync.start();
         dirty = false;
@@ -147,7 +166,7 @@ public final class ChatHistory {
             }
         }
         // Prepend without resetting unread counts, active conversations, or newer live messages.
-        ChatStore.get().prependLoaded(publicMessages);
+        ChatStore.get().mergeHistory(publicMessages);
         for (var conversation : privateMessages.entrySet()) {
             conversation.getValue().sort(java.util.Comparator.comparingLong(ChatMessage::getTimestamp));
             PrivateChatStore.prependLoaded(conversation.getKey(), conversation.getValue());
@@ -194,7 +213,7 @@ public final class ChatHistory {
                 m.getQuoteName(), m.getQuoteText(),
                 uuid != null ? uuid.toString() : null,
                 sender, m.isIdentityUnknown() ? "" : m.getProfileName(), body, comp, senderComp, bodyComp, m.nativeMeta(),
-                partner == null ? null : partner.realName());
+                partner == null ? null : partner.realName()).withBroadcastId(m.broadcastId()).withEntitySpeaker(m.entitySpeaker()).withCard(m.getCard());
     }
 
     private static ChatMessage fromEntry(Entry e) {
@@ -216,7 +235,7 @@ public final class ChatHistory {
         ChatMessage restored = new ChatMessage(component, e.own, e.system, e.quoteName, e.quoteText,
                 uuid, e.senderName, e.profileName, e.contentText,
                 sender == null ? null : RichText.of(sender), body == null ? null : RichText.of(body).linkifyUrls(), e.timestamp).retainPresentation(sender != null || body != null).withNativeMeta(e.nativeMeta);
-        return com.atom.chat.chat.NativeMessageSync.loaded(restored,com.atom.chat.chat.NativeMessageBridge.tick());
+        return com.atom.chat.chat.NativeMessageSync.loaded(restored,com.atom.chat.chat.NativeMessageBridge.tick()).withCard(e.card()).withBroadcastId(e.broadcastId()).withEntitySpeaker(e.entitySpeaker());
     }
 
     private static boolean uniqueWithin(String line, String part) {

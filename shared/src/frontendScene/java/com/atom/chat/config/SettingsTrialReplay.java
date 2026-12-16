@@ -53,6 +53,19 @@ public final class SettingsTrialReplay {
             }
             var type=Class.forName("com.atom.chat.config.SharedSettingsFrontendTest$Pane");var create=type.getDeclaredConstructor(boolean.class,int.class,String.class);create.setAccessible(true);Object pane=create.newInstance(hosting,width,locale);
             var frame=type.getDeclaredMethod("frame",Surface.class,long.class);frame.setAccessible(true);var chip=type.getDeclaredMethod("chip",int.class);chip.setAccessible(true);var close=type.getDeclaredMethod("close");close.setAccessible(true);
+            int initialTab = 0;
+            if (hosting) {
+                // Frozen fixtures use the original hosting-first layout.
+                try {
+                    var storage = type.getDeclaredMethod("startStorage");
+                    storage.setAccessible(true);
+                    storage.invoke(pane);
+                    initialTab = 2;
+                } catch (NoSuchMethodException legacyFixture) {
+                    if (strict) throw legacyFixture;
+                }
+            }
+            final int returnTab = initialTab;
             var timeline = interactions ? new Interactions(type, pane, hosting) : null;
             var samples = interactions ? Set.of(4, 32, 35, 39, 41, 48, 55, 58, 62, 65, 69, 73, 82, 89)
                     : Set.of(0,4,12,24,34,35,39,47,59,65,66,70,78,89);
@@ -65,13 +78,13 @@ public final class SettingsTrialReplay {
             try(var surface=Surface.makeRasterN32Premul(width+40,900)){
                 int framesToPaint = capture != null && interactions ? 131 : 90;
                 for(int i=0;i<framesToPaint;i++){
-                    if (capture == null && !interactions) { if(i==35)chip.invoke(pane,1);if(i==66)chip.invoke(pane,0); }
+                    if (capture == null && !interactions) { if(i==35)chip.invoke(pane,1);if(i==66)chip.invoke(pane,returnTab); }
                     final int tick=i;
                     System.setProperty("fcl.historyCaretMillis", Long.toString(1000L + tick * 16));
                     UiStagger.atFrame(1000+i*16,()->{
                         try {
                             if (capture != null) capture.beforeInput(tick);
-                            if (capture != null && !interactions) { if(tick==35)chip.invoke(pane,1);if(tick==66)chip.invoke(pane,0); }
+                            if (capture != null && !interactions) { if(tick==35)chip.invoke(pane,1);if(tick==66)chip.invoke(pane,returnTab); }
                             if (timeline != null) timeline.input(tick);
                             if (capture != null) capture.afterInput(tick);
                             frame.invoke(pane,surface,1000L+tick*16);

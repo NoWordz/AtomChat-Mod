@@ -42,7 +42,26 @@ public final class ServerHotReload {
         this.executor = executor;
     }
 
-    public static void start(Object server, Executor executor) {
+    private com.atom.chat.history.ServerHistory history;
+    private ServerConfigValues.History settings;
+
+    public static com.atom.chat.history.ServerHistory history() {
+        var session = active;
+        return session == null ? null : session.history;
+    }
+
+    static void updateHistory() {
+        var session = active;
+        if (session == null || session.history == null) return;
+        var next = ServerConfigValues.History.of(AtomChatServerConfig.get());
+        if (!next.equals(session.settings)) {
+            session.settings = next;
+            session.history.configureAsync(next);
+        }
+    }
+
+    public static void start(Object server, Executor executor) { start(server, executor, null); }
+    public static void start(Object server, Executor executor, Path world) {
         if (active != null) stop(active.server);
         PackSyncServer.clear();
         ConfigAdminServer.clear();
@@ -52,6 +71,8 @@ public final class ServerHotReload {
         session.watcher = new ConfigFileWatcher("server", List.of(session.config, session.emotes,
                 session.icon, session.avatar), session::changed);
         AtomChatServerConfig.start();
+        if (world != null) session.history = new com.atom.chat.history.ServerHistory(world);
+        updateHistory();
         session.sendMedia();
         var initial = session.readInventory();
         if (initial != null) session.inventory = initial;
@@ -66,6 +87,7 @@ public final class ServerHotReload {
         if (current == null || current.server != server) return;
         active = null;
         current.watcher.close();
+        if (current.history != null) current.history.close();
         current.media.clear();
         PackSyncServer.clear();
         ConfigAdminServer.clear();

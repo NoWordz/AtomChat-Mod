@@ -51,7 +51,7 @@ public class AtomChat {
         // can only be reached with the debug switch on (see the class docs).
         NeoForge.EVENT_BUS.addListener(com.atom.chat.net.TestCompanionServer::onRegisterCommands);
         NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) -> {
-            com.atom.chat.net.ServerHotReload.start(event.getServer(), event.getServer()::execute);
+            com.atom.chat.net.ServerHotReload.start(event.getServer(), event.getServer()::execute, event.getServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT));
             com.atom.chat.net.CompanionMaintenance.onServerStarted();
         });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent event) ->

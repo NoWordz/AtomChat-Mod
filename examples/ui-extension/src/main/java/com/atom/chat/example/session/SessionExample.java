@@ -1,5 +1,6 @@
 package com.atom.chat.example.session;
 
+import com.atom.chat.api.ui.ChatHeader;
 import com.atom.chat.api.ui.ComposerUi;
 import com.atom.chat.api.ui.ConversationUi;
 import com.atom.chat.api.ui.NavigationUi;
@@ -51,6 +52,14 @@ public final class SessionExample {
         ConversationUi.members(SESSION_GROUP).add(CHANNEL,
                 new ConversationUi.Channel(TEXT + "channel", icon, CHANNEL), Position.first());
 
+        ComposerUi.buttons().add(MOD_ID + ":open", new ComposerUi.Button(icon,
+                ctx -> ctx.openPage(CONTROL), ComposerUi.ButtonShape.SQUARE), Position.before(ComposerUi.SEND_BUTTON));
+        ChatHeader.buttons().add(MOD_ID + ":status", new ChatHeader.Button((canvas, w, h, hover, pressed) -> {
+            try (var paint = new Paint().setAntiAlias(true)) {
+                paint.setColor(session.canRead() ? 0xff29ac79 : 0xff8796a4);
+                canvas.drawCircle(w/2, h/2, Math.min(w,h) * .23f, paint);
+            }
+        }, () -> session.set(session.canRead() ? Status.GUEST : Status.MEMBER)), Position.last());
         ComposerUi.menu().add(CONTROL, new ComposerUi.MenuItem(TEXT + "connection", icon, ctx -> ctx.openPage(CONTROL)),
                 Position.last());
     }

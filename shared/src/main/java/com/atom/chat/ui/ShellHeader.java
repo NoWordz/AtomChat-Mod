@@ -83,21 +83,21 @@ public final class ShellHeader {
                                 Boolean statusOnline, HeaderAction action, LocalTime now) {
         String time = String.format("%02d:%02d", now.getHour(), now.getMinute());
         render(canvas, header, title, showBack ? backButton : null, backHover, textPrimary, statusOnline,
-                action, time, 1, 1, 1, true, true, false, false);
+                action, time, 1, 1, 1, true, true, false, false, null);
     }
 
     static void renderNavigation(Canvas canvas, UiLayout.Rect header, String title, UiLayout.Rect backButton,
                                  float backHover, int textPrimary, Boolean statusOnline, HeaderAction action,
                                  String time, float titleOpacity, float backOpacity, float actionOpacity,
-                                 boolean backInteractive, boolean actionInteractive, boolean wrapTitle) {
+                                 boolean backInteractive, boolean actionInteractive, boolean wrapTitle, UiLayout.Rect reserved) {
         render(canvas, header, title, backButton, backHover, textPrimary, statusOnline, action,
-                time, titleOpacity, backOpacity, actionOpacity, backInteractive, actionInteractive, true, wrapTitle);
+                time, titleOpacity, backOpacity, actionOpacity, backInteractive, actionInteractive, true, wrapTitle, reserved);
     }
 
     private static void render(Canvas canvas, UiLayout.Rect header, String title, UiLayout.Rect backButton,
                                float backHover, int textPrimary, Boolean statusOnline, HeaderAction action,
                                String time, float titleOpacity, float backOpacity, float actionOpacity,
-                               boolean backInteractive, boolean actionInteractive, boolean keepClock, boolean wrapTitle) {
+                               boolean backInteractive, boolean actionInteractive, boolean keepClock, boolean wrapTitle, UiLayout.Rect reserved) {
         if (header == null || header.w() <= 0.0F || header.h() <= 0.0F) {
             return;
         }
@@ -132,7 +132,7 @@ public final class ShellHeader {
         Font timeFont = FontManager.font(UiTokens.FONT_TIME);
         Font titleFont = FontManager.font(UiTokens.FONT_TITLE);
         float dotSpace = statusOnline == null ? 0.0F : UiTokens.HEADER_TEXT_GAP * 2.0F;
-        TextBounds bounds = textBounds(header, backButton,
+        TextBounds bounds = textBounds(header, reserved == null ? backButton : reserved,
                 action == null ? null : action.rect(),
                 keepClock ? 0 : SkiaFontRenderer.getStringWidth(titleFont, title) + dotSpace,
                 SkiaFontRenderer.getStringWidth(timeFont, time));
@@ -213,6 +213,12 @@ public final class ShellHeader {
     private static void drawIconButton(Canvas canvas, UiLayout.Rect rect, float hover,
                                        boolean pressed, PressScale scale,
                                        io.github.humbleui.skija.Path icon, int color, float opacity, boolean interactive) {
+        drawIconButton(canvas, rect, hover, pressed, scale, icon, color, opacity, interactive, null, false);
+    }
+
+    static void drawIconButton(Canvas canvas, UiLayout.Rect rect, float hover, boolean pressed, PressScale scale,
+                               io.github.humbleui.skija.Path icon, int color, float opacity, boolean interactive,
+                               com.atom.chat.api.ui.ComposerUi.Painter painter, boolean inside) {
         if (interactive) {
             ClickRipples.region(rect.x(), rect.y(), rect.w(), rect.h(), UiTokens.radius(8, AtomChatAppearance.theme()),
                     UiTokens.cardFill(AtomChatAppearance.theme()));
@@ -240,7 +246,9 @@ public final class ShellHeader {
             CornerGeometry.drawRoundedRect(canvas, x, y, w, h, UiTokens.radius(8, AtomChatAppearance.theme()),
                     withOpacity(UiTokens.cardHover(hover, AtomChatAppearance.theme()), opacity));
         }
-        drawIconCentered(canvas, icon,
+        if (painter != null) com.atom.chat.api.ui.ComposerUi.paint(painter, canvas,
+                rect.x(), rect.y(), rect.w(), rect.h(), inside, pressed);
+        else drawIconCentered(canvas, icon,
                 rect.x() + rect.w() / 2.0F,
                 rect.y() + rect.h() / 2.0F,
                 UiTokens.s(18), withOpacity(color, opacity));

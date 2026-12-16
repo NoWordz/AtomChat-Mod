@@ -9,7 +9,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Presentation contributions to the server configuration screen and its subpages. */
 public final class ServerConfigUi {
-    public enum Scope { HOSTING, PACK, TEMPLATES, PHRASES, PHRASE, TEMPLATE, EMOTES, IMAGE, TEMPLATE_GUIDE }
+    public enum Scope { HOSTING, PACK, TEMPLATES, PHRASES, PHRASE, TEMPLATE, EMOTES, IMAGE, TEMPLATE_GUIDE, MESSAGES }
     public sealed interface Group permits HostGroup, Section {}
     public sealed interface Row permits HostRow, Line {}
     public enum HostGroup implements Group { KEEP }

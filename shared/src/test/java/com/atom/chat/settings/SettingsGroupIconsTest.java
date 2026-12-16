@@ -55,7 +55,7 @@ class SettingsGroupIconsTest {
             assertTrue(b.getLeft()>=0&&b.getTop()>=0&&b.getRight()<=20&&b.getBottom()<=20,field.getName());
             assertTrue(b.getWidth()>0&&b.getHeight()>0,field.getName());
         }
-        assertEquals(10,count);
+        assertEquals(14,count);
     }
     @Test void exportTheActualHeadingAssignmentsAtSmallUiAndLargeSizes() throws Exception {
         com.google.gson.JsonObject lang;

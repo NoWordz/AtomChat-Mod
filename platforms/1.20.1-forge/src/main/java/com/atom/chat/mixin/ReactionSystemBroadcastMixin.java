@@ -20,14 +20,36 @@ public class ReactionSystemBroadcastMixin {
     @Redirect(method="broadcastSystemMessage(Lnet/minecraft/network/chat/Component;Ljava/util/function/Function;Z)V",at=@At(value="INVOKE",target="Lnet/minecraft/server/level/ServerPlayer;sendSystemMessage(Lnet/minecraft/network/chat/Component;Z)V"))
     private void atomchat$recipient(ServerPlayer receiver,Component content,boolean overlay,
             Component original,Function<ServerPlayer,Component> function,boolean originalOverlay) {
-        var id=((ReactionBroadcastFunction<?,?>)function).id();
+        var broadcast = (ReactionBroadcastFunction<?,?>) function;
+        var id = broadcast.id();
+        if (!overlay && content == original && original.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents event
+                && com.atom.chat.history.ServerHistory.publicEvent(event.getKey()) && broadcast.firstDelivery()) {
+            com.atom.chat.history.ServerHistory.capture(id, () -> new com.atom.chat.history.HistoryStore.Entry(
+                    System.currentTimeMillis(), false, null, false, true, null, null, null, null, null,
+                    original.getString(), Component.Serializer.toJson(original)));
+        }
         try(var ignored=ReactionCompanionServer.broadcastDelivery(receiver,content,id,overlay)) { receiver.sendSystemMessage(content,overlay); }
     }
     @Redirect(method="broadcastChatMessage(Lnet/minecraft/network/chat/PlayerChatMessage;Ljava/util/function/Predicate;Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/network/chat/ChatType$Bound;)V",at=@At(value="INVOKE",target="Lnet/minecraft/network/chat/OutgoingChatMessage;create(Lnet/minecraft/network/chat/PlayerChatMessage;)Lnet/minecraft/network/chat/OutgoingChatMessage;"))
     private net.minecraft.network.chat.OutgoingChatMessage atomchat$nativeBroadcast(net.minecraft.network.chat.PlayerChatMessage message,
             net.minecraft.network.chat.PlayerChatMessage original, java.util.function.Predicate<ServerPlayer> filter,
             ServerPlayer sender, net.minecraft.network.chat.ChatType.Bound bound) {
-        return new com.atom.chat.net.ReactionBroadcastMessage(net.minecraft.network.chat.OutgoingChatMessage.create(message),
+        var delivery = new com.atom.chat.net.ReactionBroadcastMessage(net.minecraft.network.chat.OutgoingChatMessage.create(message),
                 com.atom.chat.net.CardCompanionServer.claimPlayerShare(sender, original));
+        if (sender != null && sender.getUUID().equals(message.sender()) && message.filterMask().isEmpty()
+                && "chat.type.text".equals(bound.chatType().chat().translationKey())) {
+            com.atom.chat.history.ServerHistory.capture(delivery.broadcastId(), () -> {
+                var body = delivery.content();
+                var line = bound.decorate(body);
+                var quote = com.atom.chat.chat.QuoteParser.parse(body.getString());
+                return new com.atom.chat.history.HistoryStore.Entry(System.currentTimeMillis(), false, null, false, false,
+                        quote == null ? null : quote.quoteName(), quote == null ? null : quote.quoteText(),
+                        sender.getUUID().toString(), bound.name().getString(), sender.getGameProfile().getName(),
+                        quote == null ? body.getString() : quote.body(), Component.Serializer.toJson(line),
+                        Component.Serializer.toJson(bound.name()),
+                        quote == null ? Component.Serializer.toJson(body) : null).withCard(delivery.publicCard());
+            });
+        }
+        return delivery;
     }
 }

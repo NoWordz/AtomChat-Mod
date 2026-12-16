@@ -20,7 +20,17 @@ public record ServerConfigValues(boolean hostingEnabled, boolean packEnabled,
                                  int retentionDays, int uploadCooldownMs,
                                  int packMaxFiles, int packMaxMb,
                                  String packName, List<String> phrases, int maxProfileTotalMb,
-                                 List<com.atom.chat.chat.MessageTemplate> templates) {
+                                 List<com.atom.chat.chat.MessageTemplate> templates, History history) {
+    public record History(boolean save, boolean distribute, int limit, int count) {
+        public static final History DEFAULT = new History(false, false, 10_000, 100);
+        public static History of(AtomChatServerConfig config) {
+            return new History(config.historySave, config.historyDistribute, config.historyLimit, config.historyCount);
+        }
+    }
+    public ServerConfigValues(boolean hosting,boolean pack,int file,int total,int avatar,int days,int cooldown,
+                              int files,int mb,String name,List<String> phrases,int profile,List<com.atom.chat.chat.MessageTemplate> rules) {
+        this(hosting,pack,file,total,avatar,days,cooldown,files,mb,name,phrases,profile,rules,History.DEFAULT);
+    }
     /** Legacy wire keeps its exact layout. Extended fields travel on the optional admin channel. */
     public ServerConfigValues(boolean hosting,boolean pack,int file,int total,int avatar,int days,int cooldown,
                               int files,int mb,String name,List<String> phrases) {
@@ -56,7 +66,7 @@ public record ServerConfigValues(boolean hostingEnabled, boolean packEnabled,
                 config.retentionDays, config.uploadCooldownMs,
                 config.packMaxFiles, config.packMaxMb,
                 config.packName == null ? "" : config.packName,
-                config.phrases == null ? List.of() : config.phrases,config.maxProfileTotalMb,config.templates);
+                config.phrases == null ? List.of() : config.phrases,config.maxProfileTotalMb,config.templates,History.of(config));
     }
 
     /** Copies these values onto the live config object (the caller persists it). */
@@ -73,11 +83,18 @@ public record ServerConfigValues(boolean hostingEnabled, boolean packEnabled,
         config.packName = packName;
         config.phrases = new ArrayList<>(phrases);
         config.maxProfileTotalMb=maxProfileTotalMb;config.templates=new ArrayList<>(templates);
+        if (history != null) {
+            config.historySave = history.save();
+            config.historyDistribute = history.distribute();
+            config.historyLimit = history.limit();
+            config.historyCount = history.count();
+        }
         return config;
     }
 
     /** @return an error code for the client to translate, or null when acceptable */
     public String validate() {
+        if (history != null && (history.limit() < 1 || history.count() < 1 || history.count() > 500)) return ERR_RANGE;
         if (maxFileKb < 1 || maxFileKb > MAX_FILE_KB_LIMIT
                 || maxTotalMb < 1 || maxTotalMb > MAX_STORE_MB_LIMIT
                 || maxAvatarTotalMb < 1 || maxAvatarTotalMb > MAX_STORE_MB_LIMIT
@@ -118,10 +135,14 @@ public record ServerConfigValues(boolean hostingEnabled, boolean packEnabled,
         return new ServerConfigValues(hostingEnabled, packEnabled,
                 maxFileKb, maxTotalMb, maxAvatarTotalMb, retentionDays, uploadCooldownMs,
                 packMaxFiles, packMaxMb,
-                packName == null ? "" : packName.strip(), cleaned,maxProfileTotalMb,templates);
+                packName == null ? "" : packName.strip(), cleaned,maxProfileTotalMb,templates,history);
+    }
+    public ServerConfigValues withServerExtras(AtomChatServerConfig current) {
+        return new ServerConfigValues(hostingEnabled,packEnabled,maxFileKb,maxTotalMb,maxAvatarTotalMb,retentionDays,
+                uploadCooldownMs,packMaxFiles,packMaxMb,packName,phrases,current.maxProfileTotalMb,current.templates,History.of(current));
     }
     public ServerConfigValues withExtras(int profile,List<com.atom.chat.chat.MessageTemplate> rules) {
         return new ServerConfigValues(hostingEnabled,packEnabled,maxFileKb,maxTotalMb,maxAvatarTotalMb,retentionDays,
-                uploadCooldownMs,packMaxFiles,packMaxMb,packName,phrases,profile,rules);
+                uploadCooldownMs,packMaxFiles,packMaxMb,packName,phrases,profile,rules,history);
     }
 }

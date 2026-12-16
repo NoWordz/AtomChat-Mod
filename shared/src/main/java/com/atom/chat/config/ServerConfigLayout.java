@@ -3,10 +3,19 @@ package com.atom.chat.config;
 import com.atom.chat.ui.UiLayout;
 import com.atom.lib.design.atomchat.UiTokens;
 import com.atom.chat.settings.SettingsGroupFrontend;
-import static com.atom.lib.design.atomchat.UiTokens.s;
+import com.atom.chat.api.ui.ServerConfigUi.Scope;
 
 /** Fixed chrome and scroll viewport share the settings page's geometry tokens. */
 public record ServerConfigLayout(UiLayout.Rect viewport, UiLayout.Rect save, UiLayout.Rect status) {
+    static Scope tab(int index, boolean administration) {
+        return switch (index) {
+            case 0 -> administration ? Scope.MESSAGES : Scope.HOSTING;
+            case 1 -> Scope.PACK;
+            case 2 -> administration ? Scope.HOSTING : Scope.TEMPLATES;
+            default -> throw new IllegalArgumentException("Unknown server tab: " + index);
+        };
+    }
+
     public static ServerConfigLayout of(UiLayout layout) {
         boolean flush=layout.header.x()==layout.panelX;
         float bottom = layout.panelY+layout.panelH-(flush?0:UiTokens.PANEL_BOTTOM_PAD);

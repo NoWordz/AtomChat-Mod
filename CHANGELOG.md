@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.2.3
+
+**新增**
+
+- 服务端可分别开启公开聊天记录保存和进服分发，默认均关闭。只开分发时，重启后清空。每次最多分发 500 条，包含公开死亡、成就和进退服消息。
+- 服务端设置按消息、资源包和存储分组，消息解析模板移入二级页。
+- 附属可识别实体发言并绘制头像、替换聊天编辑器，以及调整上下栏按钮和绘制样式。
+
+----
+
+**Added**
+
+- Servers can save public chat and share recent messages on join independently. Both options default to off. Sharing alone resets on restart. Up to 500 messages can be shared, including public death, advancement, join and leave notices.
+- Server settings now group chat, packs and files separately, with a dedicated parsing template page.
+- Add-ons can identify entity speakers, draw avatars, replace the chat editor and customize header and composer buttons.
+
 ## v1.2.2
 
 **优化**

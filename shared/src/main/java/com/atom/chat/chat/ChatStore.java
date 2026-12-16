@@ -76,6 +76,21 @@ public final class ChatStore {
         changed();
     }
 
+    /** Reconcile late disk and server snapshots without invoking live delivery effects. */
+    public synchronized void mergeHistory(List<ChatMessage> loaded) {
+        var seen = new java.util.HashSet<java.util.UUID>();
+        for (var row : messages) if (row.broadcastId() != null) seen.add(row.broadcastId());
+        var incoming = new ArrayList<ChatMessage>();
+        for (var row : loaded) {
+            if (row.broadcastId() == null || seen.add(row.broadcastId())) incoming.add(row);
+        }
+        if (incoming.isEmpty()) return;
+        messages.addAll(0, incoming);
+        messages.sort(java.util.Comparator.comparingLong(ChatMessage::getTimestamp));
+        if (messages.size() > 500) messages.subList(0, messages.size() - 500).clear();
+        changed();
+    }
+
     /** Whether any message is currently held (used by the clear-history action). */
     public synchronized boolean isEmpty() {
         return messages.isEmpty();

@@ -139,7 +139,26 @@ public final class MessagePaint {
                               AppearanceUi.AvatarFrame frame) {
         float size = UiTokens.AVATAR_SIZE;
         float radius = size / 2F;
-        boolean unknown = message.isIdentityUnknown();
+        var speaker = message.entitySpeaker();
+        if (speaker != null) {
+            for (var provider : com.atom.chat.api.ui.EntityChat.avatars().resolve(java.util.List.of())) {
+                int saved = canvas.save();
+                try {
+                    canvas.clipRect(io.github.humbleui.types.Rect.makeXYWH(x, y, size, size));
+                    if (!provider.value().draw(speaker, canvas, x, y, size)) {
+                        var image = provider.value().face(speaker);
+                        if (image == null) continue;
+                        SkiaImages.drawRoundedImage(canvas, image, x, y, size, size, radius, SamplingMode.LINEAR);
+                    }
+                } catch (RuntimeException error) {
+                    com.atom.chat.api.ui.EntityChat.report(provider.id(), error);
+                    continue;
+                } finally { canvas.restoreToCount(saved); }
+                AvatarRing.draw(canvas, x + radius, y + radius, radius, UiTokens.rim(AtomChatAppearance.theme()), frame);
+                return;
+            }
+        }
+        boolean unknown = speaker != null || message.isIdentityUnknown();
         if (!unknown && PlayerAvatar.drawE33Chat(canvas, uuid, name, x, y, size)) {
             if (frame != null) AvatarRing.drawAddon(canvas, x + radius, y + radius, radius,
                     UiTokens.rim(AtomChatAppearance.theme()), frame);

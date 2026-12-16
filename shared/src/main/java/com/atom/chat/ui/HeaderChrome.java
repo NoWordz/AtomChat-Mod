@@ -1,6 +1,10 @@
 package com.atom.chat.ui;
 
 import com.atom.chat.api.ui.NavigationUi;
+import com.atom.chat.api.ui.ChatHeader;
+import com.atom.chat.api.ui.UiContributions;
+import com.atom.chat.api.ui.ComposerUi;
+import java.util.List;
 import com.atom.chat.api.ui.TextUi;
 
 
@@ -97,7 +101,46 @@ public final class HeaderChrome {
      * from ACTION_BUTTON_SIZE, the same token the composer keys use, so the
      * header button and those keys stay one size instead of drifting apart.
      */
+    private static final ChatHeader.Button BACK = new ChatHeader.Button((c,w,h,m,p)->{}, ()->{});
+    private static final ChatHeader.Button FILTER = new ChatHeader.Button((c,w,h,m,p)->{}, ()->{});
+    private static final List<UiContributions.Entry<ChatHeader.Button>> DEFAULTS = List.of(
+            new UiContributions.Entry<>(ChatHeader.BACK, BACK), new UiContributions.Entry<>(ChatHeader.FILTER, FILTER));
+    public record Slot(String id, ChatHeader.Button button, UiLayout.Rect rect) {}
+    private List<Slot> slots;
+    private Slot pressed;
+    private static final class Motion {
+        final PressScale scale = PressScale.bounce();
+        float hover;
+    }
+    private final java.util.Map<String, Motion> motions = new java.util.HashMap<>();
+    public void press(Slot slot) { pressed = slot; }
+    public Slot customAt(float x, float y) {
+        if (slots != null) for (Slot slot : slots)
+            if (slot.button != BACK && slot.button != FILTER && slot.rect.contains(x,y)) return slot;
+        return null;
+    }
+    void arrange(UiLayout.Rect header, AppPage page) {
+        slots = null;
+        if (!ChatHeader.buttons().hasEdits() || com.atom.chat.onboarding.TutorialSandbox.active()
+                || (page != AppPage.WORLD_CHAT && page != AppPage.PRIVATE_CHAT)) return;
+        var row = new java.util.ArrayList<Slot>();
+        float size = UiTokens.ACTION_BUTTON_SIZE, gap = UiTokens.EDGE_CONTROL_INSET;
+        float x = header.x() + gap;
+        for (var entry : ChatHeader.buttons().resolve(DEFAULTS)) {
+            if (page != AppPage.WORLD_CHAT && entry.value() == FILTER) continue;
+            if (x + size > header.right() - gap) break;
+            row.add(new Slot(entry.id(), entry.value(), new UiLayout.Rect(x,header.y()+(header.h()-size)/2,size,size)));
+            x += size + gap;
+        }
+        motions.keySet().removeIf(id -> row.stream().noneMatch(slot -> slot.id.equals(id)));
+        slots = row;
+    }
+    private UiLayout.Rect rect(ChatHeader.Button button) {
+        for (Slot slot : slots) if (slot.button == button) return slot.rect;
+        return new UiLayout.Rect(-10000,-10000,0,0);
+    }
     public UiLayout.Rect backButton() {
+        if (slots != null) return rect(BACK);
         float size = UiTokens.ACTION_BUTTON_SIZE;
         UiLayout.Rect header = host.headerRect();
         float y = header.y() + (header.h() - size) / 2.0F;
@@ -106,6 +149,7 @@ public final class HeaderChrome {
 
     /** Adjacent action shares the chat filter's size, gap and vertical alignment. */
     public UiLayout.Rect adjacentButton() {
+        if (slots != null) return rect(FILTER);
         var back = backButton();
         return new UiLayout.Rect(back.right() + UiTokens.EDGE_CONTROL_INSET, back.y(), back.w(), back.h());
     }
@@ -143,7 +187,12 @@ public final class HeaderChrome {
     /** The shared fixed header for every navigation destination. */
     public void drawNavigationHeader(Canvas canvas, UiLayout.Rect header, NavPage nav, float mx, float my,
                                      Boolean online, ShellHeader.HeaderAction action, long nowMs) {
-        boolean showBack = !nav.isRoot();
+        arrange(header, nav.page());
+        boolean showBack = !nav.isRoot() && (slots == null || backButton().w() > 0);
+        if (slots != null && action != null) {
+            var r = adjacentButton();
+            action = r.w() == 0 ? null : new ShellHeader.HeaderAction(r, action.hover(), action.icon(), action.color());
+        }
         if (showBack) stepBackButtonHover(mx, my);
         long duration = Animations.ms(UiMotion.PAGE_NAV_MS);
         String title = shellTitleFor(nav);
@@ -155,7 +204,22 @@ public final class HeaderChrome {
         ShellHeader.renderNavigation(canvas, header, visible.text(), backLayer.value(), backButtonHover,
                 host.textPrimary(), visible.online(), actionLayer.value(), clockAt(nowMs),
                 titleLayer.opacity(), backLayer.opacity(), actionLayer.opacity(),
-                backFade.acceptsVisible(Boolean.TRUE) && showBack, actionFade.accepts(nav), visible.wrap());
+                backFade.acceptsVisible(Boolean.TRUE) && showBack, actionFade.accepts(nav), visible.wrap(),
+                slots == null || slots.isEmpty() ? null : slots.get(slots.size()-1).rect);
+        if (slots != null) for (var slot : slots) {
+            if (slot.button == BACK || slot.button == FILTER) continue;
+            var r = slot.rect;
+            boolean inside = r.contains(mx,my), down = slot.equals(pressed);
+            if (slot.button.feedback() == ComposerUi.Feedback.CUSTOM) {
+                ClickRipples.block(r);
+                ComposerUi.paint(slot.button.painter(), canvas, r.x(),r.y(),r.w(),r.h(),inside,down);
+                continue;
+            }
+            Motion motion = motions.computeIfAbsent(slot.id, ignored -> new Motion());
+            motion.hover = UiMotion.approach(motion.hover, inside ? 1F : 0F, host.frameDt(), UiMotion.HOVER_MS);
+            ShellHeader.drawIconButton(canvas, r, motion.hover, down, motion.scale, slot.button.icon(),
+                    host.textPrimary(), 1F, true, slot.button.painter(), inside);
+        }
     }
 
     public boolean isVisibleBackButtonHit(float mx, float my) {

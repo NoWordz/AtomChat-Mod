@@ -5,6 +5,14 @@ import io.github.humbleui.skija.Path;
 /** Hand-written settings glyphs on the shell's 20-unit grid. Render only through DrawPrimitives. */
 public final class SettingsGroupGlyphs {
     private SettingsGroupGlyphs() { }
+    public static final Path HISTORY = Path.makeFromSVGString(
+            "M3 4V9H8 M3 9C4 1 17 1 17 10C17 17 8 20 4 14 M10 6V10L13 12");
+    public static final Path PACKAGE = Path.makeFromSVGString(
+            "M3 6L10 2L17 6V14L10 18L3 14Z M3 6L10 10L17 6 M10 10V18 M6.5 4L13.5 8");
+    public static final Path CAPACITY = Path.makeFromSVGString(
+            "M3 12L5 4H15L17 12V16H3Z M3 12H17 M13 14H14");
+    public static final Path CLOUD = Path.makeFromSVGString(
+            "M6 16A4 4 0 0 1 5 8.13A5.2 5.2 0 0 1 15.3 9A3.5 3.5 0 0 1 14.5 16Z");
     public static final Path TRASH = Path.makeFromSVGString("M7 3H13 M3 5H17 M5 5L6 17H14L15 5 M8 8V14 M12 8V14");
     public static final Path BANNER = Path.makeFromSVGString(
             "M5 15A3 3 0 0 1 2 12V8A3 3 0 0 1 5 5H15A3 3 0 0 1 18 8V12A3 3 0 0 1 15 15H9 "

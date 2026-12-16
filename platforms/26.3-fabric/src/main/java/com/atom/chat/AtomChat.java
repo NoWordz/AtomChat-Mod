@@ -64,7 +64,7 @@ public class AtomChat implements ModInitializer {
             com.atom.chat.api.auth.AccountForms.expire();
         });
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
-            com.atom.chat.net.ServerHotReload.start(server, server::execute);
+            com.atom.chat.net.ServerHotReload.start(server, server::execute, server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT));
             com.atom.chat.net.CompanionMaintenance.onServerStarted();
         });
         ServerLifecycleEvents.SERVER_STOPPED.register(com.atom.chat.net.ServerHotReload::stop);

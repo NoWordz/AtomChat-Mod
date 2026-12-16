@@ -107,7 +107,7 @@ public final class ConfigScreenServer {
             deny(player, "conflict");
             return;
         }
-        ServerConfigValues values = payload.values().withExtras(AtomChatServerConfig.get().maxProfileTotalMb, AtomChatServerConfig.get().templates).sanitize();
+        ServerConfigValues values = payload.values().withServerExtras(AtomChatServerConfig.get()).sanitize();
         String error = values.validate();
         if (error != null) {
             deny(player, error);

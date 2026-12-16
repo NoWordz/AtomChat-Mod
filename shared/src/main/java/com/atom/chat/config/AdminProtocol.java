@@ -17,9 +17,10 @@ public final class AdminProtocol {
             this(version, values, fingerprint, assets, null);
         }
     }
-    public record Reply(String action,boolean ok,String error,Snapshot snapshot,AdminAsset asset,List<MessageTemplate> templates,String requestId) {
+    public record Reply(String action,boolean ok,String error,Snapshot snapshot,AdminAsset asset,List<MessageTemplate> templates,String requestId,List<String> history) {
+        public Reply(String action,boolean ok,String error,Snapshot snapshot,AdminAsset asset,List<MessageTemplate> templates,String requestId){this(action,ok,error,snapshot,asset,templates,requestId,null);}
         public Reply(String action,boolean ok,String error,Snapshot snapshot,AdminAsset asset,List<MessageTemplate> templates){this(action,ok,error,snapshot,asset,templates,null);}
-        public Reply correlate(String id){return new Reply(action,ok,error,snapshot,asset,templates,id);}
+        public Reply correlate(String id){return new Reply(action,ok,error,snapshot,asset,templates,id,history);}
     }
     public record Chunk(int id,int index,int count,String text) {}
     public static List<Chunk> chunks(String json) {

@@ -5,6 +5,34 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.List;
 
 class ServerConfigDraftTest {
+    @Test void historyOptionsAreIndependentAndSurviveAdminRoundTrip() {
+        var draft = new ServerConfigDraft(1, ServerConfigValues.of(new AtomChatServerConfig()));
+        assertFalse(draft.enabled("historySave"));
+        assertFalse(draft.enabled("historyDistribute"));
+        assertEquals("10000", draft.text("historyLimit"));
+        assertEquals("100", draft.text("historyCount"));
+        draft.toggle("historyDistribute");
+        assertFalse(draft.enabled("historySave"));
+        assertTrue(draft.enabled("historyDistribute"));
+        draft.text("historyCount", "0");
+        assertEquals(ServerConfigValues.ERR_RANGE, draft.validation());
+        draft.text("historyCount", "501");
+        assertEquals(ServerConfigValues.ERR_RANGE, draft.validation());
+        draft.text("historyCount", "500");
+        assertNull(draft.validation());
+        draft.text("historyCount", "37");
+        draft.text("historyLimit", "500");
+        assertTrue(draft.beginSave(100));
+        var sent = AdminProtocol.JSON.toJson(draft.values());
+        var received = AdminProtocol.JSON.fromJson(sent, ServerConfigValues.class).sanitize();
+        var saved = received.applyTo(new AtomChatServerConfig());
+        assertEquals(draft.values(), ServerConfigValues.of(saved));
+        draft.confirm(2, ServerConfigValues.of(saved));
+        assertTrue(draft.enabled("historyDistribute"));
+        assertEquals("37", draft.text("historyCount"));
+        assertEquals("500", draft.text("historyLimit"));
+        assertFalse(draft.dirty());
+    }
     private ServerConfigValues values(String name) {
         return new ServerConfigValues(true, true, 1024, 64, 64, 7, 1000, 20, 8, name, List.of("hello"));
     }

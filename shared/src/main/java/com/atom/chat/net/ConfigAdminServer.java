@@ -33,6 +33,7 @@ public final class ConfigAdminServer {
             var request=AdminProtocol.JSON.fromJson(text,AdminProtocol.Request.class);
             if(request==null||request.action()==null||request.requestId()==null||request.requestId().length()>64)return;
             current=request;
+            if ("history".equals(request.action())) { HistoryDelivery.request(id, request); return; }
             if(request.action().equals("hello")){TEMPLATE_PEERS.put(id,player);templates(player);return;}
             if(request.action().equals("templates_ack")||request.action().equals("templates_failed")){
                 if(TEMPLATE_PEERS.get(id)==player&&request.version()==ConfigRevision.get()){
@@ -136,6 +137,7 @@ public final class ConfigAdminServer {
 
     static void removeSession(UUID id) {
         SESSIONS.remove(id);
+        HistoryDelivery.forget(id);
         OUTGOING.remove(id);
         TEMPLATE_PEERS.remove(id);
         TEMPLATE_PENDING.remove(id);
@@ -158,10 +160,12 @@ public final class ConfigAdminServer {
     }
     public static void tick(Object server) {
         if(server==null)return;
+        ServerHotReload.updateHistory();
         for(var entry:new ArrayList<>(SESSIONS.entrySet())) {
             var player=Host.playerById(server,entry.getKey());
             if (player != entry.getValue().player()) { removeSession(entry.getKey()); continue; }
             entry.getValue().receiver().expire(System.currentTimeMillis());
+            HistoryDelivery.pump(entry.getKey(), OUTGOING);
             var queue=OUTGOING.get(entry.getKey());
             if(queue!=null)for(int i=0;i<8&&!queue.isEmpty();i++)ConfigAdminPayloads.sendPlayerChunk(player,queue.remove());
             if(queue!=null&&queue.isEmpty())OUTGOING.remove(entry.getKey());

@@ -111,6 +111,11 @@ class HostingNumberComponentTest {
         try (var surface = Surface.makeRasterN32Premul(640, 800)) {
             var canvas = surface.getCanvas();
             view.renderBody(canvas, layout, -1, -1, 16);
+            assertFalse(view.hostingBodyMounted());
+            var storage = layout.chipRect(2, 3);
+            view.click(storage.x()+storage.w()/2, storage.y()+storage.h()/2, 0);
+            view.release();
+            view.renderBody(canvas, layout, -1, -1, 16);
             assertTrue(view.hostingBodyMounted());
             boolean original = view.draft().enabled("hostingEnabled");
             float y = com.atom.chat.settings.SettingsGroupFrontend.contentTop(layout,

@@ -1,5 +1,7 @@
 package com.atom.chat.render;
 
+import com.atom.chat.api.ui.ComposerUi;
+
 
 import com.atom.chat.ui.TablerIcons;
 import com.atom.chat.ui.UiLayout;
@@ -188,10 +190,25 @@ public final class DrawPrimitives {
         boolean pressed = buttonPressed(id);
         boolean pressedHeld = pressedButtonHeld == id;
         buttonHover[id] = UiMotion.approach(buttonHover[id], hover ? 1.0F : 0.0F, frameDt, UiMotion.HOVER_MS);
+        // Active states take the accent colour: the emoji button while its
+        // panel is open (a toggle), any button for a moment after a press.
+        boolean activeTint = (id == 0 && host.toolPanelOpen()) || (id == 1 && host.emojiPanelOpen()) || (id == 3 && host.phrasePanelOpen())
+                || pressed;
+        Path icon = switch (id) {
+            case 0 -> ICON_TOOLS_PATH;
+            case 3 -> TablerIcons.BOLT;
+            default -> ICON_EMOJI_PATH;
+        };
+        paintKey(canvas, bx, by, frameDt, hover, pressed, pressedHeld, buttonHover[id], iconButtonScale[id],
+                icon, activeTint, null);
+    }
+
+    private void paintKey(Canvas canvas, float bx, float by, float frameDt, boolean hover, boolean pressed,
+                          boolean pressedHeld, float fade, PressScale scale, Path icon, boolean activeTint,
+                          ComposerUi.Painter painter) {
         // Same bounce spring as every other control; the spring keeps running
         // until it settles, so the release overshoot is drawn even after the
         // pointer is up.
-        PressScale scale = iconButtonScale[id];
         // The scaled shape is the ACTION_BUTTON_SIZE icon square itself.
         scale.update(hover, pressedHeld, frameDt, Animations.enabled(), UiTokens.ACTION_BUTTON_SIZE);
         canvas.save();
@@ -205,7 +222,7 @@ public final class DrawPrimitives {
         // and a hover draws an inset rounded wash in the accent. No standing
         // plate and no hairline - a plate would make the row read as three cards,
         // and the hairline was only there to separate that plate from the panel.
-        float hoverWash = buttonHover[id];
+        float hoverWash = fade;
         float pressedWash = pressed ? 1.0F : 0.0F;
         float wash = Math.max(hoverWash, pressedWash);
         if (wash > 0.01F) {
@@ -215,16 +232,9 @@ public final class DrawPrimitives {
                     UiTokens.ACTION_BUTTON_SIZE - inset * 2.0F,
                     UiTokens.radius(8, AtomChatAppearance.theme()), UiTokens.cardHover(wash, AtomChatAppearance.theme()));
         }
-        // Active states take the accent colour: the emoji button while its
-        // panel is open (a toggle), any button for a moment after a press.
-        boolean activeTint = (id == 0 && host.toolPanelOpen()) || (id == 1 && host.emojiPanelOpen()) || (id == 3 && host.phrasePanelOpen())
-                || pressed;
-        Path icon = switch (id) {
-            case 0 -> ICON_TOOLS_PATH;
-            case 3 -> TablerIcons.BOLT;
-            default -> ICON_EMOJI_PATH;
-        };
-        drawIcon(canvas, icon, bx, by, activeTint ? accent() : textPrimary());
+        if (painter != null) ComposerUi.paint(painter, canvas, bx, by, UiTokens.ACTION_BUTTON_SIZE,
+                UiTokens.ACTION_BUTTON_SIZE, hover, pressedHeld);
+        else drawIcon(canvas, icon, bx, by, activeTint ? accent() : textPrimary());
         canvas.restore();
     }
 
@@ -258,8 +268,38 @@ public final class DrawPrimitives {
         boolean pressed = buttonPressed(2);
         boolean pressedHeld = pressedButtonHeld == 2;
         buttonHover[2] = UiMotion.approach(buttonHover[2], hover ? 1.0F : 0.0F, frameDt, UiMotion.HOVER_MS);
+        paintCapsule(canvas, bx, by, width, height, frameDt, hover, pressed, pressedHeld,
+                buttonHover[2], iconButtonScale[2], ICON_SEND_PATH, null);
+    }
+
+    public static final class ButtonMotion {
+        private final PressScale scale = PressScale.bounce();
+        private float fade;
+    }
+
+    public void drawExtension(Canvas canvas, UiLayout.Rect r, ComposerUi.Button button, ButtonMotion motion,
+                              boolean hover, boolean pressed) {
+        if (button.feedback() == ComposerUi.Feedback.CUSTOM) {
+            com.atom.chat.ui.ClickRipples.block(r);
+            ComposerUi.paint(button.painter(), canvas, r.x(), r.y(), r.w(), r.h(), hover, pressed);
+            return;
+        }
+        boolean capsule = button.shape() == ComposerUi.ButtonShape.CAPSULE;
+        var theme = AtomChatAppearance.theme();
+        com.atom.chat.ui.ClickRipples.region(r.x(), r.y(), r.w(), r.h(), UiTokens.radius(8, theme),
+                capsule ? UiTokens.accentFill(theme) : UiTokens.cardFill(theme));
+        float dt = host.frameDt();
+        motion.fade = UiMotion.approach(motion.fade, hover ? 1F : 0F, dt, UiMotion.HOVER_MS);
+        if (capsule) paintCapsule(canvas, r.x(), r.y(), r.w(), r.h(), dt, hover, pressed, pressed,
+                motion.fade, motion.scale, button.icon(), button.painter());
+        else paintKey(canvas, r.x(), r.y(), dt, hover, pressed, pressed, motion.fade, motion.scale,
+                button.icon(), pressed, button.painter());
+    }
+
+    private void paintCapsule(Canvas canvas, float bx, float by, float width, float height, float frameDt,
+                              boolean hover, boolean pressed, boolean pressedHeld, float fade, PressScale scale,
+                              Path icon, ComposerUi.Painter painter) {
         // Same press/hover scale as the icon buttons and the bottom tab bar.
-        PressScale scale = iconButtonScale[2];
         // The scaled shape follows the current composer layout.
         scale.update(hover, pressedHeld, frameDt, Animations.enabled(), width);
         canvas.save();
@@ -272,17 +312,14 @@ public final class DrawPrimitives {
         HudShadow.drawPanel(canvas, bx, by, width, height,
                 buttonRadius, pressedHeld ? .40F : .75F);
         CornerGeometry.drawRoundedRect(canvas, bx, by, width, height, buttonRadius, accent());
-        float overlay = buttonHover[2] * 55.0F + (pressed ? 90.0F : 0.0F);
+        float overlay = fade * 55.0F + (pressed ? 90.0F : 0.0F);
         if (overlay > 0.5F) {
             CornerGeometry.drawRoundedRect(canvas, bx, by, width, height, buttonRadius,
                     Color.makeARGB((int) Math.min(160, overlay), 255, 255, 255));
         }
         ChromeMaterial.drawDetails(canvas, bx, by, width, height, buttonRadius, 1F);
-        // Icon ink derives from the solid accent fill it sits on (same language
-        // as the selected bottom tab), not from the panel's text colour: a pale
-        // accent capsule needs dark glyphs even on a dark panel.
-        drawIcon(canvas, ICON_SEND_PATH, bx, by, width, height,
-                UiTokens.onAccent(accent()));
+        if (painter != null) ComposerUi.paint(painter, canvas, bx, by, width, height, hover, pressedHeld);
+        else drawIcon(canvas, icon, bx, by, width, height, UiTokens.onAccent(accent()));
         canvas.restore();
     }
 
