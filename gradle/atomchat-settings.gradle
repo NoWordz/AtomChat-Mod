@@ -46,6 +46,8 @@ if (System.getProperty('os.name').startsWith('Windows')) {
         description = 'Replay the settings scenes and compare pixels, interactions and sounds with their baseline.'
         javaLauncher = launcher
         dependsOn sceneAgent
+        // Keep the timed scene process from competing with the test worker on hosted runners.
+        mustRunAfter tasks.named('test')
         classpath = sourceSets.test.runtimeClasspath
         mainClass = 'com.atom.chat.config.SettingsPixelRegression'
         args design.absolutePath, baseline.absolutePath, sceneAgent.get().archiveFile.get().asFile.absolutePath,

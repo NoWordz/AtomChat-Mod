@@ -349,6 +349,12 @@ if (!['off', 'capture', 'compare', 'determinism'].contains(goldenMode)) {
     throw new GradleException("atomchat.golden.mode 只能是 off / capture / compare / determinism，收到 ${goldenMode}")
 }
 tasks.named('test', Test).configure {
+    // NeoForge's test worker loads mod classes outside java.class.path.
+    def probeClasspath = sourceSets.test.runtimeClasspath.filter { f ->
+        f.isDirectory() || f.name.startsWith('skija-') || f.name.startsWith('types-') ||
+                f.name.startsWith('junit-') || f.name.startsWith('opentest4j-') || f.name.startsWith('apiguardian-')
+    }
+    jvmArgumentProviders.add({ ["-Datomchat.imageProbeClasspath=" + probeClasspath.asPath] } as CommandLineArgumentProvider)
     systemProperty 'atomchat.golden.mode', goldenMode
     // 目标名与仓库根由构建脚本给出：测试的工作目录**不一定是工程目录**
     // （NeoForge 的 ModDevGradle 把测试跑在 build/minecraft-junit 下），

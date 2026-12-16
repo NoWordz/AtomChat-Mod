@@ -29,6 +29,8 @@ public final class SettingsPixelRegression {
         var differences = SceneProcessCheck.run(List.of(java.toString(), "@" + launcher), capture, design,
                 baselines, Duration.ofSeconds(90));
         if (!differences.isEmpty()) {
+            Path log = capture.resolveSibling(capture.getFileName() + ".process.log");
+            if (Files.isRegularFile(log)) Files.copy(log, System.err);
             throw new AssertionError(String.join(System.lineSeparator(), differences));
         }
         System.out.println("Settings pixel regression passed: " + baselines.size() + " scenes (zero tolerance)");

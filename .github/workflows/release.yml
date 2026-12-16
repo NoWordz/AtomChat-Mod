@@ -138,7 +138,8 @@ jobs:
         env:
           PROJECT: ${{ matrix.project }}
           LIBGL_ALWAYS_SOFTWARE: "1"
-        run: xvfb-run -a python tools/frontend_contract_ci.py build "$PROJECT" "$RUNNER_TEMP/maven" --mode linux-verify
+        # Keep X11 alive between GLFW tests that terminate the last client.
+        run: xvfb-run -a -s '-screen 0 1280x1024x24 -noreset' python tools/frontend_contract_ci.py build "$PROJECT" "$RUNNER_TEMP/maven" --mode linux-verify
 
       - name: 构建并检验发布归档
         if: matrix.mode != 'linux-verify'

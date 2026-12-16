@@ -205,7 +205,20 @@ class ImageQualityTest {
     }
 
     @Test
-    void repeatedOversizedPreparationAvoidsNativeResizing() {
+    void repeatedOversizedPreparationAvoidsNativeResizing() throws Exception {
+        // Skija's global counter includes Cleaner calls from unrelated tests.
+        String classpath = System.getProperty("atomchat.imageProbeClasspath", System.getProperty("java.class.path"));
+        Process probe = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp", classpath, ImageQualityTest.class.getName()).redirectErrorStream(true).start();
+        try {
+            assertTrue(probe.waitFor(60, java.util.concurrent.TimeUnit.SECONDS), "image probe timed out");
+            assertEquals(0, probe.exitValue(), new String(probe.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+        } finally {
+            if (probe.isAlive()) probe.destroyForcibly();
+        }
+    }
+
+    public static void main(String[] args) {
         ImageQuality.release();
         for (int height : new int[]{3076, 5000}) {
             try (Surface surface = Surface.makeRasterN32Premul(3076, height);
