@@ -63,6 +63,14 @@ public final class PackNetServer implements Net.ServerSide, Host.ServerSide {
     }
 
     @Override
+    public boolean allowsLive(Object player) {return player instanceof ServerPlayerEntity sender && sender.getClientChatVisibility()==net.minecraft.network.message.ChatVisibility.FULL;}
+    public String displayName(Object player) {return player instanceof ServerPlayerEntity sender && sender.getDisplayName()!=null ? sender.getDisplayName().getString():playerName(player);}
+    public String team(Object player) {
+        if (!(player instanceof ServerPlayerEntity sender)) return null;
+        var team=sender.getScoreboardTeam();
+        return team==null ? null : team.getName();
+    }
+    @Override
     public UUID playerId(Object player) {
         return player instanceof ServerPlayerEntity sender ? sender.getUuid() : null;
     }

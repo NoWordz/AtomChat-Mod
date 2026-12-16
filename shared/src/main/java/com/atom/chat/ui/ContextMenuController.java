@@ -342,6 +342,8 @@ public final class ContextMenuController<M> {
                 hostRows.putIfAbsent(button.id(), new MenuRow(button.id(), -1, button, null));
             }
         }
+        if(forMode==ContextMenuMode.BUBBLE && target!=null && target.row() instanceof com.atom.chat.chat.ChatMessage row && row.liveBody()!=null)
+            return hostRows.values().stream().filter(item->item.id().equals(ContextMenuUi.builtIn("quote")) || item.id().equals(ContextMenuUi.builtIn("react"))).toList();
         var edits = ContextMenuUi.actions(ContextMenuUi.Scope.valueOf(forMode.name()));
         if (TutorialSandbox.active()) return List.copyOf(hostRows.values());
         if (forMode == ContextMenuMode.BUBBLE && target != null) {

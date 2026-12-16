@@ -33,6 +33,10 @@ public final class ComposerUi {
 
     /** The host's text operations for the active conversation, valid during an action. */
     public interface Context {
+        default String destination() { return null; }
+        default void start(ChatEditor editor) {}
+        default void warn(String title,String body,String remember,String confirm,java.util.function.Consumer<Boolean> accept) {}
+        default void notice(String key) {}
         String draft();
         void replaceDraft(String text);
         void insertText(String text);

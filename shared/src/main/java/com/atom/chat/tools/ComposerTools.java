@@ -21,6 +21,8 @@ import java.util.function.Consumer;
 /** Routes composer modes and the anchored tools popup; never replaces a conversation page. */
 public final class ComposerTools implements InputHandler {
     public interface Host extends ComposerSearch.Host {
+        default void temporary(com.atom.chat.api.ui.ChatEditor editor) {}
+        default void warning(String title,String body,String remember,String confirm,Consumer<Boolean> accept) {}
         UiLayout layout();
         float x(double x);
         float y(double y);
@@ -194,6 +196,17 @@ public final class ComposerTools implements InputHandler {
                     && Objects.equals(conversation, host.searchScope());
         }
 
+        public String destination() {
+            if(!current() || !(conversation instanceof com.atom.chat.nav.NavPage nav)) return null;
+            if(nav.page()==com.atom.chat.nav.AppPage.WORLD_CHAT) return "public";
+            if(nav.target()!=null && nav.target().uuid()!=null) return "private:"+nav.target().uuid();
+            return null;
+        }
+        public void notice(String key) { if(Thread.currentThread()==thread && host.chatVisible() && Objects.equals(conversation,host.searchScope())) host.feedback(key); }
+        public void start(com.atom.chat.api.ui.ChatEditor editor) { if(current()) host.temporary(editor); }
+        public void warn(String title,String body,String remember,String confirm,Consumer<Boolean> accept) {
+            if(current()) host.warning(title,body,remember,confirm,accept);
+        }
         public String draft() { return !submitted && current() ? search.draft() : ""; }
 
         public void replaceDraft(String text) {

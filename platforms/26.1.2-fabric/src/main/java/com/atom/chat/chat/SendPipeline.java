@@ -97,6 +97,13 @@ public final class SendPipeline {
      */
     public void sendMessage(String text) {
         String normalized = normalizeInput(text);
+        ChatMessage armed=host.replySlots().replyTarget();
+        if(armed!=null && armed.liveBody()!=null && armed.liveBody().scoped()) {
+            if(!normalized.isEmpty() && armed.liveBody().reply(normalized)) {
+                host.clearComposer();host.replySlots().disarm();syncReplySlot();host.focusComposer();host.stickToBottom();
+            }
+            return;
+        }
         if (normalized.isEmpty()) {
             return;
         }

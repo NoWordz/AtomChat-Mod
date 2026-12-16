@@ -35,6 +35,7 @@ public final class AdminProtocol {
         public void expire(long now){if(buffer!=null&&now>until)buffer=null;}
         public String offer(Chunk chunk,long now) {
             if(chunk.count()<1||chunk.count()>4096||chunk.text()==null||chunk.text().length()>8000)throw new IllegalArgumentException("bad_chunk");
+            if(chunk.count()==1 && chunk.index()==0)return chunk.text();
             if(chunk.index()==0){buffer=new StringBuilder();id=chunk.id();next=0;count=chunk.count();until=now+45_000;}
             if(buffer==null||now>until||id!=chunk.id()||count!=chunk.count()||chunk.index()!=next)throw new IllegalArgumentException("bad_chunk");
             if(buffer.length()+chunk.text().length()>24*1024*1024){buffer=null;throw new IllegalArgumentException("too_large");}

@@ -39,11 +39,13 @@ public final class MessageMerge {
 
     /** Whether {@code next} can be folded into the last stored message. */
     public static boolean canMerge(ChatMessage last, ChatMessage next) {
+        if((last!=null && last.liveBody()!=null) || (next!=null && next.liveBody()!=null)) return false;
         return Objects.equals(ReactionClient.key(last), ReactionClient.key(next)) && sameMessage(last, next);
     }
 
     /** The view can collapse separate delivery IDs while both rows have no distinct reaction to show. */
     public static boolean canMergeForDisplay(ChatMessage last, ChatMessage next) {
+        if((last!=null && last.liveBody()!=null) || (next!=null && next.liveBody()!=null)) return false;
         if (!sameMessage(last, next)) return false;
         var left = ReactionClient.key(last);
         var right = ReactionClient.key(next);

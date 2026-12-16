@@ -33,6 +33,11 @@ public final class ConfigAdminServer {
             var request=AdminProtocol.JSON.fromJson(text,AdminProtocol.Request.class);
             if(request==null||request.action()==null||request.requestId()==null||request.requestId().length()>64)return;
             current=request;
+            if ("live".equals(request.action())) {
+                String channel=request.requestId();
+                com.atom.chat.api.LiveChannel.receive(player,channel,request.name(),data->liveReply(player,channel,data));
+                return;
+            }
             if ("history".equals(request.action())) { HistoryDelivery.request(id, request); return; }
             if(request.action().equals("hello")){TEMPLATE_PEERS.put(id,player);templates(player);return;}
             if(request.action().equals("templates_ack")||request.action().equals("templates_failed")){
@@ -137,6 +142,7 @@ public final class ConfigAdminServer {
 
     static void removeSession(UUID id) {
         SESSIONS.remove(id);
+        com.atom.chat.api.LiveChannel.leave(id);
         HistoryDelivery.forget(id);
         OUTGOING.remove(id);
         TEMPLATE_PEERS.remove(id);
@@ -158,6 +164,10 @@ public final class ConfigAdminServer {
         if(queue.size()+chunks.size()<=limit)queue.addAll(chunks);
         else if(reply.action().equals("file"))reply(player,new AdminProtocol.Reply("file_error",false,"failed",null,null,null).correlate(reply.requestId()));
     }
+    private static void liveReply(Object player,String channel,String data) {
+        var response=new AdminProtocol.Reply("live",true,data,null,null,null,channel);
+        for(var chunk:AdminProtocol.chunks(AdminProtocol.JSON.toJson(response))) ConfigAdminPayloads.sendPlayerChunk(player,chunk);
+    }
     public static void tick(Object server) {
         if(server==null)return;
         ServerHotReload.updateHistory();
@@ -165,6 +175,7 @@ public final class ConfigAdminServer {
             var player=Host.playerById(server,entry.getKey());
             if (player != entry.getValue().player()) { removeSession(entry.getKey()); continue; }
             entry.getValue().receiver().expire(System.currentTimeMillis());
+            com.atom.chat.api.LiveChannel.tick(player,(channel,data)->liveReply(player,channel,data));
             HistoryDelivery.pump(entry.getKey(), OUTGOING);
             var queue=OUTGOING.get(entry.getKey());
             if(queue!=null)for(int i=0;i<8&&!queue.isEmpty();i++)ConfigAdminPayloads.sendPlayerChunk(player,queue.remove());

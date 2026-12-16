@@ -19,10 +19,12 @@ public final class HistorySnapshot {
             P partner = partners.get(p);
             List<T> messages = privateMessages.apply(partner);
             for (int i = messages.size() - 1; i >= 0 && selected.size() < MAX_ENTRIES; i--) {
-                selected.add(new Selected<>(partner, messages.get(i)));
+                if (messages.get(i) instanceof com.atom.chat.chat.ChatMessage row && row.liveBody()!=null) continue;
+            selected.add(new Selected<>(partner, messages.get(i)));
             }
         }
         for (int i = publicMessages.size() - 1; i >= 0 && selected.size() < MAX_ENTRIES; i--) {
+            if (publicMessages.get(i) instanceof com.atom.chat.chat.ChatMessage row && row.liveBody()!=null) continue;
             selected.add(new Selected<>(null, publicMessages.get(i)));
         }
         Collections.reverse(selected);

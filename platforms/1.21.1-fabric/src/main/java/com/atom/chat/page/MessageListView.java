@@ -1258,6 +1258,7 @@ public final class MessageListView {
         for (RichLine line : richLines) {
             maxLineWidth = Math.max(maxLineWidth, RichTextRenderer.width(font, line));
         }
+        if(msg.liveBody()!=null && msg.liveBody().customDraw()) maxLineWidth=msg.liveBody().width(SkiaFontRenderer.getHeight(font));
         float bubbleWidth;
         if (maxLineWidth + UiTokens.BUBBLE_PAD * 2.0F <= bubbleMaxWidth) {
             bubbleWidth = Math.min(bubbleMaxWidth, Math.max(UiTokens.BUBBLE_MIN_W, maxLineWidth + UiTokens.BUBBLE_PAD * 2.0F));
@@ -1311,7 +1312,9 @@ public final class MessageListView {
         // is reserved for the capsule family and the name band. A bubble fill and
         // its text colour are chosen as a pair by the theme author, so the shadow
         // adds no legibility the pair does not already intend.
-        RichTextRenderer.drawLines(canvas, font, richLines, bubbleX + UiTokens.BUBBLE_PAD, bubbleTop + bubbleHeight / 2.0F,
+        if(msg.liveBody()!=null && msg.liveBody().customDraw()) msg.liveBody().draw(canvas,bubbleX+UiTokens.BUBBLE_PAD,bubbleTop,
+                Math.max(1,bubbleWidth-2*UiTokens.BUBBLE_PAD),bubbleHeight,textColor);
+        else RichTextRenderer.drawLines(canvas, font, richLines, bubbleX + UiTokens.BUBBLE_PAD, bubbleTop + bubbleHeight / 2.0F,
                 lineHeight, textColor, clickableSpans, true, TextSurface.BUBBLE.shadowed());
         drawDuplicateBadge(canvas, msg, bubbleX, bubbleWidth, bubbleTop, bubbleHeight);
 

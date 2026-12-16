@@ -36,6 +36,9 @@ public final class Host {
 
     /** 服务端侧。 */
     public interface ServerSide {
+        default boolean allowsLive(Object player){return false;}
+        default String displayName(Object player){return playerName(player); }
+        default String team(Object player) { return null; }
         /**
          * 服务端玩家句柄的 UUID；传来的不是服务端玩家时返回 null。
          *
@@ -96,6 +99,9 @@ public final class Host {
         return requireClient().levelName();
     }
 
+    public static boolean allowsLive(Object player){return requireServer().allowsLive(player); }
+    public static String displayName(Object player){return requireServer().displayName(player); }
+    public static String team(Object player) { return requireServer().team(player); }
     public static UUID playerId(Object player) {
         return requireServer().playerId(player);
     }

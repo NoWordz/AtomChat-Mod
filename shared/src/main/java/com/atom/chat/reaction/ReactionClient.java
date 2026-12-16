@@ -58,7 +58,7 @@ public final class ReactionClient {
     private static final ThreadLocal<UUID> activeDelivery=new ThreadLocal<>();
 
     public static UUID key(ChatMessage row) {
-        return row==null || row.isSystem() ? null : KEYS.get(row.getId());
+        return row==null || row.isSystem() ? null : row.liveBody()!=null ? row.broadcastId() : KEYS.get(row.getId());
     }
 
     public static void bind(ChatMessage row) {
@@ -135,6 +135,7 @@ public final class ReactionClient {
     }
 
     public static void toggle(ChatMessage row,String emoji) {
+        if(row!=null && row.liveBody()!=null && ReactionEmoji.allowed(emoji)) { row.liveBody().react(emoji); return; }
         if(com.atom.chat.onboarding.TutorialSandbox.active()){com.atom.chat.onboarding.TutorialSandbox.action();return;}
         UUID k=key(row);
         if(k==null || !supported.getAsBoolean() || !ReactionEmoji.allowed(emoji)) return;

@@ -104,6 +104,13 @@ public final class ConfirmationDialog {
         open(title,message,cancel,confirm,action);dangerous=true;
     }
     /** Only an explicit button choice discards the draft. Escape and backdrop clicks keep it. */
+    public void openConsent(String title,String message,String remember,String confirm,java.util.function.Consumer<Boolean> accept,Runnable dismiss) {
+        boolean[] checked={false};
+        openDangerous(title,message,"[ ] "+remember,confirm,()->{ consentDismiss=null;accept.accept(checked[0]); });
+        consentDismiss=dismiss;
+        secondaryAction=()->{checked[0]=!checked[0];cancelLabel=(checked[0]?"[x] ":"[ ] ")+remember;};
+    }
+    private Runnable consentDismiss;
     public void openConflict(String title, String message, String reloadLabel, String overwriteLabel,
                              Runnable reload, Runnable overwrite) {
         openDangerous(title, message, reloadLabel, overwriteLabel, () -> {
@@ -113,6 +120,7 @@ public final class ConfirmationDialog {
         secondaryAction = reload;
     }
     private void secondary() {
+        if(consentDismiss!=null && state.active()){secondaryAction.run();return;}
         Runnable action = state.active() ? secondaryAction : null;
         cancel();
         if (action != null) action.run();
@@ -124,6 +132,7 @@ public final class ConfirmationDialog {
         state.key(258); // Watching is the primary tutorial action; destructive dialogs still focus Cancel.
     }
     public void cancel() {
+        if(consentDismiss!=null){var close=consentDismiss;consentDismiss=null;close.run();}
         secondaryAction = null;
         boolean run = tutorial && state.active();
         state.cancel();

@@ -53,4 +53,13 @@ public final class ChannelNetwork {
                             || config.hideBlockedMessages && BlockList.isBlocked(message.name()));
         });
     }
+    public static boolean allowsLive(java.util.UUID author,String name) {
+        var client=net.minecraft.client.MinecraftClient.getInstance();
+        var config=AtomChatConfig.get();
+        return client.player!=null && config.enabled && !(client.options.getChatVisibility().getValue() != ChatVisibility.FULL
+                            || !client.getChatRestriction().allowsChat(client.isInSingleplayer())
+                            || client.getSocialInteractionsManager().isPlayerBlocked(author)
+                            || client.getSocialInteractionsManager().isPlayerHidden(author)
+                            || config.hideBlockedMessages && BlockList.isBlocked(name));
+    }
 }

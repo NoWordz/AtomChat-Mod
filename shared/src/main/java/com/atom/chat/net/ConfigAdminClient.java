@@ -44,7 +44,10 @@ public final class ConfigAdminClient {
         if (subscription != null) enqueue.accept(subscription);
     }
 
+    private static boolean liveStarted;
     public static void onDisconnect(){
+        if(liveStarted) com.atom.chat.api.LiveChannel.stop();
+        liveStarted=false;
         joined = templatesSubscribed = requestedHistory = false;
         historyRequest = historyKey = null;
         publicAvatar.reset();
@@ -54,6 +57,16 @@ public final class ConfigAdminClient {
     }
     public static void tick(){
         if (!joined) return;
+        if (!liveStarted && ConfigAdminClientTransport.available()) {
+            liveStarted=true;
+            com.atom.chat.api.LiveChannel.start((key,data)->{
+                if(joined && ConfigAdminClientTransport.available()) {
+                    var request=new AdminProtocol.Request("live",0,null,null,null,data,key);
+                    AdminProtocol.chunks(AdminProtocol.JSON.toJson(request)).forEach(ConfigAdminClientTransport::sendChunk);
+                }
+            });
+        }
+        if(liveStarted) com.atom.chat.api.LiveChannel.clientTick();
         if (!requestedHistory && ConfigAdminClientTransport.available()) {
             historyKey = com.atom.chat.history.ChatHistory.currentKey();
             if (com.atom.chat.history.HistoryStore.isWorldSpecific(historyKey)) {
@@ -145,6 +158,10 @@ public final class ConfigAdminClient {
         try{
             String text=receiver.offer(chunk,System.currentTimeMillis());if(text==null)return;
             var reply=AdminProtocol.JSON.fromJson(text,AdminProtocol.Reply.class);if(reply==null)return;
+            if ("live".equals(reply.action())) {
+                if(joined && liveStarted) com.atom.chat.api.LiveChannel.deliver(reply.requestId(),reply.error());
+                return;
+            }
             if ("history".equals(reply.action())) {
                 if (!joined || historyRequest == null || !historyRequest.equals(reply.requestId())) return;
                 cancelHistory();

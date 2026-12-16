@@ -799,6 +799,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
 
     private final ChatEditor.Session editors = new ChatEditor.Session();
     private final ChatEditor.Host editorHost = new ChatEditor.Host() {
+        public int accent(){return AtomChatScreen.this.accent();}
         public String text() { return composer.text(); }
         public int caret() { return composer.caretIndex(); }
         public int anchor() { return input.highlightPos; }
@@ -816,7 +817,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         public void submit() { sendMessage(composer.text()); }
     };
     private ChatEditor activeEditor() {
-        if (!ChatEditor.FACTORIES.hasEdits()) return editors.current(null);
+        if (!editors.temporary() && !ChatEditor.FACTORIES.hasEdits()) return editors.current(null);
         return editors.current(!closing && !tutorial.active() && isWorldChatPage() && !isPrivateReadOnly()
                 && !composerTools.searching() && !quickPhrasePanel.isEditing() && input != null ? topNav() : null);
     }
@@ -1009,6 +1010,14 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         public void setComposerText(String text) { composer.setText(text); }
         public void moveComposerCaret(int caret) { composer.moveCaretTo(caret); }
         public void focusComposer() { composer.focus(); }
+        public void temporary(ChatEditor editor) { editors.begin(topNav(),editor); }
+        public void warning(String title,String body,String remember,String confirm,java.util.function.Consumer<Boolean> accept) {
+            var owner=topNav();
+            var dialog=settingsSectionPage.confirmation();
+            if(dialog.isActive()){editors.close();return;}
+            dialog.openConsent(tr(title),tr(body),tr(remember),tr(confirm),
+                rememberChoice->{if(!closing && owner.equals(topNav())) accept.accept(rememberChoice);else editors.close();},editors::close);
+        }
         public Object searchScope() { return topNav(); }
         public java.util.List<ChatMessage> searchMessages() { return messageWiring.messagesForNav(topNav()); }
         public boolean revealSearchMessage(ChatMessage message) {
@@ -3444,9 +3453,10 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         float clipBottom = bar.bottom() - UiTokens.INPUT_ROW_PAD;
         canvas.save();
         CornerGeometry.clip(canvas, textX, clipTop, layout.inputTextMaxWidth(), Math.max(0.0F, clipBottom - clipTop), 0.0F);
-        if (!readOnly && view.ownsField() && activeEditor() != null) {
+        var drawnEditor = !readOnly && view.ownsField() ? activeEditor() : null;
+        if (drawnEditor != null) {
             try {
-                activeEditor().draw(editorHost, canvas, new ChatEditor.Area(textX,clipTop,layout.inputTextMaxWidth(),Math.max(0,clipBottom-clipTop)));
+                drawnEditor.draw(editorHost, canvas, new ChatEditor.Area(textX,clipTop,layout.inputTextMaxWidth(),Math.max(0,clipBottom-clipTop)));
             } finally { canvas.restore(); }
         } else if (readOnly) {
             SkiaFontRenderer.drawText(canvas, inputFont, view.readOnlyHint(), textX,
@@ -4156,6 +4166,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
 
     /** Sends whatever the composer holds; the pipeline owns the whole order. */
     private void sendMessage(String text) {
+        if(editors.temporary()) return;
         if (!composerTools.searching()) sendPipeline.sendMessage(text);
     }
 
@@ -4571,6 +4582,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
     private final class ScreenEscInput implements InputHandler {
         @Override
         public boolean onKey(int keyCode, int scanCode, int modifiers) {
+            if (keyCode == 256 && editors.temporary()) { editors.close(); return true; }
             if (keyCode == 256) { // Esc: animated close
                 dismissSuggestor();
                 requestClose();
@@ -4958,6 +4970,11 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
                             playPointerSound();
                         });
             }
+            for(var liveHit:messageListView.hits()) {
+                var live=liveHit.message().liveBody();
+                if(live!=null && messageListView.bubbleContains(liveHit,mx,my))
+                    return screenClick("liveBody",liveHit.message().getId(),live::activate);
+            }
             ClickTarget reaction = messageListView.reactionClickTarget(mx, my, () -> {
                 dismissMessagePopups();
                 playPointerSound();
@@ -4967,7 +4984,10 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
                 return composerButton(2, "send", quickPhrasePanel.isEditing(), () -> {
                     dismissMessagePopups();
                     if (quickPhrasePanel.isEditing()) endPhraseEdit(true);
-                    else sendMessage(composer.text());
+                    else if(editors.temporary()) {
+                        var session=activeEditor();
+                        if(session!=null && editors.temporary()) session.send();
+                    } else sendMessage(composer.text());
                 });
             }
             if (messageListView.loadEarlierHitAt(mx, my)) {
@@ -5353,7 +5373,7 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
             if (composerTools.searching()) return false;
             var editor = activeEditor();
             if (editor != null) {
-                if (editorHost.focused()) editor.key(editorHost,keyCode,scanCode,modifiers);
+                if (editors.temporary() || editorHost.focused()) editor.key(editorHost,keyCode,scanCode,modifiers);
                 return true;
             }
             if (!isWorldChatPage()) {

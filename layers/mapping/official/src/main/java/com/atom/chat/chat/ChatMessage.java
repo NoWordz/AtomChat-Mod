@@ -7,6 +7,13 @@ import net.minecraft.network.chat.Component;
 import java.util.UUID;
 
 public class ChatMessage {
+    private com.atom.chat.api.ui.LiveBody liveBody;
+    public com.atom.chat.api.ui.LiveBody liveBody() { return liveBody; }
+    public static ChatMessage live(java.util.UUID id,java.util.UUID sender,String name,boolean own,String label,com.atom.chat.api.ui.LiveBody body) {
+        ChatMessage result=new ChatMessage(Component.literal(label),own,false,null,null,sender,name,name,label);
+        result.liveBody=body;
+        return result.withBroadcastId(id);
+    }
     private com.atom.chat.api.ui.EntityChat.Speaker entitySpeaker;
     public com.atom.chat.api.ui.EntityChat.Speaker entitySpeaker() { return entitySpeaker; }
     public ChatMessage withEntitySpeaker(com.atom.chat.api.ui.EntityChat.Speaker speaker) {

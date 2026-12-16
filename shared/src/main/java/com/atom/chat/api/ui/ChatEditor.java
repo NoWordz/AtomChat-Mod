@@ -8,6 +8,7 @@ import java.util.function.Supplier;
 public interface ChatEditor {
     UiContributions<Supplier<ChatEditor>> FACTORIES = new UiContributions<>();
     interface Host {
+        default int accent(){return 0xff508df0;}
         String text();
         int caret();
         int anchor();
@@ -25,13 +26,21 @@ public interface ChatEditor {
     /** Absolute virtual UI coordinates, or null for add-on managed IME. */
     default Area ime(Host host) { return null; }
     default void close() {}
+    default boolean finished() { return false; }
+    default void send() {}
 
     final class Session {
         private Supplier<ChatEditor> factory;
         private ChatEditor instance;
         private Object page;
         private boolean dragging;
+        public boolean temporary() { return instance!=null && factory==null; }
+        public void begin(Object owner, ChatEditor editor) { close(); page=owner; instance=editor; }
         public ChatEditor current(Object owner) {
+            if(temporary()) {
+                if(owner!=null && java.util.Objects.equals(owner,page) && !instance.finished()) return instance;
+                close();
+            }
             var entries = owner == null ? List.<UiContributions.Entry<Supplier<ChatEditor>>>of() : FACTORIES.resolve(List.of());
             var next = entries.isEmpty() ? null : entries.get(0).value();
             if (factory != next || !java.util.Objects.equals(page,owner)) {
