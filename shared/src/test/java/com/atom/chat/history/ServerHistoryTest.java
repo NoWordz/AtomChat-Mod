@@ -9,6 +9,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ServerHistoryTest {
     @TempDir Path world;
+    @Test void emptyServerFallbackOnlyAcceptsJoinAnnouncements() {
+        assertTrue(ServerHistory.joinEvent("multiplayer.player.joined"));
+        assertTrue(ServerHistory.joinEvent("multiplayer.player.joined.renamed"));
+        assertFalse(ServerHistory.joinEvent("multiplayer.player.left"));
+        assertFalse(ServerHistory.joinEvent("commands.message.display.incoming"));
+    }
     private HistoryStore.Entry line(String message) {
         return new HistoryStore.Entry(1234,false,null,false,true,null,null,null,null,null,message,
                 "{\"text\":\"" + message + "\",\"bold\":true}");

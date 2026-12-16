@@ -13,6 +13,18 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(PlayerList.class)
 public class ReactionSystemBroadcastMixin {
+    // Vanilla announces a join before adding the player. With no recipients the redirect below never runs.
+    @org.spongepowered.asm.mixin.injection.Inject(method="broadcastSystemMessage(Lnet/minecraft/network/chat/Component;Z)V", at=@At("HEAD"))
+    private void atomchat$firstJoin(Component original, boolean overlay, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        var players = (PlayerList) (Object) this;
+        if (overlay || !players.getPlayers().isEmpty()
+                || !(original.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents event)
+                || !com.atom.chat.history.ServerHistory.joinEvent(event.getKey())) return;
+        com.atom.chat.history.ServerHistory.capture(java.util.UUID.randomUUID(), () -> new com.atom.chat.history.HistoryStore.Entry(
+                System.currentTimeMillis(), false, null, false, true, null, null, null, null, null,
+                original.getString(), Component.Serializer.toJson(original)));
+    }
+
     @ModifyVariable(method="broadcastSystemMessage(Lnet/minecraft/network/chat/Component;Ljava/util/function/Function;Z)V",at=@At("HEAD"),argsOnly=true)
     private Function<ServerPlayer,Component> atomchat$broadcastId(Function<ServerPlayer,Component> original) {
         return new ReactionBroadcastFunction<>(original);

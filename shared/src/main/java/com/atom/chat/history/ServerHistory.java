@@ -32,9 +32,13 @@ public final class ServerHistory implements AutoCloseable {
             return new Row(UUID.fromString(obj.get("broadcastId").getAsString()),HistoryStore.fromLine(line));
         }
     }
+    public static boolean joinEvent(String key) {
+        return "multiplayer.player.joined".equals(key) || "multiplayer.player.joined.renamed".equals(key);
+    }
+
     public static boolean publicEvent(String key) {
         return key != null && (key.startsWith("death.attack.") || key.startsWith("death.fell.")
-                || key.equals("multiplayer.player.joined") || key.equals("multiplayer.player.joined.renamed")
+                || joinEvent(key)
                 || key.equals("multiplayer.player.left") || key.equals("chat.type.advancement.task")
                 || key.equals("chat.type.advancement.goal") || key.equals("chat.type.advancement.challenge"));
     }
