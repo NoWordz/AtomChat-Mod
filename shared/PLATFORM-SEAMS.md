@@ -13,7 +13,7 @@
 分组是编译期事实：甲组少一个类型，那个目标当场编不过。判据用简单名的词边界匹配
 （覆盖 import 全限定名与同包简单名两种写法），偏保守 —— 注释里的提及也算，宁可多列。
 
-当前：甲组 **583** 个，乙组 **402** 个。
+当前：甲组 **583** 个，乙组 **410** 个。
 
 ## 甲：共用代码引用了的（接缝）
 
@@ -168,6 +168,7 @@
 
 | 目标 | 类型 |
 |---|---|
+| 1.20.1-fabric | `com.atom.chat.AddonPanelScreen` |
 | 1.20.1-fabric | `com.atom.chat.mixin.AtomChatMixinPlugin` |
 | 1.20.1-fabric | `com.atom.chat.mixin.TrChatChannelPacketMixin` |
 | 1.20.1-fabric | `com.atom.chat.net.AccountFormClientTransport` |
@@ -198,6 +199,7 @@
 | 1.20.1-fabric | `com.atom.chat.net.DedicatedDebugConfigTest` |
 | 1.20.1-fabric | `com.atom.chat.net.PlayChannelTest` |
 | 1.20.1-fabric | `com.atom.chat.notification.NotificationHudEditorFramebufferTest` |
+| 1.20.1-forge | `com.atom.chat.AddonPanelScreen` |
 | 1.20.1-forge | `com.atom.chat.api.card.AtomChatCards` |
 | 1.20.1-forge | `com.atom.chat.channel.ChannelNetwork` |
 | 1.20.1-forge | `com.atom.chat.mixin.AtomChatMixinPlugin` |
@@ -243,6 +245,7 @@
 | 1.20.1-forge | `com.atom.chat.screen.NativeScreenRedactionTest` |
 | 1.20.1-forge | `com.atom.chat.testing.ForgeEventBusAgent` |
 | 1.20.1-forge | `com.atom.chat.testing.ForgeEventBusAgentProbe` |
+| 1.21.1-fabric | `com.atom.chat.AddonPanelScreen` |
 | 1.21.1-fabric | `com.atom.chat.api.card.AtomChatCards` |
 | 1.21.1-fabric | `com.atom.chat.channel.ChannelNetwork` |
 | 1.21.1-fabric | `com.atom.chat.compat.FabricAtomLibVersion` |
@@ -299,6 +302,7 @@
 | 1.21.1-fabric | `com.atom.chat.ui.QuickPhrasePanelHitZoneTest` |
 | 1.21.1-fabric | `net.minecraft.client.gui.screen.AtomChatScreenMessageLookupTest` |
 | 1.21.1-fabric | `net.minecraft.client.gui.screen.NativeScreenRedactionTest` |
+| 1.21.1-neoforge | `com.atom.chat.AddonPanelScreen` |
 | 1.21.1-neoforge | `com.atom.chat.api.card.AtomChatCards` |
 | 1.21.1-neoforge | `com.atom.chat.channel.ChannelNetwork` |
 | 1.21.1-neoforge | `com.atom.chat.mixin.AtomChatMixinPlugin` |
@@ -365,6 +369,7 @@
 | 1.21.11-fabric | `com.atom.chat.net.ReactionPayloads` |
 | 1.21.11-fabric | `com.atom.chat.net.TestPayloads` |
 | 1.21.11-fabric | `com.atom.chat.platform.FabricPlatform` |
+| 1.21.11-fabric | `com.atom.chat.AddonPanelScreen` |
 | 1.21.11-fabric | `com.atom.chat.channel.ChannelNetwork` |
 | 1.21.11-fabric | `com.atom.chat.compat.FabricAtomLibVersion` |
 | 1.21.11-fabric | `com.atom.chat.mixin.AtomChatMixinPlugin` |
@@ -394,6 +399,7 @@
 | 1.21.11-fabric | `com.atom.chat.screen.CompletionVersionPolicy` |
 | 1.21.11-fabric | `com.atom.chat.chat.SenderAvatarPresentationTest` |
 | 1.21.11-fabric | `com.atom.chat.net.SignedShareTest` |
+| 26.1.2-fabric | `com.atom.chat.AddonPanelScreen` |
 | 26.1.2-fabric | `com.atom.chat.api.card.AtomChatCards` |
 | 26.1.2-fabric | `com.atom.chat.channel.ChannelNetwork` |
 | 26.1.2-fabric | `com.atom.chat.compat.FabricAtomLibVersion` |
@@ -448,6 +454,7 @@
 | 26.1.2-fabric | `com.atom.chat.screen.CompletionVersionPolicy` |
 | 26.1.2-fabric | `com.atom.chat.chat.SenderAvatarPresentationTest` |
 | 26.1.2-fabric | `com.atom.chat.net.SignedShareTest` |
+| 26.2-fabric | `com.atom.chat.AddonPanelScreen` |
 | 26.2-fabric | `com.atom.chat.api.card.AtomChatCards` |
 | 26.2-fabric | `com.atom.chat.channel.ChannelNetwork` |
 | 26.2-fabric | `com.atom.chat.compat.FabricAtomLibVersion` |
@@ -508,6 +515,7 @@
 | 26.2-fabric | `com.atom.chat.compat.IMBlockerCompatTest` |
 | 26.2-fabric | `com.atom.chat.net.SignedShareTest` |
 | 26.2-fabric | `com.atom.chat.render.ChatHudRetainedStampTest` |
+| 26.3-fabric | `com.atom.chat.AddonPanelScreen` |
 | 26.3-fabric | `com.atom.chat.api.card.AtomChatCards` |
 | 26.3-fabric | `com.atom.chat.channel.ChannelNetwork` |
 | 26.3-fabric | `com.atom.chat.compat.FabricAtomLibVersion` |
