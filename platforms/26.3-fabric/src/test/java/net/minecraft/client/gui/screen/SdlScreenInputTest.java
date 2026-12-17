@@ -2,6 +2,7 @@ package net.minecraft.client.gui.screen;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.input.KeyEvent;
+import org.lwjgl.sdl.SDLKeycode;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
