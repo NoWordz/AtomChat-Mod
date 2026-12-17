@@ -23,6 +23,8 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
 import net.fabricmc.loader.api.Version;
+import org.lwjgl.sdl.SDLKeyboard;
+import org.lwjgl.sdl.SDLVideo;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.screen.AtomChatScreen;
 import net.minecraft.client.gui.screen.AtomChatScreen.AtomChatOpenMode;
@@ -63,7 +65,6 @@ public class AtomChatClient implements ClientModInitializer {
             com.atom.chat.diagnostics.FirstOpenBudget.setPrewarmGl(System.nanoTime() - started);
         }
     }
-
     /** Current backlog text + reaction emoji, for the emoji prewarm scanner. */
     private static java.util.List<String> firstOpenWarmupTexts() {
         java.util.List<String> messages = new java.util.ArrayList<>();
@@ -226,9 +227,11 @@ public class AtomChatClient implements ClientModInitializer {
             // closed is already gone if you open the panel later than that.
             NotificationBanner.INSTANCE.tick();
             String shortcutPage = com.atom.chat.api.ui.NavigationUi.pollShortcut(
-                    code -> org.lwjgl.glfw.GLFW.glfwGetKey(client.getWindow().handle(), code) == org.lwjgl.glfw.GLFW.GLFW_PRESS,
-                    client.gui.screen() == null && client.player != null && org.lwjgl.glfw.GLFW.glfwGetWindowAttrib(
-                            client.getWindow().handle(), org.lwjgl.glfw.GLFW.GLFW_FOCUSED) != 0);
+                    code -> sdlKeyDown(client.getWindow().handle(),
+                            net.minecraft.client.gui.screen.SdlScreenInput.sdlKeycode(code)),
+                    client.gui.screen() == null && client.player != null
+                            && (SDLVideo.SDL_GetWindowFlags(client.getWindow().handle())
+                            & SDLVideo.SDL_WINDOW_INPUT_FOCUS) != 0);
             boolean shortcutPending = shortcutPage != null;
             while (shortcutPending || OPEN_ATOMCHAT_KEY.consumeClick()) {
                 shortcutPending = false;
@@ -250,8 +253,18 @@ public class AtomChatClient implements ClientModInitializer {
                 }
                     client.gui.setScreen(new AtomChatScreen("", AtomChatOpenMode.RESTORE).withSettingsPage(shortcutPage));
                 }
+
             }
             com.atom.chat.diagnostics.ClientWorkBudget.get().endTick(workStart);
         });
+    }
+
+    private static boolean sdlKeyDown(long window, int sdlKeycode) {
+        if ((SDLVideo.SDL_GetWindowFlags(window) & SDLVideo.SDL_WINDOW_INPUT_FOCUS) == 0) {
+            return false;
+        }
+        int scancode = SDLKeyboard.SDL_GetScancodeFromKey(sdlKeycode, null);
+        var keyboard = SDLKeyboard.SDL_GetKeyboardState();
+        return scancode > 0 && keyboard != null && scancode < keyboard.limit() && keyboard.get(scancode) != 0;
     }
 }

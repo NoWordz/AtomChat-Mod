@@ -58,6 +58,38 @@ public final class SdlScreenInput {
         };
     }
 
+    public static int sdlKeycode(int key) {
+        return switch (key) {
+            case InputConstants.KEY_A -> SDLKeycode.SDLK_A;
+            case InputConstants.KEY_B -> SDLKeycode.SDLK_B;
+            case InputConstants.KEY_C -> SDLKeycode.SDLK_C;
+            case InputConstants.KEY_D -> SDLKeycode.SDLK_D;
+            case InputConstants.KEY_E -> SDLKeycode.SDLK_E;
+            case InputConstants.KEY_F -> SDLKeycode.SDLK_F;
+            case InputConstants.KEY_G -> SDLKeycode.SDLK_G;
+            case InputConstants.KEY_H -> SDLKeycode.SDLK_H;
+            case InputConstants.KEY_I -> SDLKeycode.SDLK_I;
+            case InputConstants.KEY_J -> SDLKeycode.SDLK_J;
+            case InputConstants.KEY_K -> SDLKeycode.SDLK_K;
+            case InputConstants.KEY_L -> SDLKeycode.SDLK_L;
+            case InputConstants.KEY_M -> SDLKeycode.SDLK_M;
+            case InputConstants.KEY_N -> SDLKeycode.SDLK_N;
+            case InputConstants.KEY_O -> SDLKeycode.SDLK_O;
+            case InputConstants.KEY_P -> SDLKeycode.SDLK_P;
+            case InputConstants.KEY_Q -> SDLKeycode.SDLK_Q;
+            case InputConstants.KEY_R -> SDLKeycode.SDLK_R;
+            case InputConstants.KEY_S -> SDLKeycode.SDLK_S;
+            case InputConstants.KEY_T -> SDLKeycode.SDLK_T;
+            case InputConstants.KEY_U -> SDLKeycode.SDLK_U;
+            case InputConstants.KEY_V -> SDLKeycode.SDLK_V;
+            case InputConstants.KEY_W -> SDLKeycode.SDLK_W;
+            case InputConstants.KEY_X -> SDLKeycode.SDLK_X;
+            case InputConstants.KEY_Y -> SDLKeycode.SDLK_Y;
+            case InputConstants.KEY_Z -> SDLKeycode.SDLK_Z;
+            default -> SDLKeycode.SDLK_UNKNOWN;
+        };
+    }
+
     public static int modifiers(KeyEvent event) {
         return (event.hasShiftDown() ? 1 : 0)
                 | (event.hasControlDownWithQuirk() && !event.hasAltDown() ? 2 : 0)

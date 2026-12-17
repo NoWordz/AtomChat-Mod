@@ -39,4 +39,11 @@ class SdlScreenInputTest {
             assertEquals(button, SdlScreenInput.nativeButton(SdlScreenInput.pointerButton(button)));
         }
     }
+
+    @Test
+    void mapsVanillaShortcutKeysToSdlKeycodes() {
+        assertEquals(SDLKeycode.SDLK_A, SdlScreenInput.sdlKeycode(InputConstants.KEY_A));
+        assertEquals(SDLKeycode.SDLK_Y, SdlScreenInput.sdlKeycode(InputConstants.KEY_Y));
+        assertEquals(SDLKeycode.SDLK_UNKNOWN, SdlScreenInput.sdlKeycode(InputConstants.KEY_F1));
+    }
 }
