@@ -143,6 +143,11 @@ public class AtomChatClient {
 
     private static void registerKeyMappings(RegisterKeyMappingsEvent event) {
         event.register(OPEN_ATOMCHAT_KEY);
+        com.atom.chat.api.ui.NavigationUi.panelKeyRegistrar((name, code) -> {
+            var binding = new KeyMapping(name, InputConstants.Type.KEYSYM, code, "key.atomchat.category");
+            event.register(binding);
+            return binding::consumeClick;
+        });
     }
 
     private static void registerReloadListener(RegisterClientReloadListenersEvent event) {
@@ -248,7 +253,9 @@ public class AtomChatClient {
                 code -> org.lwjgl.glfw.GLFW.glfwGetKey(client.getWindow().getWindow(), code) == org.lwjgl.glfw.GLFW.GLFW_PRESS,
                 client.screen == null && client.player != null && org.lwjgl.glfw.GLFW.glfwGetWindowAttrib(
                         client.getWindow().getWindow(), org.lwjgl.glfw.GLFW.GLFW_FOCUSED) != 0);
-        boolean shortcutPending = shortcutPage != null;
+        var panel = com.atom.chat.api.ui.NavigationUi.createPanel(shortcutPage);
+        if (panel != null) client.setScreen(new AddonPanelScreen(panel));
+        boolean shortcutPending = panel == null && shortcutPage != null;
         while (shortcutPending || OPEN_ATOMCHAT_KEY.consumeClick()) {
             shortcutPending = false;
             if (client.screen == null && com.atom.lib.NativePreparation.status().state()

@@ -32,9 +32,10 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import org.lwjgl.glfw.GLFW;
 
 public class AtomChatClient implements ClientModInitializer {
+    private static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("atomchat", "category"));
     public static final KeyMapping OPEN_ATOMCHAT_KEY = KeyMappingHelper.registerKeyMapping(
             new KeyMapping("key.atomchat.open", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Y,
-                    KeyMapping.Category.register(Identifier.fromNamespaceAndPath("atomchat", "category"))));
+                    CATEGORY));
 
     /** Render-thread, once per process: create the Skija bridge/surface and blur textures. */
     private static void warmupGl(net.minecraft.client.Minecraft client, boolean blurEnabled) {
@@ -81,6 +82,11 @@ public class AtomChatClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        com.atom.chat.api.ui.NavigationUi.panelKeyRegistrar((name, code) -> {
+            var binding = new KeyMapping(name, InputConstants.Type.KEYSYM, code, CATEGORY);
+            KeyMappingHelper.registerKeyMapping(binding);
+            return binding::consumeClick;
+        });
         var atomLib = net.fabricmc.loader.api.FabricLoader.getInstance()
                 .getModContainer("atomlib").map(mod -> mod.getMetadata().getVersion()).orElse(null);
         if (atomLib != null) FabricAtomLibVersion.requireCompatible(atomLib, AtomLibDependencyCheck.fabricRange());
@@ -230,7 +236,9 @@ public class AtomChatClient implements ClientModInitializer {
                     code -> org.lwjgl.glfw.GLFW.glfwGetKey(client.getWindow().handle(), code) == org.lwjgl.glfw.GLFW.GLFW_PRESS,
                     client.gui.screen() == null && client.player != null && org.lwjgl.glfw.GLFW.glfwGetWindowAttrib(
                             client.getWindow().handle(), org.lwjgl.glfw.GLFW.GLFW_FOCUSED) != 0);
-            boolean shortcutPending = shortcutPage != null;
+            var panel = com.atom.chat.api.ui.NavigationUi.createPanel(shortcutPage);
+            if (panel != null) client.gui.setScreen(new AddonPanelScreen(panel));
+            boolean shortcutPending = panel == null && shortcutPage != null;
             while (shortcutPending || OPEN_ATOMCHAT_KEY.consumeClick()) {
                 shortcutPending = false;
                 if (client.gui.screen() == null && com.atom.lib.NativePreparation.status().state()

@@ -1,0 +1,49 @@
+package com.atom.chat;
+
+import com.atom.chat.api.ui.NavigationUi;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.text.Text;
+import java.util.ArrayList;
+import java.util.List;
+
+final class AddonPanelScreen extends Screen {
+    private final NavigationUi.Panel panel;
+    private final List<Runnable> updates = new ArrayList<>();
+
+    AddonPanelScreen(NavigationUi.Panel panel) {
+        super(Text.translatable(panel.title()));
+        this.panel = panel;
+    }
+
+    private static Text label(String value) {
+        int split = value.indexOf('|');
+        if (split < 0) return Text.literal(value);
+        return Text.translatable(value.substring(0, split)).append(value.substring(split + 1));
+    }
+
+    @Override protected void init() {
+        updates.clear();
+        var controls = panel.controls();
+        int rows = controls.stream().mapToInt(NavigationUi.Control::row).max().orElse(0) + 1;
+        int w = Math.min(300, width - 16);
+        int step = Math.min(25, height / rows);
+        for (var control : controls) {
+            int cell = w / control.columns();
+            int x = (width - w) / 2 + cell * control.column();
+            int y = (height - step * rows) / 2 + step * control.row();
+            var button = ButtonWidget.builder(label(control.label().get()), b -> {
+                if (control.click() != null) control.click().run();
+            }).dimensions(x + 2, y, cell - 4, Math.min(20, step - 2)).build();
+            button.active = control.click() != null;
+            addDrawableChild(button);
+            updates.add(() -> {
+                var label = label(control.label().get());
+                if (!label.equals(button.getMessage())) button.setMessage(label);
+            });
+        }
+    }
+
+    @Override public void tick() { updates.forEach(Runnable::run); }
+    @Override public void removed() { panel.close(); }
+}

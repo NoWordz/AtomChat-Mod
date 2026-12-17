@@ -615,6 +615,35 @@ public final class NotificationBanner {
      * takes its own explicit colour and only colourless runs take
      * {@code fallbackColor}.
      */
+    static void drawBodyRow(Canvas canvas, Font font, ChatMessage message, RichText content,
+                            float x, float center, float width, int color) {
+        var live = message == null ? null : message.liveBody();
+        String label = live == null ? null : live.bannerLabel();
+        if (label == null || label.isEmpty()) {
+            drawRichRow(canvas, font, bodyRich(content), x, center, width, color);
+            return;
+        }
+        float h = SkiaFontRenderer.getHeight(font);
+        RichText tag = RichText.literal(label);
+        float start = RichTextRenderer.width(font, RichTextRenderer.wrapFor(tag, font, Float.MAX_VALUE).get(0)) + h * .25F;
+        drawRichRow(canvas, font, tag, x, center, width, 0xFF3195EF);
+        if (start >= width) return;
+        float wave = live.width(h);
+        boolean clipped = start + wave > width;
+        float end = clipped ? width - h : width;
+        int save = canvas.save();
+        try {
+            if (end > start) {
+                canvas.clipRect(Rect.makeXYWH(x + start, center - h / 2, end - start, h));
+                live.drawBanner(canvas, x + start, center - h / 2, wave, h, color);
+            }
+        } finally {
+            canvas.restoreToCount(save);
+        }
+        if (clipped) drawRichRow(canvas, font, RichText.literal("\u2026"), x + Math.max(start, end),
+                center, Math.min(h, width - start), color);
+    }
+
     private static void drawRichRow(Canvas canvas, Font font, RichText text,
                                     float x, float centerY, float maxWidth, int fallbackColor) {
         RichText clipped = truncateRich(font, text, maxWidth);
@@ -727,8 +756,8 @@ public final class NotificationBanner {
                 // the text it kept.
                 drawRichRow(canvas, titleFont, titleRich(b.type(), b.sender()),
                         textX, rows.title(), textW, UiTokens.onFloatSurface(fill));
-                drawRichRow(canvas, bodyFont, bodyRich(b.content()),
-                        textX, rows.body(), textW, UiTokens.onFloatSurfaceSecondary(fill));
+                drawBodyRow(canvas, bodyFont, b.message(), b.content(), textX, rows.body(), textW,
+                        UiTokens.onFloatSurfaceSecondary(fill));
 
                 // The whole control scales: fill, wash and glyph travel together.
                 // begin() keeps its save even at scale 1, so the restore below is

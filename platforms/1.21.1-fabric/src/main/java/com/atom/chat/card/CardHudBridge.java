@@ -15,13 +15,23 @@ public final class CardHudBridge {
     private CardHudBridge() {
     }
 
+    public static String translate(String key) {
+        return Text.translatable(key).getString();
+    }
+
+    public static void queueLive(ChatMessage message) {
+        queueCardInHud(MinecraftClient.getInstance(), message);
+    }
+
     /** Queues an already-stored card message into the vanilla chat HUD pipeline. */
     public static void queueCardInHud(MinecraftClient client, ChatMessage cardMessage) {
         if (client == null || client.inGameHud == null || client.inGameHud.getChatHud() == null || cardMessage == null) {
             return;
         }
         Text line = cardMessage.getComponent();
-        if (line == null) {
+        if (cardMessage.liveBody() != null) {
+            line = Text.literal(cardMessage.getSenderName() + ": " + cardMessage.getContentText());
+        } else if (line == null) {
             line = Text.literal(cardMessage.getContentText());
         }
         staged = cardMessage;

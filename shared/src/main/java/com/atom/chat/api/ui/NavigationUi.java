@@ -41,15 +41,67 @@ public final class NavigationUi {
         SHORTCUT_DOWN.put(shortcut.id(), false);
     }
 
+    /** Standalone vanilla controls, separate from navigation and settings pages. */
+    public interface Panel extends AutoCloseable {
+        String title();
+        List<Control> controls();
+        @Override void close();
+    }
+    public record Control(int row, int column, int columns, Supplier<String> label, Runnable click) {}
+    private static final Map<String, Supplier<Panel>> PANELS = new ConcurrentHashMap<>();
+
+    @FunctionalInterface
+    public interface PanelKeyRegistrar {
+        /** Return a supplier that consumes one queued Minecraft key press. */
+        BooleanSupplier register(String translationKey, int defaultKey);
+    }
+    private static final Map<String, BooleanSupplier> PANEL_KEYS = new ConcurrentHashMap<>();
+    private static PanelKeyRegistrar registrar;
+
+    // Fabric entry points can run in either order. FML supplies its event after construction.
+    public static synchronized void panelKeyRegistrar(PanelKeyRegistrar keys) {
+        registrar = Objects.requireNonNull(keys);
+        for (Shortcut shortcut : SHORTCUTS) {
+            if (PANELS.containsKey(shortcut.id())) bindPanel(shortcut);
+        }
+    }
+
+    private static void bindPanel(Shortcut shortcut) {
+        String key = "key." + shortcut.id().replace(':', '.');
+        PANEL_KEYS.put(shortcut.id(), registrar.register(key, shortcut.keyCode()));
+    }
+
+    public static synchronized void registerPanel(String id, int key, Supplier<Panel> create) {
+        Objects.requireNonNull(create);
+        Shortcut shortcut = new Shortcut(id, id, key);
+        registerShortcut(shortcut);
+        PANELS.put(id, create);
+        if (registrar != null) bindPanel(shortcut);
+    }
+
+    public static Panel createPanel(String id) {
+        Supplier<Panel> create = id == null ? null : PANELS.get(id);
+        return create == null ? null : create.get();
+    }
+
     /** Track held keys even in text fields, but dispatch only during gameplay. */
     public static String pollShortcut(java.util.function.IntPredicate keyDown, boolean gameplay) {
         String pageId = null;
         for (Shortcut shortcut : SHORTCUTS) {
-            boolean down = keyDown.test(shortcut.keyCode());
-            boolean held = Boolean.TRUE.equals(SHORTCUT_DOWN.put(shortcut.id(), down));
-            if (!gameplay || held || !down || pageId != null) continue;
+            BooleanSupplier binding = PANEL_KEYS.get(shortcut.id());
+            boolean pressed;
+            if (binding != null) {
+                // Drain repeats and clicks made outside gameplay, including taps shorter than a tick.
+                pressed = binding.getAsBoolean();
+                if (pressed) while (binding.getAsBoolean()) { /* coalesce */ }
+            } else {
+                boolean down = keyDown.test(shortcut.keyCode());
+                boolean held = Boolean.TRUE.equals(SHORTCUT_DOWN.put(shortcut.id(), down));
+                pressed = down && !held;
+            }
+            if (!gameplay || !pressed || pageId != null) continue;
             try {
-                if (shortcut.available().getAsBoolean() && page(shortcut.pageId()) != null)
+                if (shortcut.available().getAsBoolean() && (PANELS.containsKey(shortcut.pageId()) || page(shortcut.pageId()) != null))
                     pageId = shortcut.pageId();
             } catch (RuntimeException | LinkageError failure) {
                 System.getLogger(NavigationUi.class.getName()).log(System.Logger.Level.WARNING,

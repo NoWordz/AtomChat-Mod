@@ -69,6 +69,14 @@ class HistoryRetentionComponentTest {
                 historyChip++;
             }
             history.selectChip(SettingsSection.CHAT, historyChip);
+            var originalFolds = history.tutorialFolds();
+            for (String group : java.util.List.of("storage", "cleanup")) {
+                String id = "label:atomchat.settings.group.history." + group;
+                history.restoreTutorialFolds(new SettingsSectionPage.TutorialFolds(
+                        java.util.Set.of(id), java.util.Map.of(id, 0F)));
+                assertNotNull(history.historyFields());
+            }
+            history.restoreTutorialFolds(originalFolds);
             var actions = new ArrayList<String>();
             history.setActionHandler(actions::add);
             var sounds = new ArrayList<UiSoundIntent>();

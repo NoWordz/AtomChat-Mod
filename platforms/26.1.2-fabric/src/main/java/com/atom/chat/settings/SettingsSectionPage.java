@@ -3928,12 +3928,10 @@ public final class SettingsSectionPage {
     /** Binds the real settings data and the existing confirmation route for the history tab. */
     public HistoryFieldsPage historyFields() {
         if (!historyTabSelected()) throw new IllegalStateException("History settings tab is not selected");
-        List<Row> rows = historyRows();
-        Row toggle = rows.stream().filter(row -> row.kind() == RowKind.SWITCH).findFirst().orElseThrow();
-        Row retention = rows.stream().filter(row -> row.slider() != null && isInlineNumberSlider(row.slider().id()))
-                .findFirst().orElseThrow();
-        Row cleanup = rows.stream().filter(row -> ACTION_HISTORY_CLEAR.equals(row.actionId())).findFirst().orElseThrow();
-        SettingsItem item = toggle.item();
+        // Read history values from their sources even when their group is collapsed.
+        SettingsItem item = SettingsCatalog.historySwitch();
+        SettingsSlider slider = SettingsCatalog.historyRetention();
+        SettingsItem cleanup = historyClearItem();
         var enabled = new StrictPage.Content(Map.of(
                 "title", new StrictPage.Text(tr(item.titleKey())),
                 "description", new StrictPage.Text(tr(item.available() ? item.subtitleKey() : item.subtitleKey() + ".unavailable")),
@@ -3942,16 +3940,15 @@ public final class SettingsSectionPage {
                     item.set(next);
                     return true;
                 })), item.available());
-        SettingsSlider slider = retention.slider();
         var days = HistoryFieldsPage.days(tr(slider.titleKey()), tr("atomchat.settings.chat.history.retention.desc"),
                 tr("atomchat.admin.days"), new StrictPage.NumberInput(Math.round(slider.value()), next -> {
                     if (!historyTabSelected()) return false;
                     slider.set((float) next);
                     return true;
                 }));
-        ActionCopy copy = historyCleanupCopy(cleanup.item());
+        ActionCopy copy = historyCleanupCopy(cleanup);
         return new HistoryFieldsPage(enabled, days, HistoryFieldsPage.cleanup(copy.title(), copy.subtitle(),
-                copy.verb(), copy.available(), new StrictPage.Action(() -> confirmHistoryClear(cleanup.item()))));
+                copy.verb(), copy.available(), new StrictPage.Action(() -> confirmHistoryClear(cleanup))));
     }
 
     /** Shell callback for action cards; the screen owns the file picker. */

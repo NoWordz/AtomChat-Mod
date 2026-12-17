@@ -79,6 +79,11 @@ public class AtomChatClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        com.atom.chat.api.ui.NavigationUi.panelKeyRegistrar((name, code) -> {
+            var binding = new KeyBinding(name, InputUtil.Type.KEYSYM, code, "key.atomchat.category");
+            KeyBindingHelper.registerKeyBinding(binding);
+            return binding::wasPressed;
+        });
         var atomLib = net.fabricmc.loader.api.FabricLoader.getInstance()
                 .getModContainer("atomlib").map(mod -> mod.getMetadata().getVersion()).orElse(null);
         if (atomLib != null) FabricAtomLibVersion.requireCompatible(atomLib, AtomLibDependencyCheck.fabricRange());
@@ -226,7 +231,9 @@ public class AtomChatClient implements ClientModInitializer {
                     code -> org.lwjgl.glfw.GLFW.glfwGetKey(client.getWindow().getHandle(), code) == org.lwjgl.glfw.GLFW.GLFW_PRESS,
                     client.currentScreen == null && client.player != null && org.lwjgl.glfw.GLFW.glfwGetWindowAttrib(
                             client.getWindow().getHandle(), org.lwjgl.glfw.GLFW.GLFW_FOCUSED) != 0);
-            boolean shortcutPending = shortcutPage != null;
+            var panel = com.atom.chat.api.ui.NavigationUi.createPanel(shortcutPage);
+            if (panel != null) client.setScreen(new AddonPanelScreen(panel));
+            boolean shortcutPending = panel == null && shortcutPage != null;
             while (shortcutPending || OPEN_ATOMCHAT_KEY.wasPressed()) {
                 shortcutPending = false;
                 if (client.currentScreen == null && com.atom.lib.NativePreparation.status().state()

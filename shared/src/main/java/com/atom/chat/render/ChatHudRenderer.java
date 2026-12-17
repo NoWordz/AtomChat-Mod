@@ -623,12 +623,14 @@ public final class ChatHudRenderer {
         float textInset = CompactCardPaint.textInset(card, maxBubbleWidth);
         float textWidth = Math.max(1F, maxBubbleWidth - textInset - UiTokens.BUBBLE_PAD);
         float lineHeight = SkiaFontRenderer.getHeight(font);
-        List<RichLine> lines = formatted
+        var live = message.liveBody();
+        boolean customBody = live != null && live.customDraw();
+        List<RichLine> lines = customBody ? List.of() : formatted
                 ? MessagePaint.hudMarkdownLines(body, font, textWidth,
                         availableHeight - (message.isSystem() ? 0F : UiTokens.NAME_BAND) - quoteHeight(message) - padY, lineHeight)
                 : MessagePaint.hudLine(body, font, textWidth);
         List<RichLine> caption = MessagePaint.hudLine(name, nameFont, textWidth);
-        float bodyWidth = 0F;
+        float bodyWidth = customBody ? live.width(lineHeight) : 0F;
         boolean hasBodyItems = false;
         for (var line : lines) {
             bodyWidth = Math.max(bodyWidth, RichTextRenderer.width(font, line));
@@ -668,7 +670,7 @@ public final class ChatHudRenderer {
         }
         var result = new Measured(message, caption, lines, font, lineHeight, bubbleWidth, bubbleHeight,
                 nameWidth, hasItems,
-                RichTextRenderer.hasObfuscated(lines) || RichTextRenderer.hasObfuscated(caption) || RichTextRenderer.hasObfuscated(quote)
+                customBody || RichTextRenderer.hasObfuscated(lines) || RichTextRenderer.hasObfuscated(caption) || RichTextRenderer.hasObfuscated(quote)
                         || NativeFontRenderer.hasNative(lines) || NativeFontRenderer.hasNative(caption) || NativeFontRenderer.hasNative(quote),
                 RichTextRenderer.hasObfuscated(caption) || NativeFontRenderer.hasNative(caption), image, imagePlaceholder,
                 quote, quoteWidth, quoteHeight, repeatLabel, repeatLane, card, new Object[ChatBubble.Group.values().length]);
@@ -1024,9 +1026,20 @@ public final class ChatHudRenderer {
             float hudBubbleY = hudY + placed.nameBand() + measured.quoteHeight();
             drawTextBubble(canvas, x, bubbleY, hudX, hudBubbleY, measured.width(), height,
                     own, fill, text, placed.group());
-            drawReadableLines(canvas, measured.bodyFont(), measured.body(), x + UiTokens.BUBBLE_PAD,
-                    measured.width() - 2F * UiTokens.BUBBLE_PAD, bubbleY + height / 2F, measured.lineHeight(),
-                    text, placeholder, mirrored);
+            float left = x + UiTokens.BUBBLE_PAD;
+            float inner = Math.max(1F, measured.width() - 2F * UiTokens.BUBBLE_PAD);
+            var live = measured.message().liveBody();
+            if (live != null && live.customDraw()) {
+                int readable = readableText(canvas, mirrored, left, inner);
+                try {
+                    live.draw(canvas, left, bubbleY, inner, height, text);
+                } finally {
+                    restoreText(canvas, readable);
+                }
+            } else {
+                drawReadableLines(canvas, measured.bodyFont(), measured.body(), left, inner,
+                        bubbleY + height / 2F, measured.lineHeight(), text, placeholder, mirrored);
+            }
         }
     }
 
