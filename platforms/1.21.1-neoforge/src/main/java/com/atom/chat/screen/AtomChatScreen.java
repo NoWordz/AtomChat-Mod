@@ -2093,6 +2093,14 @@ public final class AtomChatScreen extends ChatScreen implements PageHost, Notifi
         this.navStack = new NavStackController(navHost, mode == AtomChatOpenMode.RESTORE);
     }
 
+    public AtomChatScreen withSettingsPage(String pageId) {
+        if (pageId != null && NavigationUi.page(pageId) != null) {
+            switchRoot(AppPage.SETTINGS);
+            pushNav(NavPage.addonDetail(pageId));
+        }
+        return this;
+    }
+
     private NavPage topNav() {
         return navStack.topNav();
     }

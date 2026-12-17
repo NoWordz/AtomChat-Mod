@@ -104,8 +104,9 @@ public final class ChatShortcutHint {
 
     public static Raster raster(float height, float density, String key, float visibility,
                                 ChatHudPlacement placement) {
+        key = keyLabel(key);
         Frame frame = frame(visibility);
-        if (frame.alpha() <= 0F || key == null || key.isBlank()) return null;
+        if (frame.alpha() <= 0F) return null;
         float margin = LayoutTokens.HUD_MARGIN_GUI, size = LayoutTokens.HUD_ICON_GUI;
         var font = FontManager.font(LayoutTokens.HUD_FONT_GUI);
         boolean shadow = SoftShadow.enabled();
@@ -125,14 +126,19 @@ public final class ChatShortcutHint {
         return new Raster(image, dst, frame.alpha());
     }
 
+    public static String keyLabel(String key) {
+        return key == null || key.isBlank() || key.equalsIgnoreCase("未指定")
+                || key.equalsIgnoreCase("Unbound") ? "" : key;
+    }
+
     private static Sprite bake(Font font, String key, float density, boolean softShadow, boolean mirrored) {
         float size = LayoutTokens.HUD_ICON_GUI;
         float pad = LayoutTokens.HUD_SHADOW_PAD_GUI;
-        float keyWidth = SkiaFontRenderer.getStringWidth(font, key);
-        float x = mirrored ? pad + keyWidth + LayoutTokens.HUD_GAP_GUI : pad;
+        float keyWidth = key.isEmpty() ? 0 : SkiaFontRenderer.getStringWidth(font, key);
+        float x = mirrored && !key.isEmpty() ? pad + keyWidth + LayoutTokens.HUD_GAP_GUI : pad;
         float cy = pad + size / 2F;
-        float textX = mirrored ? pad : x + size + LayoutTokens.HUD_GAP_GUI;
-        int width = (int) Math.ceil((2F * pad + size + LayoutTokens.HUD_GAP_GUI + keyWidth) * density);
+        float textX = mirrored ? pad : x + size + (key.isEmpty() ? 0 : LayoutTokens.HUD_GAP_GUI);
+        int width = (int) Math.ceil((2F * pad + size + (key.isEmpty() ? 0 : LayoutTokens.HUD_GAP_GUI + keyWidth)) * density);
         int height = (int) Math.ceil((size + 2F * pad) * density);
         try (Surface surface = Surface.makeRasterN32Premul(width, height)) {
             var canvas = surface.getCanvas();
@@ -156,7 +162,7 @@ public final class ChatShortcutHint {
                 }
                 canvas.drawPath(ICON,ink);
             } finally { canvas.restoreToCount(iconSave); }
-            SkiaFontRenderer.drawTextWithShadow(canvas, font, key, textX,
+            if (!key.isEmpty()) SkiaFontRenderer.drawTextWithShadow(canvas, font, key, textX,
                     SkiaFontRenderer.centerBaselineY(font, cy), 0xFFFFFFFF,TEXT_SHADOW);
             return new Sprite(font, key, density, softShadow, mirrored, surface.makeImageSnapshot());
         }

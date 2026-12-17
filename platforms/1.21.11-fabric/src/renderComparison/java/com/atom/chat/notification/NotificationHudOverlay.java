@@ -152,7 +152,7 @@ public final class NotificationHudOverlay {
                             }
                             if (hudTransform != null) {
                                 ChatShortcutHint.renderOnHud(canvas, gui.guiHeight(), guiScale / density, guiScale,
-                                        hudTransform, com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.getTranslatedKeyMessage().getString(), hintVisibility,
+                                        hudTransform, com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.isUnbound() ? "" : com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.getTranslatedKeyMessage().getString(), hintVisibility,
                                         ChatHudPlacement.configured(chatMetrics(gui.guiWidth(), gui.guiHeight(), guiScale),
                                                 com.atom.chat.config.AtomChatConfig.get()));
                             }

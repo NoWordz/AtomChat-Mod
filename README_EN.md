@@ -52,6 +52,12 @@ The table lists dependency minimums for main-branch builds. Existing GitHub Rele
 
 Admins can configure custom chat formats in AtomChat’s server settings. Paste a sample message and mark the display name and message body, plus the recipient for private messages, to generate an editable template. For mods that replace the chat screen, see the compatibility guidance. [Troubleshooting](docs/wiki/Troubleshooting.md)
 
+## Add-ons
+
+[AtomChat: Voice](https://github.com/NoWordz/AtomChat-Voice-Mod) adds a microphone beside Send for public, private and team voice messages. Install the add-on on the server and on each sender and recipient’s client.
+
+Building an add-on? The [Java API guide](https://github.com/NoWordz/AtomChat-Mod/wiki/Java-API) covers composer buttons, settings pages and live messages.
+
 ## Development
 
 Run these commands from the repository root with Python and the JDK listed in the table. This example builds Fabric 26.3 on Windows. For the other three newer Fabric targets, change the project directory under `platforms/`.

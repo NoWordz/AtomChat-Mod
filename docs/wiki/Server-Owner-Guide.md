@@ -4,7 +4,7 @@
 
 Without it, the mod is purely client-side: images go through a third-party image host (expiring after about three hours) and everyone sees everyone else's vanilla skin.
 
-With it, three things unlock:
+Media and resource pack features:
 
 | Capability | What it means |
 |---|---|
@@ -13,6 +13,12 @@ With it, three things unlock:
 | **Server-offered content** | This server's emote pack, quick phrases, server icon and MOTD are handed to joining clients, which show a read-only "this server" section in the panel |
 
 The three share two master switches, `hostingEnabled` and `packEnabled`, and can be turned on or off independently.
+
+## Public history (1.2.3 development build)
+
+Saving and distribution both default to off. Enable historySave to retain public chat and public events such as deaths, advancements, joins and departures in atomchat/history.jsonl under the world directory. historyLimit defaults to 10,000 entries. Saving alone does not send history to joining players.
+
+Enable historyDistribute to load recent entries in one batch on join. historyCount defaults to 100 and accepts 1–500. The client folds batches larger than 100. With distribution alone, the server keeps only the current session in memory and clears it on restart. Private messages and Voice audio are excluded.
 
 ## Installing and configuring
 

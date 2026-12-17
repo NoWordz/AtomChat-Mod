@@ -52,6 +52,12 @@ AtomChat 为 Minecraft 加入手机风格的聊天面板和可自定义的聊天
 
 服务器自定义聊天格式可由管理员在 AtomChat 服务端设置里配置。粘贴一条样例消息，标出装饰名和正文，私聊再标出收件人，即可生成可编辑的模板。使用替换聊天界面的模组时，请查看兼容指引。 [常见问题排查](docs/wiki/常见问题排查.md)
 
+## 附属 Mod
+
+[AtomChat: Voice](https://github.com/NoWordz/AtomChat-Voice-Mod) 在发送按钮旁添加麦克风，支持在公聊、私聊和队伍中收发语音消息。服务器和收发双方都需要安装此附属。
+
+想开发自己的附属？[Java API 指南](https://github.com/NoWordz/AtomChat-Mod/wiki/附属开发) 介绍如何添加按钮、接入设置页和发送实时消息。
+
 ## 开发与构建
 
 从仓库根目录运行以下命令，使用 Python 和表中对应的 JDK。示例为 Windows 上的 Fabric 26.3 构建，其他三个新增 Fabric 目标可替换 `platforms/` 下的目录名。

@@ -57,7 +57,7 @@ public final class NotificationHudEditorScreen extends Screen {
         gui.flush(); graphics.checkFrameBufferId();
         float guiScale = (float) minecraft.getWindow().getGuiScale();
         editor.configureChat(NotificationHudOverlay.chatMetrics(width, height, guiScale), vx(1),
-                com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.getTranslatedKeyMessage().getString());
+                com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.isUnbound() ? "" : com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.getTranslatedKeyMessage().getString());
         if(!minecraft.isWindowActive()) cancelPointer();
         graphics.draw(null,ScreenMetrics.uiDensity(minecraft.getWindow()),
                 (canvas,snapshot)->editor.render(canvas,vx(width),vy(height),vx(mx),vy(my)));

@@ -222,7 +222,13 @@ public class AtomChatClient implements ClientModInitializer {
             // lifetime starts at enqueue, so a banner queued while the panel was
             // closed is already gone if you open the panel later than that.
             NotificationBanner.INSTANCE.tick();
-            while (OPEN_ATOMCHAT_KEY.wasPressed()) {
+            String shortcutPage = com.atom.chat.api.ui.NavigationUi.pollShortcut(
+                    code -> org.lwjgl.glfw.GLFW.glfwGetKey(client.getWindow().getHandle(), code) == org.lwjgl.glfw.GLFW.GLFW_PRESS,
+                    client.currentScreen == null && client.player != null && org.lwjgl.glfw.GLFW.glfwGetWindowAttrib(
+                            client.getWindow().getHandle(), org.lwjgl.glfw.GLFW.GLFW_FOCUSED) != 0);
+            boolean shortcutPending = shortcutPage != null;
+            while (shortcutPending || OPEN_ATOMCHAT_KEY.wasPressed()) {
+                shortcutPending = false;
                 if (client.currentScreen == null && com.atom.lib.NativePreparation.status().state()
                         != com.atom.lib.NativePreparation.State.AVAILABLE) {
                     client.setScreen(com.atom.lib.client.natives.NativePreparationScreen.whenReady(null, () -> {
@@ -230,7 +236,7 @@ public class AtomChatClient implements ClientModInitializer {
                             com.atom.chat.config.AtomChatConfig.get().enabled = true;
                             com.atom.chat.config.AtomChatConfig.save(com.atom.chat.config.AtomChatConfig.get());
                         }
-                        return new AtomChatScreen("", AtomChatOpenMode.RESTORE);
+                        return new AtomChatScreen("", AtomChatOpenMode.RESTORE).withSettingsPage(shortcutPage);
                     }));
                     continue;
                 }
@@ -239,7 +245,7 @@ public class AtomChatClient implements ClientModInitializer {
                     com.atom.chat.config.AtomChatConfig.get().enabled = true;
                     com.atom.chat.config.AtomChatConfig.save(com.atom.chat.config.AtomChatConfig.get());
                 }
-                    client.setScreen(new AtomChatScreen("", AtomChatOpenMode.RESTORE));
+                    client.setScreen(new AtomChatScreen("", AtomChatOpenMode.RESTORE).withSettingsPage(shortcutPage));
                 }
             }
             com.atom.chat.diagnostics.ClientWorkBudget.get().endTick(workStart);

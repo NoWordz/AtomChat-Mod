@@ -4,6 +4,12 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ChatShortcutHintTest {
+    @Test void unboundLabelsNormalizeToIconOnlyAndNamedKeysRemainVisible() {
+        assertTrue(ChatShortcutHint.keyLabel("未指定").isEmpty());
+        assertTrue(ChatShortcutHint.keyLabel("Unbound").isEmpty());
+        assertTrue(ChatShortcutHint.keyLabel("").isEmpty());
+        assertEquals("Y", ChatShortcutHint.keyLabel("Y"));
+    }
     @Test void sameVisibilityDrawsTheSameFrameInEitherDirection() {
         var visible = ChatShortcutHint.frame(1);
         var hidden = ChatShortcutHint.frame(0);

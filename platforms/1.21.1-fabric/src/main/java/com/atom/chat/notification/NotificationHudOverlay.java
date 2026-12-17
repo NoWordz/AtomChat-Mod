@@ -97,7 +97,7 @@ public final class NotificationHudOverlay {
                 var placement = ChatHudPlacement.configured(chatMetrics(gui.getScaledWindowWidth(), gui.getScaledWindowHeight(), scale),
                         com.atom.chat.config.AtomChatConfig.get());
                 var raster = ChatShortcutHint.raster(gui.getScaledWindowHeight(), scale,
-                        com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.getBoundKeyLocalizedText().getString(), 1F, placement);
+                        com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.isUnbound() ? "" : com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.getBoundKeyLocalizedText().getString(), 1F, placement);
                 var target = client.getFramebuffer();
                 if (FAST_HINT.draw(raster, target.fbo, target.textureWidth, target.textureHeight, scale)) return;
             }
@@ -148,7 +148,7 @@ public final class NotificationHudOverlay {
                             }
                             if (hudTransform != null) {
                                 ChatShortcutHint.renderOnHud(canvas, gui.getScaledWindowHeight(), guiScale / density, guiScale,
-                                        hudTransform, com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.getBoundKeyLocalizedText().getString(), hintVisibility,
+                                        hudTransform, com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.isUnbound() ? "" : com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.getBoundKeyLocalizedText().getString(), hintVisibility,
                                         ChatHudPlacement.configured(chatMetrics(gui.getScaledWindowWidth(), gui.getScaledWindowHeight(), guiScale),
                                                 com.atom.chat.config.AtomChatConfig.get()));
                             }

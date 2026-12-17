@@ -51,7 +51,7 @@ public final class NotificationHudEditorScreen extends Screen {
         gui.draw(); graphics.checkFrameBufferId();
         float guiScale = (float) client.getWindow().getScaleFactor();
         editor.configureChat(NotificationHudOverlay.chatMetrics(width, height, guiScale), vx(1),
-                com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.getBoundKeyLocalizedText().getString());
+                com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.isUnbound() ? "" : com.atom.chat.AtomChatClient.OPEN_ATOMCHAT_KEY.getBoundKeyLocalizedText().getString());
         if(!client.isWindowFocused()) cancelPointer();
         graphics.draw(null,ScreenMetrics.uiDensity(client.getWindow()),
                 (canvas,snapshot)->editor.render(canvas,vx(width),vy(height),vx(mx),vy(my)));

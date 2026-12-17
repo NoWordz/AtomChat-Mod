@@ -8,6 +8,7 @@
 - [服主手册](服主手册)
 - [常见问题排查](常见问题排查)
 - [开发者与构建](开发者与构建)
+- [附属开发与 Java API](https://github.com/NoWordz/AtomChat-Mod/wiki/附属开发)
 
 ---
 
@@ -21,6 +22,7 @@
 - [Server Owner Guide](Server-Owner-Guide)
 - [Troubleshooting](Troubleshooting)
 - [Developer and Build](Developer-and-Build)
+- [Java API and add-ons](https://github.com/NoWordz/AtomChat-Mod/wiki/Java-API)
 
 ---
 

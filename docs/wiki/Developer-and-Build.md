@@ -104,3 +104,7 @@ To rehearse the flow without touching the stores, push a suffixed tag (`vX.Y.Z-r
 | The mapping seam | 48 files carry two spellings, so changes land twice | Either accept it (as now), or migrate Fabric to official mappings and delete `layers/mapping/official/` |
 | `AtomChatScreen` (3337 lines) | Its Neo↔Forge difference is version API (`mouseScrolled` 4 vs 3 arguments, a `renderBackground` override, `moveCursorTo(x,false)`), and the version axis has one member per cell | Collecting it means a platform-side abstract base class plus a version layer (mcphone's `PhoneScreenBase` shape) — pure structural investment, no sharing today |
 | Avatar / Media payload families | Their codecs hold no format rules (plain UUID / int / bool / byte arrays), so the byte layer collected nothing from them | Their duplication is the record field list; that waits for moving those payloads' content logic into the shared layer, whose blockers (sending, registration, byte format) are now gone |
+
+## Java API and add-ons
+
+[Java API and add-ons](https://github.com/NoWordz/AtomChat-Mod/wiki/Java-API)
