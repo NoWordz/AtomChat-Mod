@@ -1,4 +1,4 @@
-"""Publish installable JARs from GitHub Releases to the two CurseForge projects."""
+"""Publish verified GitHub Release JARs and English notes to CurseForge or Modrinth."""
 import argparse
 from dataclasses import dataclass
 from hashlib import file_digest
@@ -24,6 +24,7 @@ REQUIRED_PROJECTS = {"atomlib": 1790947, "fabric-api": 306612}
 AUTHOR_API = "https://minecraft.curseforge.com/api"
 PUBLIC_SITE = "https://www.curseforge.com"
 PUBLIC_API = f"{PUBLIC_SITE}/api/v1/mods"
+MODRINTH_API = "https://api.modrinth.com/v2"
 TARGETS = Path(__file__).resolve().parents[1] / "versions" / "targets.json"
 TAG = re.compile(r"v\d+\.\d+\.\d+(?:-[\w.]+(?:-[\w.]+)*)?", re.ASCII)
 
@@ -73,7 +74,10 @@ def store_changelog(body):
         pair = re.split(r"(?m)^-{3,}[ \t]*$", section, maxsplit=1)
         if len(pair) == 2 and pair[1].strip():
             english.append(pair[1].strip())
-    return "\n\n".join(english) or body.strip()
+    changelog = "\n\n".join(english)
+    if not changelog:
+        raise ValueError("GitHub Release has no English store changelog after the ---- separator")
+    return changelog
 
 
 def metadata(asset, path, changelog):
@@ -134,7 +138,7 @@ def version_ids(names, types, versions):
     return ids
 
 
-def release_plans(args, directory):
+def release_plans(args, directory, store="curseforge"):
     matrix = json.loads(TARGETS.read_text(encoding="utf-8"))
     expected = {key for key, row in matrix.items()
                 if isinstance(row, dict) and (row.get("buildable") or row.get("local_candidate"))}
@@ -170,7 +174,27 @@ def release_plans(args, directory):
                 digest = file_digest(stream, "sha256").hexdigest()
             if asset.digest != f"sha256:{digest}":
                 raise ValueError(f"GitHub Release checksum mismatch for {asset.name}")
-            payload = metadata(asset, path, store_changelog(release["body"]))
+            changelog = store_changelog(release["body"])
+            if store == "modrinth":
+                project_id = os.environ.get(f"{mod.upper()}_MODRINTH_ID", "").strip()
+                if not project_id or project_id == "UNSET":
+                    raise ValueError(f"{mod.upper()}_MODRINTH_ID is required to publish {mod} to Modrinth")
+                payload = {
+                    "project_id": project_id,
+                    "name": f"{asset.loader}-{asset.tag}",
+                    "version_number": asset.tag[1:],
+                    "version_type": "release",
+                    "changelog": changelog,
+                    "game_versions": [asset.minecraft],
+                    "loaders": [asset.loader.lower()],
+                    "featured": False,
+                    "status": "listed",
+                    "file_parts": [asset.name],
+                    "primary_file": asset.name,
+                    "environment": modrinth_environment(asset, path),
+                }
+            else:
+                payload = metadata(asset, path, changelog)
             plans.append((asset, path, digest, payload))
 
     library_targets = {asset.target for asset, *_ in plans if asset.mod == "atomlib"}
@@ -181,8 +205,17 @@ def release_plans(args, directory):
     return plans
 
 
-def fetch_json(url, token=None):
-    request = Request(url, headers={"User-Agent": "AtomChat-CurseForge-Publisher/1.0"})
+def modrinth_environment(asset, path):
+    with ZipFile(path) as jar:
+        if asset.loader == "Fabric":
+            descriptor = json.loads(jar.read("fabric.mod.json"))
+            if descriptor.get("environment") == "client":
+                return "client_only"
+        return "client_and_server"
+
+
+def fetch_json(url, token=None, *, user_agent="AtomChat-CurseForge-Publisher/1.0"):
+    request = Request(url, headers={"User-Agent": user_agent})
     if token:
         request.add_unredirected_header("X-Api-Token", token)
     with urlopen(request, timeout=30) as response:
@@ -346,10 +379,87 @@ def publish(plans, token, wait_seconds, receipt):
         report("\nCheck the listed file IDs for approval. Re-run this same workflow run to recheck submissions.")
 
 
+def publish_modrinth(plans, token, receipt):
+    submitted = json.loads(receipt.read_text(encoding="utf-8")) if receipt and receipt.exists() else {}
+    for asset, path, digest, payload in plans:
+        project_id = payload["project_id"]
+        key = f"{project_id}/{path.name}"
+        previous = submitted.get(key)
+        if previous:
+            if previous["sha256"] != digest:
+                raise ValueError(f"GitHub asset changed after Modrinth submission: {path.name}")
+            version_id = previous["id"]
+            if not version_id:
+                raise ValueError(f"The previous Modrinth upload outcome for {path.name} is unknown. "
+                                 "Check the project dashboard before retrying.")
+            try:
+                record = fetch_json(f"{MODRINTH_API}/version/{version_id}", user_agent="AtomChat-Mod-Publisher/1.0 (github.com/NoWordz/AtomChat-Mod)")
+            except HTTPError as error:
+                if error.code != 404:
+                    raise
+                report(f"- Previously submitted; Modrinth version {version_id} is not public yet: {asset.name}")
+                continue
+            expected = {
+                "project_id": payload["project_id"],
+                "name": payload["name"],
+                "version_number": payload["version_number"],
+                "version_type": payload["version_type"],
+                "game_versions": payload["game_versions"],
+                "loaders": payload["loaders"],
+                "environment": payload["environment"],
+            }
+            if any(record.get(key) != value for key, value in expected.items()):
+                raise ValueError(f"Modrinth version {version_id} has different metadata for {path.name}")
+            files = record.get("files")
+            if not isinstance(files, list):
+                raise ValueError(f"Modrinth version {version_id} has no verifiable file list for {path.name}")
+            matching = [item for item in files if item.get("filename") == path.name]
+            with path.open("rb") as stream:
+                expected_sha512 = file_digest(stream, "sha512").hexdigest()
+            if not any(item.get("hashes", {}).get("sha512") == expected_sha512 for item in matching):
+                raise ValueError(f"Modrinth version {version_id} has different file bytes for {path.name}")
+            report(f"- Already public: https://modrinth.com/mod/{project_id}/version/{version_id}")
+            continue
+        submitted[key] = {"id": None, "sha256": digest}
+        save_receipt(receipt, submitted)
+        boundary = "----AtomChatModrinthBoundary7MA4YWxkTrZu0gW"
+        metadata_part = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        file_bytes = path.read_bytes()
+        body = (
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"data\"\r\nContent-Type: application/json; charset=utf-8\r\n\r\n".encode()
+            + metadata_part + f"\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"{asset.name}\"; filename=\"{asset.name}\"\r\nContent-Type: application/java-archive\r\n\r\n".encode()
+            + file_bytes + f"\r\n--{boundary}--\r\n".encode()
+        )
+        request = Request(f"{MODRINTH_API}/version", data=body, method="POST", headers={
+            "Authorization": token,
+            "User-Agent": "AtomChat-Mod-Publisher/1.0 (github.com/NoWordz/AtomChat-Mod)",
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+        })
+        try:
+            with urlopen(request, timeout=240) as response:
+                result = json.load(response)
+        except HTTPError as error:
+            message = error.read().decode("utf-8", errors="replace")
+            if 400 <= error.code < 500:
+                submitted.pop(key, None)
+                save_receipt(receipt, submitted)
+                raise UploadRejected(f"Modrinth upload rejected for {path.name} (HTTP {error.code}): {message}") from error
+            raise ValueError(f"Modrinth upload outcome unknown for {path.name} (HTTP {error.code}); check the project before retrying") from error
+        except Exception as error:
+            raise ValueError(f"Modrinth upload outcome unknown for {path.name} ({type(error).__name__}); check the project before retrying") from error
+        version_id = result.get("id") if isinstance(result, dict) else None
+        if not version_id:
+            raise ValueError(f"Modrinth returned no version ID for {path.name}; check the project before retrying")
+        submitted[key]["id"] = version_id
+        save_receipt(receipt, submitted)
+        report(f"- Submitted: https://modrinth.com/mod/{project_id}/version/{version_id}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--atomchat", default="", help="AtomChat GitHub Release tag")
     parser.add_argument("--atomlib", default="", help="AtomLib GitHub Release tag")
+    parser.add_argument("--store", choices=("curseforge", "modrinth"), default="curseforge")
     parser.add_argument("--target", default="all", help="all or a target such as 26.3-fabric")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--receipt", type=Path, help="Location of previously submitted file IDs")
@@ -357,22 +467,29 @@ def main():
     args = parser.parse_args()
     if not (args.atomchat or args.atomlib):
         parser.error("specify at least one release tag")
-    token = os.environ.get("CURSEFORGE_UPLOAD_TOKEN", "").strip()
+    token_name = "CURSEFORGE_UPLOAD_TOKEN" if args.store == "curseforge" else "MODRINTH_TOKEN"
+    token = os.environ.get(token_name, "").strip()
     if not args.dry_run and not token:
-        parser.error("CURSEFORGE_UPLOAD_TOKEN is required for publication")
+        parser.error(f"{token_name} is required for publication")
     try:
         if not args.dry_run and args.receipt and not args.receipt.exists():
             args.receipt.write_text("{}\n", encoding="utf-8")
         with TemporaryDirectory(prefix="curseforge-") as directory:
-            plans = release_plans(args, Path(directory))
+            plans = release_plans(args, Path(directory), args.store)
             for asset, _, _, payload in plans:
-                detail = {"display": payload["displayName"], "tags": payload["gameVersionNames"],
-                          "required": [rel["slug"] for rel in payload["relations"]["projects"]]}
+                detail = ({"title": payload["name"], "version": payload["version_number"],
+                           "game_versions": payload["game_versions"], "loaders": payload["loaders"]}
+                          if args.store == "modrinth" else
+                          {"display": payload["displayName"], "tags": payload["gameVersionNames"],
+                           "required": [rel["slug"] for rel in payload["relations"]["projects"]]})
                 report(f"- {asset.name}: {json.dumps(detail)}")
             if not args.dry_run:
-                publish(plans, token, args.wait_seconds, args.receipt)
+                if args.store == "modrinth":
+                    publish_modrinth(plans, token, args.receipt)
+                else:
+                    publish(plans, token, args.wait_seconds, args.receipt)
     except (ValueError, OSError, KeyError, subprocess.CalledProcessError) as error:
-        print(f"CurseForge publication failed: {error}", file=sys.stderr)
+        print(f"{args.store.title()} publication failed: {error}", file=sys.stderr)
         return 1
     return 0
 

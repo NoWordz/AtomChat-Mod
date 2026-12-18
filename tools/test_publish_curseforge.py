@@ -65,6 +65,10 @@ class PublishCurseForgeTest(unittest.TestCase):
                "## Fabric 补发\n\n中文\n\n----\n\n- Second change\n"
         self.assertEqual(cf.store_changelog(body), "**Added**\n\n- First change\n\n- Second change")
 
+    def test_rejects_a_release_without_an_english_store_changelog(self):
+        with self.assertRaisesRegex(ValueError, "English"):
+            cf.store_changelog("## v1.2.3\n\n- 仅有中文说明")
+
 
     def test_retry_uses_the_receipt_for_an_upload_still_under_review(self):
         from unittest.mock import patch
@@ -111,6 +115,94 @@ class PublishCurseForgeTest(unittest.TestCase):
         ]) as fetch:
             self.assertEqual(list(cf.public_files(1790947)), records)
             self.assertIn("pageIndex=1", fetch.call_args.args[0])
+
+    def test_modrinth_retry_checks_all_version_metadata(self):
+        from hashlib import sha512
+        from unittest.mock import patch
+
+        asset, = cf.select_assets("atomchat", "v1.0.0", [
+            {"name": "atomchat-Fabric-1.21.1-v1.0.0.jar"}])
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            jar = root / asset.name
+            with ZipFile(jar, "w") as archive:
+                archive.writestr("fabric.mod.json", json.dumps({"environment": "*"}))
+            payload = {
+                "project_id": "project", "name": "Fabric-v1.0.0", "version_number": "1.0.0",
+                "version_type": "release", "game_versions": ["1.21.1"], "loaders": ["fabric"],
+                "environment": "client_and_server",
+            }
+            receipt = root / "receipt.json"
+            receipt.write_text(json.dumps({"project/" + asset.name: {"id": "version", "sha256": "digest"}}), encoding="utf-8")
+            plan = [(asset, jar, "digest", payload)]
+            record = {**payload, "id": "version", "files": [{"filename": asset.name, "hashes": {"sha512": sha512(jar.read_bytes()).hexdigest()}}]}
+            with patch.object(cf, "fetch_json", return_value=record), patch.object(cf, "report") as report:
+                cf.publish_modrinth(plan, "token", receipt)
+            report.assert_called_once()
+
+            with patch.object(cf, "fetch_json", return_value={**record, "loaders": ["forge"]}):
+                with self.assertRaisesRegex(ValueError, "different metadata"):
+                    cf.publish_modrinth(plan, "token", receipt)
+            with patch.object(cf, "fetch_json", return_value={**record, "files": [{"filename": asset.name, "hashes": {"sha512": "other"}}]}):
+                with self.assertRaisesRegex(ValueError, "different file bytes"):
+                    cf.publish_modrinth(plan, "token", receipt)
+
+    def test_modrinth_upload_uncertain_failures_keep_unknown_receipt(self):
+        from urllib.error import URLError
+        from unittest.mock import patch
+
+        asset, = cf.select_assets("atomchat", "v1.0.0", [
+            {"name": "atomchat-Fabric-1.21.1-v1.0.0.jar"}])
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            jar = root / asset.name
+            jar.write_bytes(b"jar-bytes")
+            receipt = root / "receipt.json"
+            payload = {"project_id": "project", "name": "Fabric-v1.0.0", "version_number": "1.0.0"}
+            plan = [(asset, jar, "digest", payload)]
+            for failure in (URLError("offline"), json.JSONDecodeError("bad json", "!", 0)):
+                with self.subTest(failure=type(failure).__name__):
+                    receipt.write_text("{}", encoding="utf-8")
+                    with patch.object(cf, "urlopen", side_effect=failure):
+                        with self.assertRaisesRegex(ValueError, "outcome unknown"):
+                            cf.publish_modrinth(plan, "token", receipt)
+                    saved = json.loads(receipt.read_text(encoding="utf-8"))
+                    self.assertIsNone(saved["project/" + asset.name]["id"])
+
+    def test_modrinth_upload_has_json_data_and_jar_parts(self):
+        from hashlib import sha256
+        from unittest.mock import patch
+
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                return False
+            def read(self):
+                return b'{"id":"version"}'
+
+        asset, = cf.select_assets("atomchat", "v1.0.0", [
+            {"name": "atomchat-Fabric-1.21.1-v1.0.0.jar"}])
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            jar = root / asset.name
+            jar.write_bytes(b"jar-bytes")
+            digest = sha256(b"jar-bytes").hexdigest()
+            payload = {
+                "project_id": "project", "name": "Fabric-v1.0.0", "version_number": "1.0.0",
+                "version_type": "release", "changelog": "- change", "game_versions": ["1.21.1"],
+                "loaders": ["fabric"], "featured": False, "status": "listed",
+                "file_parts": [asset.name], "primary_file": asset.name, "environment": "client_and_server",
+            }
+            receipt = root / "receipt.json"
+            with patch.object(cf, "urlopen", return_value=Response()) as send, patch.object(cf, "report"):
+                cf.publish_modrinth([(asset, jar, digest, payload)], "token", receipt)
+            request = send.call_args.args[0]
+            body = request.data
+            self.assertIn(b'Content-Disposition: form-data; name="data"', body)
+            self.assertIn(b'Content-Disposition: form-data; name="' + asset.name.encode() + b'"', body)
+            self.assertIn(b"jar-bytes", body)
+            self.assertEqual(request.get_header("Authorization"), "token")
 
 
 

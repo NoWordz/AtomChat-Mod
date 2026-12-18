@@ -1,5 +1,15 @@
 # Release Notes
 
+## v1.2.3
+
+- 修复折叠存储或清理分组后打开聊天历史时的崩溃。
+- 支持附属模组转发实时消息和打开独立界面，使用 Voice 0.3.0 时请同步更新客户端与服务端的 AtomChat。
+
+----
+
+- Fixed a crash when opening chat history with the storage or cleanup group collapsed.
+- Added live messaging and standalone screens for add-ons. Update AtomChat on clients and servers when using Voice 0.3.0.
+
 ## v1.2.2
 
 - 减少公屏筛选、折叠重复消息和接收新消息时的重复计算。

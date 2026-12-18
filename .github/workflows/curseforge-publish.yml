@@ -13,6 +13,11 @@ on:
         description: all or one target (e.g. 26.3-fabric)
         type: string
         default: all
+      store:
+        description: Publish to CurseForge or Modrinth
+        type: choice
+        options: [curseforge, modrinth]
+        default: curseforge
       resume_run_id:
         description: Previous GitHub Actions run ID containing a submission receipt
         type: string
@@ -47,30 +52,47 @@ jobs:
         if: ${{ !inputs.dry_run && (github.run_attempt > 1 || inputs.resume_run_id != '') }}
         uses: actions/download-artifact@v8
         with:
-          name: curseforge-submissions
+          name: ${{ inputs.store }}-submissions
           path: ${{ runner.temp }}
           github-token: ${{ github.token }}
           run-id: ${{ github.run_attempt > 1 && github.run_id || inputs.resume_run_id }}
       - name: Publish selected GitHub Releases
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          CURSEFORGE_UPLOAD_TOKEN: ${{ secrets.CURSEFORGE_UPLOAD_TOKEN }}
+          CURSEFORGE_UPLOAD_TOKEN: ${{ secrets.CURSEFORGE_UPLOAD_TOKEN || secrets.CURSEFORGE_TOKEN }}
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          ATOMCHAT_MODRINTH_ID: ${{ vars.ATOMCHAT_MODRINTH_ID }}
+          ATOMLIB_MODRINTH_ID: ${{ vars.ATOMLIB_MODRINTH_ID }}
           ATOMCHAT_TAG: ${{ inputs.atomchat_tag }}
           ATOMLIB_TAG: ${{ inputs.atomlib_tag }}
           TARGET: ${{ inputs.target }}
           DRY_RUN: ${{ inputs.dry_run }}
+          STORE: ${{ inputs.store }}
+          RECEIPT: ${{ runner.temp }}/${{ inputs.store }}-submissions.json
         run: |
           mode=()
           if [[ "$DRY_RUN" == true ]]; then
             mode+=(--dry-run)
           fi
-          python tools/publish_curseforge.py --atomchat "$ATOMCHAT_TAG" --atomlib "$ATOMLIB_TAG" \
-            --target "${TARGET:-all}" --receipt "$RUNNER_TEMP/curseforge-submissions.json" "${mode[@]}"
+          store="${STORE:-curseforge}"
+          if [[ -z "$ATOMCHAT_TAG" && -z "$ATOMLIB_TAG" ]]; then
+            echo "::error::Provide atomchat_tag, atomlib_tag, or both"
+            exit 1
+          fi
+          if [[ -n "$ATOMCHAT_TAG" ]]; then
+            python tools/publish_curseforge.py --store "$store" --atomchat "$ATOMCHAT_TAG" \
+              --target "${TARGET:-all}" --receipt "$RECEIPT" "${mode[@]}"
+          fi
+          if [[ -n "$ATOMLIB_TAG" ]]; then
+            python tools/publish_curseforge.py --store "$store" --atomlib "$ATOMLIB_TAG" \
+              --target "${TARGET:-all}" --receipt "$RECEIPT" "${mode[@]}"
+          fi
       - name: Save submitted file IDs
         if: ${{ always() && !inputs.dry_run }}
         uses: actions/upload-artifact@v7
         with:
-          name: curseforge-submissions
-          path: ${{ runner.temp }}/curseforge-submissions.json
+          name: ${{ inputs.store }}-submissions
+          path: ${{ runner.temp }}/${{ inputs.store }}-submissions.json
           if-no-files-found: ignore
           overwrite: true
