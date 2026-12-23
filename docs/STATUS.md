@@ -1,6 +1,6 @@
 # AtomChat 当前状态
 
-## 2026-12-23 · 1.2.4 本地测试，未发布
+## 2026-12-23 · 1.2.4 八端已实测字体和 HUD 缩放，未发布
 
 - 八端同步：在线名册过滤空名和去掉格式码后为空的名字，避免返回会话列表时排序崩溃；指令候选跟随键盘选择滚动；HUD 编辑器拖聊天框四角可固定对角等比缩放（50%–200%，默认 100%），叠加原版 GUI 缩放。
 - 六个 Fabric 端按 MiniHUD 左下信息行占位避让，1.20.1 逐行测宽。空间不足且缩到 50% 仍放不下时保留原位。设置面板仍可能被覆盖；Forge 和 NeoForge 未接入 MiniHUD 移植版。
@@ -12,7 +12,11 @@
 - Fabric 26.3、26.2、26.1.2 执行 `gradlew --offline build`（测试白名单，分别 348、384、343 项），1.21.11 执行 `test -PatomlibComparisonJar=…`（340 项）。
 - 1.21.1 Fabric / NeoForge、1.20.1 Forge 各 47 项，1.20.1 Fabric 49 项。执行 `test`，按 `--tests` 选取 SuggestionGeometryTest、PlayerRefTest、ChatHudPlacementTest、NotificationHudEditor*、EditorReloadTest、AvatarReadbackWiringTest*。1.20.1 Fabric 的 Gradle 8.8 无法解析 LWJGL，使用临时 init 脚本映射本机同版本缓存。
 
-14:33，26.3 Fabric 中文 OpenGL 隔离客户端同装 Modern UI、ImmediatelyFast、Iris、Sodium、MiniHUD，模拟仅含格式码的玩家名返回、连续 Tab 13 次、切换 MiniHUD 恢复位置、右上角拖到 125% 保存均通过，设置页未见横纹，回放退出码 0。截图见本机 `build/v124-input/build/verified124/`。已将同一 JAR 部署到本机 26.3-Fabric，旧包保存在 `build/v124-rollback/26.3-Fabric/`。原反馈服、其余七端实机、Vulkan 和完整 196 项设置基线未验；本轮仅自审。
+14:33，26.3 Fabric 中文 OpenGL 隔离客户端同装 Modern UI、ImmediatelyFast、Iris、Sodium、MiniHUD，模拟仅含格式码的玩家名返回、连续 Tab 13 次、切换 MiniHUD 恢复位置、右上角拖到 125% 保存均通过，设置页未见横纹，回放退出码 0。截图见本机 `build/v124-input/build/verified124/`。仅部署到本机 26.3-Fabric。
+
+14:48–15:33，Fabric 26.2、26.1.2、1.21.11、1.21.1、1.20.1，NeoForge 1.21.1 和 Forge 1.20.1 分别运行 `python build/v124-input/seven.py <key> <label>` 隔离回放，均正常退出。中文、Modern UI、OpenGL、1680×1050、GUI 3 下，七端设置页截图均未见字体横纹；拖动聊天 HUD 右上角从 100% 放大到 125%，左下角固定，保存重开及磁盘配置均为 125%。本机截图、环境和日志见 `build/v124-input/build/seven.html`。
+
+回放预写的部分配置触发旧版迁移，圆角约 17.86、边框宽度 2；新建配置默认值为 25、4。截图不作为新装外观基线。Forge 回放从加载提示页进入测试世界，未验正常启动流程；1.21.11 使用 Fabric Loader 0.20.1。七端未逐端复测返回、候选翻页和 MiniHUD。原反馈服、完整整合包、Vulkan 和完整 196 项设置基线未验；本轮仅自审。
 
 ## 2026-12-17 · 1.2.3 本地测试，未发布
 
