@@ -82,6 +82,7 @@ JAR 位于所选目标的 `build/atomlib-consumer/libs/`。Fabric 1.21.1、NeoFo
 | [Tabler Icons](https://tabler.io/icons)、[Lucide](https://lucide.dev/)、[Feather](https://feathericons.com/) | 聊天与设置界面的图标 |
 | Android 开源项目的 Rhea、GallerShades | 通知音与振动音效素材 |
 | [ChatMiaoPT-Meow](https://github.com/ChatMiaoPT-Meow) | 分享卡片 API，以及位置、物品、红包和互动卡片在 Fabric、NeoForge、Forge 三端的初版实现。 [PR #3](https://github.com/NoWordz/AtomChat-Mod/pull/3) |
+| [rianfalltwilight-lab](https://github.com/rianfalltwilight-lab) | 在文件清理时缓存文件属性，减少重复读取，避免排序期间文件变化导致比较结果不一致。 [PR #6](https://github.com/NoWordz/AtomChat-Mod/pull/6) |
 
 完整出处与许可见 [第三方声明](THIRD_PARTY_NOTICES.md)。
 
