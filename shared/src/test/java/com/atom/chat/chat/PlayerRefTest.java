@@ -7,6 +7,12 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PlayerRefTest {
+    @Test void rosterFiltersNamesAfterRemovingFormattingBeforeSorting() {
+        var id = UUID.randomUUID();
+        assertTrue(PlayerRef.namedProfile(id, "§a §r").isEmpty());
+        assertEquals("Alex", PlayerRef.namedProfile(id, "§aAlex").orElseThrow().realName());
+        assertEquals(id, PlayerRef.of(id, null).uuid());
+    }
     @Test
     void nilUuidNormalizesToNull() {
         PlayerRef ref = new PlayerRef(new UUID(0L, 0L), "Steve");

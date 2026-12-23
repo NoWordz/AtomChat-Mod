@@ -27,7 +27,7 @@ public final class SettingsTabDefaults {
                 "panelPositionX", "panelPositionY", "uiScale",
                 "contentScale", "notificationHudPosition", "notificationHudOffsetX",
                 "notificationHudOffsetY", "notificationHudScale", "hudIconEnabled",
-                "chatHudPosition", "chatHudOffsetX", "chatHudOffsetY")),
+                "chatHudPosition", "chatHudOffsetX", "chatHudOffsetY", "chatHudScale")),
             Map.entry("APPEARANCE/interaction", List.of(
                 "animationEnabled", "pageNavStyle", "messageEntryAnimation", "avatarPokeEnabled",
                 "teleportCommandMode", "feedbackSoundEnabled", "feedbackButtonEnabled",

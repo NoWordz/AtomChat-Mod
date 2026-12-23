@@ -22,6 +22,11 @@ public record PlayerRef(UUID uuid, String name) {
         return new PlayerRef(uuid, name);
     }
 
+    /** Formatting-only roster entries have no conversation or command target. */
+    public static java.util.Optional<PlayerRef> namedProfile(UUID uuid, String rawName) {
+        return java.util.Optional.of(of(uuid, rawName)).filter(ref -> ref.realName() != null);
+    }
+
     /** Resolve the actual command name from this connection's roster. */
     public <T> PlayerRef online(Iterable<T> roster, Function<T, UUID> playerUuid, Function<T, String> playerName) {
         PlayerRef found = null;

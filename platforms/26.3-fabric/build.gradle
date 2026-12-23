@@ -22,6 +22,9 @@ dependencies {
     implementation "net.fabricmc:fabric-loader:${loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
 
+    // 26.3 ships SDL; the shared off-screen OpenGL regression tests still use GLFW.
+    testImplementation 'org.lwjgl:lwjgl-glfw:3.4.3'
+    testRuntimeOnly "org.lwjgl:lwjgl-glfw:3.4.3:${project.atomchatTestLwjglClassifier}"
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -138,6 +141,8 @@ sourceSets.test {
         '**/SdlScreenInputTest.java'
     )
     java.include(
+        '**/AvatarReadbackWiringTest.java', '**/GlTestEnvironment.java',
+        '**/SuggestionGeometryTest.java', '**/ChatHudPlacementTest.java', '**/NotificationHudEditorModelTest.java',
         '**/ImageLoaderTest.java', '**/ImageLoaderAnimatedTest.java', '**/CompanionMaintenanceTest.java',
         '**/ServerResourcesTest.java', '**/ProfileRepositoryTest.java', '**/ConfigFileWatcherTest.java',
         '**/ConfigReloadIoTest.java', '**/PlayerCopyTest.java',

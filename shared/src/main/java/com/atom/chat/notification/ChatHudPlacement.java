@@ -6,7 +6,7 @@ import com.atom.chat.ui.UiLayout;
 import com.atom.lib.design.atomchat.UiTokens;
 
 /** Gameplay GUI coordinates shared by the editor, message stack and shortcut. */
-public record ChatHudPlacement(UiLayout.Rect bounds, boolean mirrored) {
+public record ChatHudPlacement(UiLayout.Rect bounds, boolean mirrored, float scale) {
     public record Metrics(float width, float height, float guiScale, float chatScale, int chatWidth,
                           boolean offhandOnLeft) {
         public float guiPerUnit() {
@@ -35,26 +35,27 @@ public record ChatHudPlacement(UiLayout.Rect bounds, boolean mirrored) {
     }
 
     public static ChatHudPlacement configured(Metrics metrics, AtomChatConfig config) {
-        if (metrics == null || config.chatHudPosition == null) return null;
-        var rect = NotificationHudLayout.rect(metrics.width(), metrics.height(),
+        if (metrics == null) return null;
+        if (config.chatHudPosition == null) return MiniHudCompat.avoid(metrics, null);
+        var box = NotificationHudLayout.scaled(metrics.width(), metrics.height(),
                 metrics.preferredWidth(), metrics.preferredHeight(), LayoutTokens.HUD_MARGIN_GUI,
-                config.chatHudPosition, finite(config.chatHudOffsetX), finite(config.chatHudOffsetY));
-        return forBounds(rect, metrics.width());
+                config.chatHudPosition, config.chatHudOffsetX, config.chatHudOffsetY, config.chatHudScale);
+        return MiniHudCompat.avoid(metrics, forBounds(box.rect(), metrics.width(), box.scale()));
     }
 
     public static ChatHudPlacement forBounds(UiLayout.Rect rect, float screenWidth) {
-        return new ChatHudPlacement(rect, rect.x() + rect.w() / 2F > screenWidth / 2F);
+        return forBounds(rect, screenWidth, 1F);
+    }
+
+    public static ChatHudPlacement forBounds(UiLayout.Rect rect, float screenWidth, float scale) {
+        return new ChatHudPlacement(rect, rect.x() + rect.w() / 2F > screenWidth / 2F, scale);
     }
 
     public float messageBottom() {
-        return bounds.bottom() - LayoutTokens.HUD_ICON_GUI - LayoutTokens.HUD_MESSAGE_GAP_GUI;
+        return bounds.bottom() - scale * (LayoutTokens.HUD_ICON_GUI + LayoutTokens.HUD_MESSAGE_GAP_GUI);
     }
 
     public float outerEdge() {
         return mirrored ? bounds.right() : bounds.x();
-    }
-
-    private static float finite(float value) {
-        return Float.isFinite(value) ? value : 0F;
     }
 }

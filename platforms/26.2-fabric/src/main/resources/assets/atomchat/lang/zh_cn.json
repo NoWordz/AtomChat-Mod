@@ -443,7 +443,7 @@
   "atomchat.notify.editor.title": "HUD 布局",
   "atomchat.notify.editor.banner": "通知横幅",
   "atomchat.notify.editor.chat": "聊天框",
-  "atomchat.notify.editor.chat.hint": "拖动移动 · 靠近参考点吸附 · 方向键微调",
+  "atomchat.notify.editor.chat.hint": "拖动移动 · 拖角等比缩放 · 方向键微调",
   "atomchat.notify.editor.chat.sample_sent": "你好，Alex",
   "atomchat.notify.editor.chat.sample_received": "这是一条预览消息",
   "atomchat.notify.editor.hint": "拖动移动 · 右下角缩放 · 靠近参考点吸附 · 方向键微调",

@@ -162,6 +162,8 @@ sourceSets.test {
     resources.srcDir '../../shared/src/test/resources'
     if (comparisonLib.isPresent()) {
         java.include(
+            '**/AvatarReadbackWiringTest.java', '**/GlTestEnvironment.java',
+            '**/SuggestionGeometryTest.java', '**/ChatHudPlacementTest.java', '**/NotificationHudEditorModelTest.java',
             '**/ImageLoaderTest.java', '**/ImageLoaderAnimatedTest.java', '**/CompanionMaintenanceTest.java',
             '**/ServerResourcesTest.java', '**/ProfileRepositoryTest.java', '**/ConfigFileWatcherTest.java',
             '**/ConfigReloadIoTest.java', '**/PlayerCopyTest.java',

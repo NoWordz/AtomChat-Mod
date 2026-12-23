@@ -107,7 +107,8 @@ public final class NotificationHudEditor {
                 y = 0F;
             }
             chatModel = new NotificationHudEditorModel(chatWidth, chatHeight, margin * guiToCanvas,
-                    anchor, x * guiToCanvas, y * guiToCanvas, 1F);
+                    anchor, x * guiToCanvas, y * guiToCanvas,
+                    chatModel != null ? chatModel.scale() : chatCustomized ? cfg.chatHudScale : 1F);
             chatModelWidth = chatWidth;
             chatModelHeight = chatHeight;
             chatModelRatio = guiToCanvas;
@@ -146,10 +147,11 @@ public final class NotificationHudEditor {
             NotificationBanner.INSTANCE.renderPreview(canvas,baseWidth);
         } finally { canvas.restore(); }
         if (hasComponents()) {
-            var chatBox = chatModel.bounds(width, height).rect();
+            var chat = chatModel.bounds(width, height);
+            var chatBox = chat.rect();
             var guiBounds = new UiLayout.Rect(chatBox.x() / guiToCanvas, chatBox.y() / guiToCanvas,
                     chatBox.w() / guiToCanvas, chatBox.h() / guiToCanvas);
-            chatPreview.draw(canvas, chatMetrics, ChatHudPlacement.forBounds(guiBounds, chatMetrics.width()),
+            chatPreview.draw(canvas, chatMetrics, ChatHudPlacement.forBounds(guiBounds, chatMetrics.width(), chat.scale()),
                     guiToCanvas, shortcut, chatCustomized);
         }
         int accent=AtomChatConfig.get().accentColor;
@@ -157,8 +159,8 @@ public final class NotificationHudEditor {
             canvas.drawRect(Rect.makeXYWH(box.x(),box.y(),box.w(),box.h()),border);
         }
         var layout=layout(width,height);
-        var handle=layout.handle();
-        if (current == model) {
+        for (int i = current == model ? 3 : 0; i < 4; i++) {
+            var handle = layout.corner(box, i);
             CornerGeometry.drawRoundedRect(canvas,handle.x(),handle.y(),handle.w(),handle.h(),UiTokens.EDGE_CONTROL_INSET,accent);
         }
         var toolbar=layout.toolbar();
@@ -166,7 +168,7 @@ public final class NotificationHudEditor {
         com.atom.chat.ui.ConfirmationSurface.surface(canvas,toolbar,progress);
         fill=0xFF20242E;ink=0xFFFFFFFF;
         String title=text("title")+" · "+translate.apply(current.anchor().key());
-        if (current == model) title += " · "+Math.round(model.scale()*100)+"%";
+        title += " · "+Math.round(current.bounds(width, height).scale()*100)+"%";
         float cx=toolbar.x()+toolbar.w()/2;
         drawFitted(canvas,title,cx,toolbar.y()+UiTokens.PANEL_BOTTOM_PAD,toolbar.w()-UiTokens.PANEL_BOTTOM_PAD*2,UiTokens.SETTINGS_TILE_TITLE,ink);
         String hint = com.atom.chat.onboarding.TutorialSandbox.active()
@@ -238,6 +240,14 @@ public final class NotificationHudEditor {
             return Action.NONE;
         }
         if(layout.toolbar().contains(x,y)) return Action.NONE;
+        if (current == chatModel) {
+            for (int i = 0; i < 4; i++) {
+                if (layout.corner(box, i).contains(x, y)) {
+                    current.beginCorner(x, y, width, height, i);
+                    return Action.NONE;
+                }
+            }
+        }
         boolean resize=current == model && layout.handle().contains(x,y);
         if(resize || box.contains(x,y)) current.begin(x,y,width,height,resize);
         else if (hasComponents()) {
@@ -282,6 +292,7 @@ public final class NotificationHudEditor {
             if (chat.anchor != originalChat.anchor) cfg.chatHudPosition = chat.anchor;
             if (chat.x != originalChat.x) cfg.chatHudOffsetX = chat.x;
             if (chat.y != originalChat.y) cfg.chatHudOffsetY = chat.y;
+            if (chat.scale != originalChat.scale) cfg.chatHudScale = chat.scale;
         }
         if (AtomChatConfig.saveChecked(cfg)) {
             originalBanner = banner;

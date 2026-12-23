@@ -125,7 +125,7 @@ public final class AvatarRenderer {
             var textures = client.getTextureManager();
             AbstractTexture texture = com.atom.lib.client.render.MinecraftRenderBridge.usesVulkan()
                     ? textures.getTexture(skin)
-                    : SkinTextureReader.lookupGl(() -> textures.getTexture(skin));
+                    : com.atom.chat.render.GlPixelUnpack.preserve(() -> textures.getTexture(skin));
             ByteBuffer buf;
             if (texture.getTexture() instanceof com.mojang.blaze3d.opengl.GlTexture glTexture) {
                 int glId = glTexture.glId();

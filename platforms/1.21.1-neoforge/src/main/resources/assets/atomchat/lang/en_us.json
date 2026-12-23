@@ -443,7 +443,7 @@
   "atomchat.notify.editor.title": "HUD layout",
   "atomchat.notify.editor.banner": "Notification banners",
   "atomchat.notify.editor.chat": "Chat box",
-  "atomchat.notify.editor.chat.hint": "Drag to move · Guides snap · Arrow keys to nudge",
+  "atomchat.notify.editor.chat.hint": "Drag to move · Corners resize · Arrows nudge",
   "atomchat.notify.editor.chat.sample_sent": "Hi, Alex",
   "atomchat.notify.editor.chat.sample_received": "This is a preview message",
   "atomchat.notify.editor.hint": "Drag to move · Corner to resize · Guides snap · Arrow keys to nudge",

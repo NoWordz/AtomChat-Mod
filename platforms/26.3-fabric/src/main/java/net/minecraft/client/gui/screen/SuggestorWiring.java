@@ -290,6 +290,9 @@ public final class SuggestorWiring {
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (suppressed || chatInputSuggestor == null) return false;
         updateLineLimit();
-        return chatInputSuggestor.keyPressed(SdlScreenInput.suggestionKey(keyCode, scanCode, modifiers));
+        boolean handled = chatInputSuggestor.keyPressed(SdlScreenInput.suggestionKey(keyCode, scanCode, modifiers));
+        var active = handled ? window() : null;
+        if (active != null) active.revealSelection(com.atom.chat.ui.SuggestionGeometry.capacity(host.layout()));
+        return handled;
     }
 }

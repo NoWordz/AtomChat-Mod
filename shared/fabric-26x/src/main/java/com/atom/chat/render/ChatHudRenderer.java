@@ -103,8 +103,9 @@ public final class ChatHudRenderer {
             if (placement == null) return this;
             var box = placement.bounds();
             float newBottom = placement.messageBottom();
-            return new Viewport(box.x() / guiPerUnit, newBottom / guiPerUnit, box.w() / guiPerUnit,
-                    Math.max(0F, newBottom - box.y()) / guiPerUnit, density, guiPerUnit,
+            float unit = guiPerUnit * placement.scale();
+            return new Viewport(box.x() / unit, newBottom / unit, box.w() / unit,
+                    Math.max(0F, newBottom - box.y()) / unit, density * placement.scale(), unit,
                     HudTransform.IDENTITY, placement.mirrored());
         }
 

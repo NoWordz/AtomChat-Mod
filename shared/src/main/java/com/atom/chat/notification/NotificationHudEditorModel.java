@@ -8,6 +8,17 @@ public final class NotificationHudEditorModel {
     private Anchor anchor;
     private float offsetX, offsetY, scale, grabX, grabY, startX, startY, startScale;
     private boolean dragging, resizing;
+    private int cornerX, cornerY;
+    private float pivotX, pivotY;
+
+    public void beginCorner(float x, float y, float width, float height, int corner) {
+        begin(x, y, width, height, true);
+        var box = bounds(width, height).rect();
+        cornerX = (corner & 1) == 0 ? -1 : 1;
+        cornerY = (corner & 2) == 0 ? -1 : 1;
+        pivotX = cornerX < 0 ? box.right() : box.x();
+        pivotY = cornerY < 0 ? box.bottom() : box.y();
+    }
     public NotificationHudEditorModel(float baseWidth,float baseHeight,float margin,Anchor anchor,float offsetX,float offsetY,float scale) {
         this.baseWidth=baseWidth; this.baseHeight=baseHeight; this.margin=margin;
         this.anchor=anchor==null ? Anchor.TOP_CENTER : anchor;
@@ -18,11 +29,24 @@ public final class NotificationHudEditorModel {
         return NotificationHudLayout.scaled(width,height,baseWidth,baseHeight,margin,anchor,offsetX,offsetY,scale);
     }
     public void begin(float x,float y,float width,float height,boolean resize) {
+        cornerX = cornerY = 0;
         var p=bounds(width,height); grabX=x-p.rect().x(); grabY=y-p.rect().y();
         startX=x; startY=y; startScale=p.scale(); dragging=true; resizing=resize;
     }
     public void drag(float x,float y,float width,float height) {
         if (!dragging || !Float.isFinite(x) || !Float.isFinite(y)) return;
+        if (resizing && cornerX != 0) {
+            float delta = ((x - startX) * cornerX * baseWidth + (y - startY) * cornerY * baseHeight)
+                    / (baseWidth * baseWidth + baseHeight * baseHeight);
+            float maxX = (cornerX < 0 ? pivotX : width - pivotX) / baseWidth;
+            float maxY = (cornerY < 0 ? pivotY : height - pivotY) / baseHeight;
+            scale = Math.max(.5F, Math.min(2F, Math.min(startScale + delta, Math.min(maxX, maxY))));
+            var box = bounds(width, height).rect();
+            var origin = NotificationHudLayout.rect(width, height, box.w(), box.h(), margin, anchor, 0, 0);
+            offsetX = pivotX - (cornerX < 0 ? origin.right() : origin.x());
+            offsetY = pivotY - (cornerY < 0 ? origin.bottom() : origin.y());
+            return;
+        }
         if (resizing) {
             scale=Math.max(0.5F,Math.min(2,startScale+((x-startX)*baseWidth+(y-startY)*baseHeight)
                     /(baseWidth*baseWidth+baseHeight*baseHeight)));

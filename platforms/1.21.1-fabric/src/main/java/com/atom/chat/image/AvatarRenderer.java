@@ -125,7 +125,7 @@ public final class AvatarRenderer {
             MinecraftClient client = MinecraftClient.getInstance();
             if (client == null) return new SampleOutcome(SkinTextureReader.State.PENDING, null);
             var textures = client.getTextureManager();
-            AbstractTexture texture = SkinTextureReader.lookupGl(() -> textures.getTexture(skin));
+            AbstractTexture texture = com.atom.chat.render.GlPixelUnpack.preserve(() -> textures.getTexture(skin));
             int glId = texture.getGlId();
 
             SkinTextureReader.Result read = SkinTextureReader.readAsync(glId);

@@ -4,6 +4,30 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SuggestionGeometryTest {
+    @Test void keyboardFollowsSelectionAcrossPagesAndWrapsBothWays() {
+        class Window implements CandidateWindow {
+            int offset, selected;
+            public java.util.List<com.mojang.brigadier.suggestion.Suggestion> atomchat$getCandidates() {
+                return java.util.Collections.nCopies(23, null);
+            }
+            public int atomchat$getOffset() { return offset; }
+            public void atomchat$setOffset(int value) { offset = value; }
+            public int atomchat$getSelected() { return selected; }
+            public void atomchat$select(int index) { selected = index; }
+            public void atomchat$complete() {}
+        }
+        var window = new Window();
+        for (int rows : new int[]{1, 4, 10}) {
+            for (int step : new int[]{1, -1}) {
+                for (int i = 0; i < 47; i++) {
+                    window.selected = Math.floorMod(step * i, 23);
+                    window.revealSelection(rows);
+                    assertTrue(window.offset >= 0 && window.offset + rows <= 23);
+                    assertTrue(window.selected >= window.offset && window.selected < window.offset + rows);
+                }
+            }
+        }
+    }
     @Test void outsideLeftEdgeAlignsWithComposerAndToolsInsteadOfTheTextCaret() {
         for (boolean docked : new boolean[]{false, true}) {
             var layout = UiLayout.of(15, 15, 420, 780, 0, 0, docked);

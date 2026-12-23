@@ -93,7 +93,7 @@ public final class NativeFontRenderer {
         if(selected==null || selected==net.minecraft.client.font.BuiltinEmptyGlyph.MISSING) {
             // External font systems can supply glyphs without populating vanilla's provider lists.
             // Their public glyph may not have a vanilla upload recipe; keep AC's existing font.
-            var resolved=storage.getGlyph(cp,false);
+            var resolved = GlPixelUnpack.glyph(() -> storage.getGlyph(cp,false));
             if(resolved!=null && resolved!=net.minecraft.client.font.BuiltinEmptyGlyph.MISSING) {cache(key,AC);return null;}
             changed|=NativeFontProvenance.removedDefault(storage);
         }

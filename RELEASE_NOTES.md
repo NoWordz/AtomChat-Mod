@@ -1,5 +1,21 @@
 # Release Notes
 
+## v1.2.4
+
+- 在 HUD 编辑器中拖动聊天框四角可等比缩放整个聊天 HUD，缩放比例随原版 GUI 缩放生效。
+- 修复在线玩家名称仅含格式码时返回会话列表可能崩溃的问题。
+- 使用 Tab、Shift+Tab 或方向键选择指令候选时，列表自动滚动到选中项。
+- 聊天 HUD 会临时避开 MiniHUD 左下角的信息行。
+- 修复与 Modern UI 同装时，部分文字和头像可能出现横向噪点的问题。
+
+----
+
+- Drag a corner of the chat HUD in the editor to scale it proportionally on top of the vanilla GUI scale.
+- Fixed a crash when returning to the conversation list with formatting-only player names.
+- Command suggestions scroll to the selected entry when using Tab, Shift+Tab or the arrow keys.
+- The chat HUD moves temporarily to avoid MiniHUD info lines in the lower left.
+- Fixed horizontal artifacts on text and avatars when using Modern UI.
+
 ## v1.2.3
 
 - 修复折叠存储或清理分组后打开聊天历史时的崩溃。

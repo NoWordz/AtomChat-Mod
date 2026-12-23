@@ -3,7 +3,6 @@ package com.atom.chat.image;
 import java.nio.ByteBuffer;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.function.Supplier;
 
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11C;
@@ -24,24 +23,6 @@ public final class SkinTextureReader {
     private static long pendingBytes;
 
     private SkinTextureReader() {}
-
-    // A cold Minecraft texture lookup can upload the skin inside an active Skija pass.
-    // Restore the caller's pixel layout before Skija uploads its glyph atlas.
-    static <T> T lookupGl(Supplier<T> lookup) {
-        if (GL.getCapabilities() == null) throw new IllegalStateException("Skin lookup requires a current OpenGL context");
-        int rowLength = GL11C.glGetInteger(GL11C.GL_UNPACK_ROW_LENGTH);
-        int alignment = GL11C.glGetInteger(GL11C.GL_UNPACK_ALIGNMENT);
-        int skipPixels = GL11C.glGetInteger(GL11C.GL_UNPACK_SKIP_PIXELS);
-        int skipRows = GL11C.glGetInteger(GL11C.GL_UNPACK_SKIP_ROWS);
-        try {
-            return lookup.get();
-        } finally {
-            GL11C.glPixelStorei(GL11C.GL_UNPACK_ROW_LENGTH, rowLength);
-            GL11C.glPixelStorei(GL11C.GL_UNPACK_ALIGNMENT, alignment);
-            GL11C.glPixelStorei(GL11C.GL_UNPACK_SKIP_PIXELS, skipPixels);
-            GL11C.glPixelStorei(GL11C.GL_UNPACK_SKIP_ROWS, skipRows);
-        }
-    }
 
     public enum State { PENDING, READY, INVALID }
 

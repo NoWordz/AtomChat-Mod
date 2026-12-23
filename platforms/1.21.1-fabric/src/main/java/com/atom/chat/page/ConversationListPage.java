@@ -400,10 +400,7 @@ public final class ConversationListPage {
         List<PlayerRef> out = new ArrayList<>();
         for (PlayerListEntry entry : client.getNetworkHandler().getPlayerList()) {
             String name = entry.getProfile().getName();
-            if (name == null || name.isBlank()) {
-                continue;
-            }
-            out.add(PlayerRef.of(entry.getProfile().getId(), name));
+            PlayerRef.namedProfile(entry.getProfile().getId(), name).ifPresent(out::add);
         }
         return out;
     }

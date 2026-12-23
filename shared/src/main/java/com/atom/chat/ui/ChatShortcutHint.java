@@ -110,6 +110,8 @@ public final class ChatShortcutHint {
         float margin = LayoutTokens.HUD_MARGIN_GUI, size = LayoutTokens.HUD_ICON_GUI;
         var font = FontManager.font(LayoutTokens.HUD_FONT_GUI);
         boolean shadow = SoftShadow.enabled();
+        float scale = placement == null ? 1F : placement.scale();
+        density *= scale;
         boolean mirrored = placement != null && placement.mirrored();
         if (sprite == null || sprite.font() != font || sprite.density() != density
                 || sprite.shadow() != shadow || sprite.mirrored() != mirrored || !sprite.key().equals(key)) {
@@ -117,12 +119,12 @@ public final class ChatShortcutHint {
             sprite = bake(font, key, density, shadow, mirrored);
         }
         Image image = sprite.image();
-        float pad = LayoutTokens.HUD_SHADOW_PAD_GUI;
-        float width = image.getWidth() / density;
+        float pad = LayoutTokens.HUD_SHADOW_PAD_GUI * scale;
+        float width = image.getWidth() / density * scale;
         float edge = placement == null ? margin : placement.outerEdge();
-        float x = mirrored ? edge - width + pad - frame.offsetX() : edge + frame.offsetX() - pad;
+        float x = mirrored ? edge - width + pad - frame.offsetX() * scale : edge + frame.offsetX() * scale - pad;
         float bottom = placement == null ? height - margin : placement.bounds().bottom();
-        Rect dst = Rect.makeXYWH(x, bottom - size - pad, width, image.getHeight() / density);
+        Rect dst = Rect.makeXYWH(x, bottom - size * scale - pad, width, image.getHeight() / density * scale);
         return new Raster(image, dst, frame.alpha());
     }
 

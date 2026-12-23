@@ -103,10 +103,27 @@ class AvatarReadbackWiringTest {
         @Test
         void coldSkinUploadCannotChangeTheStrideOfTheNextGlyphUpload() {
             GL11C.glPixelStorei(GL11C.GL_UNPACK_ALIGNMENT, 1);
-            assertEquals(64, SkinTextureReader.lookupGl(() -> {
+            assertEquals(64, com.atom.chat.render.GlPixelUnpack.preserve(() -> {
                 GL11C.glPixelStorei(GL11C.GL_UNPACK_ROW_LENGTH, 64);
                 return 64;
             }));
+            verifyGlyphStride();
+        }
+
+        @Test
+        void externalFontColdLookupCannotCorruptTheNextAtlasUpload() {
+            GL11C.glPixelStorei(GL11C.GL_UNPACK_ALIGNMENT, 1);
+            for (int width : new int[]{10, 28, 27}) {
+                assertEquals(width, com.atom.chat.render.GlPixelUnpack.glyph(() -> {
+                    GL11C.glPixelStorei(GL11C.GL_UNPACK_ROW_LENGTH, width);
+                    return width;
+                }));
+                assertEquals(0, GL11C.glGetInteger(GL11C.GL_UNPACK_ROW_LENGTH));
+            }
+            verifyGlyphStride();
+        }
+
+        private void verifyGlyphStride() {
             int glyph = GL11C.glGenTextures();
             textures.add(glyph);
             GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, glyph);
@@ -126,11 +143,15 @@ class AvatarReadbackWiringTest {
             } finally {
                 GL30C.glDeleteFramebuffers(framebuffer);
             }
-            // A non-default caller must be restored even on a failed lookup.
+        }
+
+        @Test
+        void failedLookupRestoresNonDefaultCallerLayout() {
+            GL11C.glPixelStorei(GL11C.GL_UNPACK_ALIGNMENT, 1);
             GL11C.glPixelStorei(GL11C.GL_UNPACK_ROW_LENGTH, 37);
             GL11C.glPixelStorei(GL11C.GL_UNPACK_SKIP_ROWS, 2);
             GL11C.glPixelStorei(GL11C.GL_UNPACK_SKIP_PIXELS, 5);
-            assertThrows(IllegalStateException.class, () -> SkinTextureReader.lookupGl(() -> {
+            assertThrows(IllegalStateException.class, () -> com.atom.chat.render.GlPixelUnpack.preserve(() -> {
                 GL11C.glPixelStorei(GL11C.GL_UNPACK_ROW_LENGTH, 64);
                 GL11C.glPixelStorei(GL11C.GL_UNPACK_SKIP_ROWS, 0);
                 GL11C.glPixelStorei(GL11C.GL_UNPACK_SKIP_PIXELS, 0);

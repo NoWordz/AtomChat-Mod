@@ -9,6 +9,29 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ChatHudPlacementTest {
+    public static int getStringWidth(String text) { return text.length() * 6; }
+
+    @Test void legacyMiniHudMeasuresTheWidestLine() throws ReflectiveOperationException {
+        var measure = ChatHudPlacementTest.class.getMethod("getStringWidth", String.class);
+        assertEquals(48, MiniHudCompat.maxWidth(measure, java.util.List.of("x", "12345678", "short")));
+    }
+
+    @Test void miniHudOnlyMovesOverlappingChatAndKeepsScale() {
+        var metrics = new ChatHudPlacement.Metrics(640, 400, 2, 1, 320, false);
+        var left = ChatHudPlacement.forBounds(new UiLayout.Rect(4, 244, 200, 150), 640, 1.5F);
+        var info = new UiLayout.Rect(2, 4, 150, 66);
+        var adjusted = MiniHudCompat.avoid(metrics, left, info);
+        assertEquals(330 - LayoutTokens.HUD_MESSAGE_GAP_GUI, adjusted.bounds().bottom());
+        assertEquals(1.5F, adjusted.scale());
+        assertSame(left, MiniHudCompat.avoid(metrics, left, new UiLayout.Rect(210, 4, 100, 66)));
+        assertSame(left, MiniHudCompat.avoid(metrics, left));
+        var tall = MiniHudCompat.avoid(metrics, left, new UiLayout.Rect(0, 0, 180, 300));
+        assertTrue(tall.bounds().x() > 180);
+        var viewport = new ChatHudRenderer.Viewport(0, 300, 200, 300, 2, 1).withPlacement(adjusted);
+        assertEquals(3F, viewport.density());
+        assertEquals(1.5F, viewport.guiPerUnit());
+        assertEquals(adjusted.messageBottom(), viewport.bottom() * viewport.guiPerUnit(), .001F);
+    }
     @Test void toolbarAvoidsBothDefaultPreviewsWhenThereIsRoom() {
         var banner = new UiLayout.Rect(160F, 15F, 220F, 47F);
         float toolbarHeight = UiTokens.ACTION_BUTTON_SIZE * 3F + UiTokens.BUTTON_H + UiTokens.PANEL_TOP_GAP;

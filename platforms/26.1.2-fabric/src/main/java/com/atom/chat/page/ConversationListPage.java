@@ -399,10 +399,7 @@ public final class ConversationListPage {
         List<PlayerRef> out = new ArrayList<>();
         for (PlayerInfo entry : client.getConnection().getOnlinePlayers()) {
             String name = entry.getProfile().name();
-            if (name == null || name.isBlank()) {
-                continue;
-            }
-            out.add(PlayerRef.of(entry.getProfile().id(), name));
+            PlayerRef.namedProfile(entry.getProfile().id(), name).ifPresent(out::add);
         }
         return out;
     }

@@ -143,6 +143,8 @@ sourceSets.test {
         '**/ChatHudRetainedStampTest.java'
     )
     java.include(
+        '**/AvatarReadbackWiringTest.java', '**/GlTestEnvironment.java',
+        '**/SuggestionGeometryTest.java', '**/ChatHudPlacementTest.java', '**/NotificationHudEditorModelTest.java',
         '**/ImageLoaderTest.java', '**/ImageLoaderAnimatedTest.java', '**/CompanionMaintenanceTest.java',
         '**/ServerResourcesTest.java', '**/ProfileRepositoryTest.java', '**/ConfigFileWatcherTest.java',
         '**/ConfigReloadIoTest.java', '**/PlayerCopyTest.java',

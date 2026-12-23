@@ -7,6 +7,12 @@ import com.atom.lib.design.atomchat.UiTokens;
 public record NotificationHudEditorLayout(UiLayout.Rect toolbar, UiLayout.Rect reset,
                                           UiLayout.Rect cancel, UiLayout.Rect save, UiLayout.Rect handle,
                                           UiLayout.Rect bannerChoice, UiLayout.Rect chatChoice) {
+    public UiLayout.Rect corner(UiLayout.Rect box, int index) {
+        float x = (index & 1) == 0 ? box.x() : box.right();
+        float y = (index & 2) == 0 ? box.y() : box.bottom();
+        return new UiLayout.Rect(x - handle.w() / 2, y - handle.h() / 2, handle.w(), handle.h());
+    }
+
     public static NotificationHudEditorLayout of(float width,float height,UiLayout.Rect banner) {
         return of(width, height, banner, false);
     }

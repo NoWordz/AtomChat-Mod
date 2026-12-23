@@ -11,4 +11,13 @@ public interface CandidateWindow {
     int atomchat$getSelected();
     void atomchat$select(int index);
     void atomchat$complete();
+
+    // Only follow keyboard input: wheel scrolling may intentionally hide the selection.
+    default void revealSelection(int rows) {
+        int selected = atomchat$getSelected();
+        int count = atomchat$getCandidates().size();
+        if (selected < 0 || selected >= count) return;
+        int offset = Math.max(0, Math.min(atomchat$getOffset(), count - rows));
+        atomchat$setOffset(Math.max(selected - rows + 1, Math.min(offset, selected)));
+    }
 }

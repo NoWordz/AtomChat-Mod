@@ -5,6 +5,20 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NotificationHudEditorModelTest {
+    @Test void everyChatCornerScalesAroundTheOppositeCorner() {
+        for (int i = 0; i < 4; i++) {
+            var model = new NotificationHudEditorModel(200, 100, 6, Anchor.CENTER, 0, 0, 1);
+            boolean left = (i & 1) == 0, top = (i & 2) == 0;
+            model.beginCorner(left ? 400 : 600, top ? 350 : 450, 1000, 800, i);
+            model.drag(left ? 300 : 700, top ? 300 : 500, 1000, 800);
+            model.end();
+            var box = model.bounds(1000, 800).rect();
+            assertEquals(300, box.w());
+            assertEquals(150, box.h());
+            assertEquals(left ? 600 : 400, left ? box.right() : box.x());
+            assertEquals(top ? 450 : 350, top ? box.bottom() : box.y());
+        }
+    }
     @Test void draggingNearCenterSnapsExactlyAndKeepsItAfterViewportResize() {
         var model = new NotificationHudEditorModel(300,60,12,Anchor.TOP_CENTER,0,0,1);
         model.begin(500,42,1000,800,false);

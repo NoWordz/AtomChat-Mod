@@ -46,6 +46,52 @@ class NotificationHudEditorRenderTest {
         }
     }
 
+    @Test void chatCornerResizesThePreviewAndCommitsOnlyOnSave(@TempDir Path dir) throws Exception {
+        Platform.install(new Platform.Provider() {
+            public Path configDir() { return dir.resolve("config"); }
+            public Path gameDir() { return dir; }
+            public boolean isModLoaded(String id) { return false; }
+        });
+        var field = AtomChatConfig.class.getDeclaredField("instance");
+        field.setAccessible(true);
+        var previous = field.get(null);
+        var config = new AtomChatConfig();
+        field.set(null, config);
+        var editor = new NotificationHudEditor(k -> switch (k.substring(k.lastIndexOf('.') + 1)) {
+            case "sample_received" -> "This is a preview message";
+            case "sample_sent" -> "Hi, Alex";
+            case "hint" -> "Drag to move · Corners resize · Arrows nudge";
+            case "title" -> "HUD layout";
+            default -> k.substring(k.lastIndexOf('.') + 1);
+        });
+        try (var surface = Surface.makeRasterN32Premul(1280, 800)) {
+            var metrics = new ChatHudPlacement.Metrics(640, 400, 2, 1, 320, false);
+            editor.selectChat();
+            editor.configureChat(metrics, 2, "T");
+            var box = metrics.defaultBounds();
+            editor.click(box.right() * 2, box.y() * 2, 1280, 800, 0);
+            editor.drag(box.right() * 2 + box.w(), box.y() * 2 - box.h(), 1280, 800);
+            editor.release();
+            assertEquals(1F, config.chatHudScale);
+            surface.getCanvas().clear(0xFF253044);
+            editor.render(surface.getCanvas(), 1280, 800, -1, -1, 1000);
+            Path output = Path.of("build/test-artifacts/chat-hud-resize.png");
+            Files.createDirectories(output.getParent());
+            try (var image = surface.makeImageSnapshot(); var data = image.encodeToData()) {
+                Files.write(output, data.getBytes());
+            }
+            editor.save();
+            assertEquals(1.5F, config.chatHudScale, .001F);
+            var placed = ChatHudPlacement.configured(metrics, config);
+            assertEquals(box.w() * 1.5F, placed.bounds().w(), .001F);
+            assertEquals(box.bottom(), placed.bounds().bottom(), .001F);
+            assertEquals(1F, config.notificationHudScale);
+        } finally {
+            editor.close();
+            field.set(null, previous);
+        }
+    }
+
     private static int cornerPixel(Surface surface) {
         try (var pixels = new Bitmap()) {
             pixels.allocN32Pixels(1, 1);

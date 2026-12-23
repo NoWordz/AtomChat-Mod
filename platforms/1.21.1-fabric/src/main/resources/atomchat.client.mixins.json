@@ -7,6 +7,7 @@
   "client": [
     "MinecraftClientMixin",
     "ChatHudMixin",
+    "MiniHudRenderMixin",
     "MessageHandlerMixin",
     "MouseHandlerAccessor",
     "ChildFocusAccessor",

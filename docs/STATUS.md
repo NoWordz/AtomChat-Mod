@@ -1,5 +1,19 @@
 # AtomChat 当前状态
 
+## 2026-12-23 · 1.2.4 本地测试，未发布
+
+- 八端同步：在线名册过滤空名和去掉格式码后为空的名字，避免返回会话列表时排序崩溃；指令候选跟随键盘选择滚动；HUD 编辑器拖聊天框四角可固定对角等比缩放（50%–200%，默认 100%），叠加原版 GUI 缩放。
+- 六个 Fabric 端按 MiniHUD 左下信息行占位避让，1.20.1 逐行测宽。空间不足且缩到 50% 仍放不下时保留原位。设置面板仍可能被覆盖；Forge 和 NeoForge 未接入 MiniHUD 移植版。
+- 中文 OpenGL 实测同装 Modern UI 时，外部字形首次上传把 GL_UNPACK_ROW_LENGTH 从 0 改为 10，绘制结束仍为 27。原先只保护头像上传（曾见 64），现在字形与头像共用像素解包状态恢复，Vulkan 旁路。聊天页对照后保留内置正文 500、粗体 700。
+- [NCR #575](https://github.com/Aizistral-Studios/No-Chat-Reports/issues/575) 已提交，第三方服务器私聊、回显和装饰名识别仍待上游反馈。
+
+12 月 23 日 14:30–14:32，八端 JUnit 共 1,605 项通过，0 失败、0 跳过，日志见本机 `build/v124-<target>-final.log`：
+
+- Fabric 26.3、26.2、26.1.2 执行 `gradlew --offline build`（测试白名单，分别 348、384、343 项），1.21.11 执行 `test -PatomlibComparisonJar=…`（340 项）。
+- 1.21.1 Fabric / NeoForge、1.20.1 Forge 各 47 项，1.20.1 Fabric 49 项。执行 `test`，按 `--tests` 选取 SuggestionGeometryTest、PlayerRefTest、ChatHudPlacementTest、NotificationHudEditor*、EditorReloadTest、AvatarReadbackWiringTest*。1.20.1 Fabric 的 Gradle 8.8 无法解析 LWJGL，使用临时 init 脚本映射本机同版本缓存。
+
+14:33，26.3 Fabric 中文 OpenGL 隔离客户端同装 Modern UI、ImmediatelyFast、Iris、Sodium、MiniHUD，模拟仅含格式码的玩家名返回、连续 Tab 13 次、切换 MiniHUD 恢复位置、右上角拖到 125% 保存均通过，设置页未见横纹，回放退出码 0。截图见本机 `build/v124-input/build/verified124/`。已将同一 JAR 部署到本机 26.3-Fabric，旧包保存在 `build/v124-rollback/26.3-Fabric/`。原反馈服、其余七端实机、Vulkan 和完整 196 项设置基线未验；本轮仅自审。
+
 ## 2026-12-17 · 1.2.3 本地测试，未发布
 
 新增附属设置页快捷键，延迟创建默认标签图标。解绑聊天键后，通知 HUD 和编辑器只显示图标。[Java API 与附属开发](wiki/附属开发.md) 包含发送键旁按钮、设置和实时气泡示例。
