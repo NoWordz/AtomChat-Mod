@@ -82,7 +82,7 @@ public final class MessageListView {
     public record MessageTextLine(ChatMessage message, int line, String text, float x, float y, float height, RichLine richLine) {
         public boolean contains(double mouseX, double mouseY) {
             if (mouseX < x || mouseY < y || mouseY > y + height) return false;
-            var font = FontManager.font(message.isSystem() ? UiTokens.FONT_QUOTE : UiTokens.FONT_BODY);
+            var font = FontManager.messageFont(message.isSystem() ? UiTokens.FONT_QUOTE : UiTokens.FONT_BODY);
             return mouseX <= x + RichTextRenderer.width(font, richLine);
         }
     }
@@ -606,7 +606,7 @@ public final class MessageListView {
             loadEarlierScale.update(false, false, lastDtMs, false, Math.max(1.0F, width));
             return;
         }
-        Font font = FontManager.font(UiTokens.FONT_QUOTE);
+        Font font = FontManager.messageFont(UiTokens.FONT_QUOTE);
         String label = tr("atomchat.chat.loadEarlier", total - from);
         float textW = SkiaFontRenderer.getStringWidth(font, label);
         float w = Math.min(width - UiTokens.s(24), textW + UiTokens.QUOTE_PAD_X * 2.0F + UiTokens.s(16));
@@ -1132,7 +1132,7 @@ public final class MessageListView {
 
     /** The clock pill itself: same capsule family as system messages. */
     private void drawTimeDivider(Canvas canvas, long timestamp, float x, float width, float y) {
-        Font font = FontManager.font(UiTokens.FONT_QUOTE);
+        Font font = FontManager.messageFont(UiTokens.FONT_QUOTE);
         String time = CLOCK.format(java.time.Instant.ofEpochMilli(timestamp));
         float textW = SkiaFontRenderer.getStringWidth(font, time);
         float pillW = textW + s(20);
@@ -1237,7 +1237,7 @@ public final class MessageListView {
         if (msg.isSystem()) {
             return drawSystemMessage(canvas, msg, x, y, maxWidth, index);
         }
-        Font font = FontManager.font(UiTokens.FONT_BODY);
+        Font font = FontManager.messageFont(UiTokens.FONT_BODY);
         float bubbleMaxWidth = bubbleMaxWidth(msg, maxWidth);
         String raw = msg.getRawText();
         if (kind == BubbleKind.IMAGE_PLACEHOLDER) {
@@ -1330,7 +1330,7 @@ public final class MessageListView {
      * centered gray capsule: no avatar, no name, smaller text.
      */
     private MessageHit drawSystemMessage(Canvas canvas, ChatMessage msg, float x, float y, float maxWidth, int index) {
-        Font font = FontManager.font(UiTokens.FONT_QUOTE);
+        Font font = FontManager.messageFont(UiTokens.FONT_QUOTE);
         List<RichLine> richLines = wrappedLines(msg, font, maxWidth - UiTokens.BUBBLE_PAD * 2.0F);
         float lineHeight = SkiaFontRenderer.getHeight(font);
         float textHeight = Math.max(lineHeight, richLines.size() * lineHeight);
@@ -1373,7 +1373,7 @@ public final class MessageListView {
      * source the plain string pill is drawn unchanged.
      */
     private void drawQuotePill(Canvas canvas, ChatMessage msg, float x, float maxWidth, float pillY, boolean own) {
-        Font quoteFont = FontManager.font(UiTokens.FONT_QUOTE);
+        Font quoteFont = FontManager.messageFont(UiTokens.FONT_QUOTE);
         float capW = bubbleMaxWidth(msg, maxWidth);
         float textInset = MessagePaint.quoteTextInset();
         float padding = textInset + UiTokens.QUOTE_PAD_X;
@@ -1637,7 +1637,7 @@ public final class MessageListView {
         boolean hasQuote = msg.getQuoteName() != null;
         float quoteH = hasQuote ? UiTokens.QUOTE_HEIGHT + UiTokens.QUOTE_GAP : 0.0F;
         float band = grouped ? 0.0F : UiTokens.NAME_BAND;
-        Font font = FontManager.font(UiTokens.FONT_QUOTE);
+        Font font = FontManager.messageFont(UiTokens.FONT_QUOTE);
         String placeholder = tr("atomchat.hud.image");
         float textW = SkiaFontRenderer.getStringWidth(font, placeholder);
         float pillW = Math.min(bubbleMaxWidth(msg, maxWidth), textW + UiTokens.BUBBLE_PAD * 2.0F);
@@ -1821,7 +1821,7 @@ public final class MessageListView {
                     .measure(msg.getCard(), bubbleMaxWidth(msg, maxWidth))[1];
         }
         if (msg.isSystem()) {
-            Font font = FontManager.font(UiTokens.FONT_QUOTE);
+            Font font = FontManager.messageFont(UiTokens.FONT_QUOTE);
             float lineHeight = SkiaFontRenderer.getHeight(font);
             int lines = wrappedLines(msg, font, maxWidth - UiTokens.BUBBLE_PAD * 2.0F).size();
             return s(2) + Math.max(lineHeight, lines * lineHeight) + UiTokens.SYSTEM_BUBBLE_PAD_Y;
@@ -1829,7 +1829,7 @@ public final class MessageListView {
         float quoteH = msg.getQuoteName() != null ? UiTokens.QUOTE_HEIGHT + UiTokens.QUOTE_GAP : 0.0F;
         float band = grouped ? 0.0F : UiTokens.NAME_BAND;
         if (kind == BubbleKind.IMAGE_PLACEHOLDER) {
-            Font font = FontManager.font(UiTokens.FONT_QUOTE);
+            Font font = FontManager.messageFont(UiTokens.FONT_QUOTE);
             return band + quoteH
                     + SkiaFontRenderer.getHeight(font) + UiTokens.SYSTEM_BUBBLE_PAD_Y;
         }
@@ -1837,7 +1837,7 @@ public final class MessageListView {
             return band + quoteH
                     + Cicodes.imageBubbleSize(Cicodes.parseImageMeta(msg.getRawText()), maxWidth, duplicateReserve(msg))[1];
         }
-        Font font = FontManager.font(UiTokens.FONT_BODY);
+        Font font = FontManager.messageFont(UiTokens.FONT_BODY);
         float lineHeight = SkiaFontRenderer.getHeight(font);
         float wrapW = Math.max(1F, bubbleMaxWidth(msg, maxWidth) - UiTokens.BUBBLE_PAD * 2F);
         int lines = wrappedLines(msg, font, wrapW).size();
@@ -1853,7 +1853,7 @@ public final class MessageListView {
         if (kind == BubbleKind.IMAGE || kind == BubbleKind.IMAGE_PLACEHOLDER || kind == BubbleKind.CARD) {
             return out;
         }
-        Font font = FontManager.font(msg.isSystem() ? UiTokens.FONT_QUOTE : UiTokens.FONT_BODY);
+        Font font = FontManager.messageFont(msg.isSystem() ? UiTokens.FONT_QUOTE : UiTokens.FONT_BODY);
         float textMax = Math.max(1F, hit.bubbleWidth() - UiTokens.BUBBLE_PAD * 2.0F);
         // The hit bubble never wraps tighter than the draw-path width (a short
         // bubble is at least one full line wide), so the cached draw wrap and
@@ -1878,7 +1878,7 @@ public final class MessageListView {
     }
 
     private int charAtLine(MessageTextLine line, float mx) {
-        Font font = FontManager.font(line.message().isSystem() ? UiTokens.FONT_QUOTE : UiTokens.FONT_BODY);
+        Font font = FontManager.messageFont(line.message().isSystem() ? UiTokens.FONT_QUOTE : UiTokens.FONT_BODY);
         return RichTextLayout.caretAt(line.richLine(),
                 RichTextRenderer.measurer(font), mx - line.x()) - line.richLine().textStart();
     }

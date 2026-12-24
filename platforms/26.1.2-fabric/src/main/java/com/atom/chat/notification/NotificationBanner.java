@@ -716,16 +716,6 @@ public final class NotificationBanner {
                         CornerGeometry.drawRoundedRect(canvas, avatarX, avatarY, avatarSize, avatarSize,
                                 avatarSize / 2.0F, UiTokens.onFloatSurfaceTint(fill));
                     }
-                    // Hairline rim concentric with the bitmap (face or
-                    // placeholder): AvatarRing centres the stroke ON the bitmap
-                    // edge, so half covers the avatar and half sits past it, and
-                    // the separator's outer edge lands on the stroke's outer
-                    // edge — nothing of the card shows through. Not pixel-nudged
-                    // on purpose: that moves the ring and opens a one-side seam.
-                    // Polarity-adaptive UiTokens.rim separates the circle from
-                    // the banner card behind. Same ring language as the swatches.
-                    com.atom.chat.render.AvatarRing.draw(canvas, avatarX + avatarSize / 2.0F, avatarY + avatarSize / 2.0F,
-                            avatarSize / 2.0F, UiTokens.rim(fill));
                 }
 
                 float btnX = x + w - padX - BUTTON_SIZE;

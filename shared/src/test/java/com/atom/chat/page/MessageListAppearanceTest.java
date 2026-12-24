@@ -162,7 +162,7 @@ class MessageListAppearanceTest {
             var hit = view.hits().get(0);
             var line = view.textLinesForHit(hit).get(0);
             float midY = line.y() + line.height() / 2;
-            float lineRight = line.x() + RichTextRenderer.width(FontManager.font(UiTokens.FONT_BODY), line.richLine());
+            float lineRight = line.x() + RichTextRenderer.width(FontManager.messageFont(UiTokens.FONT_BODY), line.richLine());
             view.beginSelection(hit, line, line.x());
             view.dragSelection(Math.nextDown(lineRight), midY);
             assertEquals(body, view.copySelection());
@@ -204,7 +204,7 @@ class MessageListAppearanceTest {
             var hit = view.hits().get(0);
             var line = view.textLinesForHit(hit).get(0);
             assertEquals(heading, line.text());
-            var font = FontManager.font(UiTokens.FONT_BODY);
+            var font = FontManager.messageFont(UiTokens.FONT_BODY);
             float literalRight = line.x() + SkiaFontRenderer.getStringWidth(font, line.text());
             float richRight = line.x() + RichTextRenderer.width(font, line.richLine());
             assertTrue(richRight > literalRight, "the bold heading extends past the old plain text hit area");

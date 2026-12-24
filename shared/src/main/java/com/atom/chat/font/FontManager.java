@@ -37,6 +37,7 @@ public final class FontManager {
     private static final java.util.concurrent.atomic.AtomicInteger SYNC_LOADS =
             new java.util.concurrent.atomic.AtomicInteger();
     private static final Sizes CACHE = new Sizes();
+    private static final Sizes MESSAGE_CACHE = new Sizes();
     private static final Sizes BOLD_CACHE = new Sizes();
     private static final java.util.Map<String, Font> MONOSPACE_CACHE = new java.util.HashMap<>();
 
@@ -236,14 +237,32 @@ public final class FontManager {
 
     /** Variable fonts are cloned at Medium (wght 500) so text is not too thin. */
     static Typeface mediumWeight(Typeface face) {
+        return weight(face, 500);
+    }
+
+    private static Typeface weight(Typeface face, int value) {
         try {
             if (face.getVariations().length > 0) {
-                return face.makeClone(new FontVariation("wght", 500));
+                return face.makeClone(new FontVariation("wght", value));
             }
         } catch (Throwable t) {
             AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("resource", "Variable font weight clone failed, using default instance"), t);
         }
         return face;
+    }
+
+    private static final class MessageFace {
+        static final Typeface REGULAR = weight(bundledTypeface(), 400);
+    }
+
+    /** Ordinary message and capsule ink only. Explicit rich-text bold stays on the bold face. */
+    public static Font messageFont(float size) {
+        if (systemSelected()) return font(size);
+        Font cached = MESSAGE_CACHE.get(size, false);
+        if (cached != null) return cached;
+        Font regular = new Font(MessageFace.REGULAR, size);
+        MESSAGE_CACHE.put(size, false, regular);
+        return regular;
     }
 
     public static Font font(float size) {

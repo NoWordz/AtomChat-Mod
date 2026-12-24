@@ -108,7 +108,7 @@ public final class ChatHudRenderer {
         }
 
         Viewport fit(int limit, float newestQuoteHeight) {
-            float minHeight = minPlayerHeight(FontManager.font(UiTokens.FONT_BODY), MessageGeometry.avatarInset());
+            float minHeight = minPlayerHeight(FontManager.messageFont(UiTokens.FONT_BODY), MessageGeometry.avatarInset());
             float needed = Math.max(minHeight + newestQuoteHeight, limit * minHeight + (limit - 1) * UiTokens.LIST_GAP);
             // Keep a stable scale as messages arrive, with a floor for very small windows.
             float scale = Math.max(MIN_FIT_SCALE, Math.min(1F, height / (needed + .1F)));
@@ -398,7 +398,7 @@ public final class ChatHudRenderer {
     }
 
     private Viewport fittedViewport(Viewport viewport, int limit) {
-        Font font = FontManager.font(UiTokens.FONT_BODY);
+        Font font = FontManager.messageFont(UiTokens.FONT_BODY);
         float avatarInset = MessageGeometry.avatarInset();
         float newestQuoteHeight = recent.isEmpty() ? 0F : quoteHeight(recent.get(0));
         if (!viewport.equals(unfittedViewport) || limit != unfittedLimit || font != fittedBodyFont
@@ -435,8 +435,8 @@ public final class ChatHudRenderer {
             return;
         }
         Font nameFont = FontManager.font(UiTokens.FONT_NAME);
-        Font bodyFont = FontManager.font(UiTokens.FONT_BODY);
-        Font capsuleFont = FontManager.font(UiTokens.FONT_QUOTE);
+        Font bodyFont = FontManager.messageFont(UiTokens.FONT_BODY);
+        Font capsuleFont = FontManager.messageFont(UiTokens.FONT_QUOTE);
         float avatarInset = MessageGeometry.avatarInset();
         long currentFontEpoch = NativeFontRenderer.epoch();
         long currentCardState = CardStateStore.revision();

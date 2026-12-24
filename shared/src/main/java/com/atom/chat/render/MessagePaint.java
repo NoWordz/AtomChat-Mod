@@ -154,7 +154,8 @@ public final class MessagePaint {
                     com.atom.chat.api.ui.EntityChat.report(provider.id(), error);
                     continue;
                 } finally { canvas.restoreToCount(saved); }
-                AvatarRing.draw(canvas, x + radius, y + radius, radius, UiTokens.rim(AtomChatAppearance.theme()), frame);
+                if (frame != null) AvatarRing.drawAddon(canvas, x + radius, y + radius, radius,
+                        UiTokens.rim(AtomChatAppearance.theme()), frame);
                 return;
             }
         }
@@ -170,8 +171,7 @@ public final class MessagePaint {
         } else {
             CornerGeometry.drawRoundedRect(canvas, x, y, size, size, radius, 0xFF788291);
         }
-        // The concentric rim covers the edge of either the face or its placeholder.
-        com.atom.chat.render.AvatarRing.draw(canvas, x + radius, y + radius, radius,
+        if (frame != null) AvatarRing.drawAddon(canvas, x + radius, y + radius, radius,
                 UiTokens.rim(AtomChatAppearance.theme()), frame);
     }
 }

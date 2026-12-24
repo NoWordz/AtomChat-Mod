@@ -126,7 +126,7 @@ class MessageListViewSelectionCopyTest {
 
             float left = line.x();
             float right = line.x() + SkiaFontRenderer.getStringWidth(
-                    FontManager.font(UiTokens.FONT_BODY), selected);
+                    FontManager.messageFont(UiTokens.FONT_BODY), selected);
             float mid = line.y() + line.height() / 2.0F;
             if (rightToLeft) {
                 view.beginSelection(hit, line, right);

@@ -128,7 +128,7 @@ class NativeMessageBehaviorTest {
             view.draw(surface.getCanvas(),10,10,400,580,ChatStore.get().snapshot(),scroll);
             var hit=view.hits().get(0);var line=view.textLinesForHit(hit).get(0);
             view.beginSelection(hit,line,line.x());
-            view.dragSelection(line.x()+com.atom.chat.render.RichTextRenderer.width(com.atom.chat.font.FontManager.font(com.atom.lib.design.atomchat.UiTokens.FONT_BODY),line.richLine()),line.y()+line.height()/2);
+            view.dragSelection(line.x()+com.atom.chat.render.RichTextRenderer.width(com.atom.chat.font.FontManager.messageFont(com.atom.lib.design.atomchat.UiTokens.FONT_BODY),line.richLine()),line.y()+line.height()/2);
             assertTrue(view.copySelection().contains(SECRET));
             float barX=hit.bubbleX()-com.atom.lib.design.atomchat.UiTokens.INLINE_ITEM_GAP-com.atom.lib.design.atomchat.UiTokens.s(1);
             var bodySpan = view.clickableSpanAt(line.x() + 1F, line.y() + line.height() / 2F).orElseThrow();

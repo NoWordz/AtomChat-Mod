@@ -239,7 +239,7 @@ public final class AppearanceUi {
         register(PANEL_OUTLINES, new Option(id, translationKey), Objects.requireNonNull(outline));
     }
 
-    /** Registers one frame choice. Either surface may be null to use its built-in frame. */
+    /** Registers one frame choice. A null surface leaves the avatar unframed. */
     public static void registerAvatarFrame(String id, String translationKey, AvatarFrame panel, AvatarFrame hud) {
         register(AVATAR_FRAMES, new Option(id, translationKey), new Variants<>(panel, hud));
     }

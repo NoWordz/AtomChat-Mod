@@ -444,9 +444,8 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
                 ? com.atom.chat.net.CardCompanionClient.takeNativeShare(meta.senderUuid(), meta.originalContent(), content, receipt) : null;
         presentation = pairedCard == null ? atomchat$attachCard(presentation, message, displayName, meta.system())
                 : presentation.withCard(pairedCard);
-        atomchat$addPublic(presentation, body, meta.system() || unknown,
+        return atomchat$addPublic(presentation, body, meta.system() || unknown,
                 meta.evidence().confirmsIdentity(), meta.publicEchoEligible(), meta.originalContent());
-        return presentation;
     }
 
     /**
@@ -469,12 +468,16 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
     }
 
     @Unique
-    private static void atomchat$addPublic(ChatMessage message, String body, boolean system, boolean provenSender, boolean echoEligible, String originalBody) {
+    private static ChatMessage atomchat$addPublic(ChatMessage message, String body, boolean system, boolean provenSender, boolean echoEligible, String originalBody) {
         if (message.isOwn() && provenSender) OwnIdentity.cache(ChatPipeline.senderPresentation(message.getSenderRich()));
-        if (echoEligible && com.atom.chat.chat.OutgoingMessages.reconcile(message, null, provenSender, originalBody)) return;
+        if (echoEligible) {
+            var result = com.atom.chat.chat.OutgoingMessages.publicEcho(message, provenSender, originalBody);
+            if (result == com.atom.chat.chat.OutgoingMessages.PublicResult.REPLAY) return null;
+            if (result == com.atom.chat.chat.OutgoingMessages.PublicResult.CONFIRMED) return message;
+        }
         boolean merged = ChatStore.get().add(message);
         if (system || merged || message.isOwn()) {
-            return;
+            return message;
         }
         Minecraft client = Minecraft.getInstance();
         String own = client.player != null ? client.player.getName().getString() : null;
@@ -484,11 +487,12 @@ public class ChatHudMixin implements NotificationHudOverlay.PanelChatHud {
             MentionObserver.fire(message);
             NotificationController.onMention(message);
             // A line that both @mentions and quotes us notifies once.
-            return;
+            return message;
         }
         if (own != null && quoteTargetsLocalPlayer(message, own)) {
             NotificationController.onQuote(message);
         }
+        return message;
     }
 
     /** Whether a quote pill names the local player (someone replied to us). */

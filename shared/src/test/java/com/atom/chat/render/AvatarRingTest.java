@@ -38,16 +38,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class AvatarRingTest {
 
-    private static final List<String> SITES = List.of(
-            "shared/src/main/java/com/atom/chat/render/MessagePaint.java",
-            "layers/mapping/official/src/main/java/com/atom/chat/page/ProfilePage.java",
-            "layers/mapping/official/src/main/java/com/atom/chat/page/ConversationListPage.java",
-            "layers/mapping/official/src/main/java/com/atom/chat/notification/NotificationBanner.java",
-            "layers/mapping/official/src/main/java/com/atom/chat/settings/SettingsSectionPage.java",
-            "platforms/1.21.1-fabric/src/main/java/com/atom/chat/page/ProfilePage.java",
-            "platforms/1.21.1-fabric/src/main/java/com/atom/chat/page/ConversationListPage.java",
-            "platforms/1.21.1-fabric/src/main/java/com/atom/chat/notification/NotificationBanner.java",
-            "platforms/1.21.1-fabric/src/main/java/com/atom/chat/settings/SettingsSectionPage.java");
+    private static final List<String> PAGE_ROOTS = List.of(
+            "layers/mapping/official/src/main", "platforms/1.21.1-fabric/src/main",
+            "platforms/1.21.11-fabric/src/renderComparison", "platforms/26.1.2-fabric/src/main",
+            "platforms/26.2-fabric/src/main", "platforms/26.3-fabric/src/main");
 
     @TempDir
     static Path tmp;
@@ -216,11 +210,14 @@ class AvatarRingTest {
     }
 
     @Test
-    void panelAndHudDelegateTheirAvatarRimToTheSharedPainter() throws IOException {
-        for (String site : List.of(
-                "layers/mapping/official/src/main/java/com/atom/chat/page/MessageListView.java",
-                "platforms/1.21.1-fabric/src/main/java/com/atom/chat/page/MessageListView.java",
-                "shared/src/main/java/com/atom/chat/render/ChatHudRenderer.java")) {
+    void panelAndHudDelegateAvatarsToTheSharedPainter() throws IOException {
+        var sites = new java.util.ArrayList<String>();
+        for (String base : PAGE_ROOTS) {
+            sites.add(base + "/java/com/atom/chat/page/MessageListView.java");
+        }
+        sites.add("shared/src/main/java/com/atom/chat/render/ChatHudRenderer.java");
+        sites.add("shared/fabric-26x/src/main/java/com/atom/chat/render/ChatHudRenderer.java");
+        for (String site : sites) {
             String src = Files.readString(root().resolve(site), StandardCharsets.UTF_8);
             assertTrue(src.contains("MessagePaint.avatar("), site);
             assertFalse(src.contains("drawRing("), site);
@@ -229,13 +226,23 @@ class AvatarRingTest {
     }
 
     @Test
-    void everyAvatarSiteUsesTheOneRingGeometry() throws IOException {
-        for (String site : SITES) {
+    void onlyProfileAvatarsHaveABuiltInRing() throws IOException {
+        var sites = new java.util.ArrayList<String>();
+        sites.add("shared/src/main/java/com/atom/chat/render/MessagePaint.java");
+        for (String base : PAGE_ROOTS) {
+            for (String page : List.of("page/ProfilePage", "page/ConversationListPage",
+                    "notification/NotificationBanner", "settings/SettingsSectionPage")) {
+                sites.add(base + "/java/com/atom/chat/" + page + ".java");
+            }
+        }
+        for (String site : sites) {
             Path file = root().resolve(site);
             assertTrue(Files.isRegularFile(file), "missing avatar site: " + site);
             String src = Files.readString(file, StandardCharsets.UTF_8);
-            assertTrue(src.contains("com.atom.chat.render.AvatarRing.draw("),
-                    site + ": the rim must be painted by AvatarRing");
+            assertEquals(site.endsWith("/ProfilePage.java"), src.contains("AvatarRing.draw("), site);
+            if (site.endsWith("/MessagePaint.java") || site.endsWith("/ConversationListPage.java")) {
+                assertTrue(src.contains("AvatarRing.drawAddon("), site);
+            }
             assertFalse(src.contains("UiTokens.PROFILE_AVATAR_RING"),
                     site + ": the old s(2) separator pad must not come back");
             // Every drawRing in these files is either an avatar rim (AvatarRing,

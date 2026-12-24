@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.2.5
+
+- 仅个人档案保留默认头像描边，扩展头像框仍可使用。
+- 内置字体的聊天气泡和消息胶囊正文改用 400 字重，玩家名和显式粗体保持原样。
+- 修复自己的普通公聊已确认且仍在当前会话记录中时，相同签名和展示内容的重复回显可能多出气泡或误确认下一条同文消息的问题。
+
+----
+
+- Only profiles retain the default avatar outline. Custom avatar frames are still supported.
+- Chat bubbles and message capsules now use the bundled font at weight 400. Player names and explicitly bold text retain their original weights.
+- While your confirmed public message remains in the current session’s history, an identical signed replay no longer adds a second bubble or confirms your next identical send.
+
 ## v1.2.4
 
 **新增**

@@ -156,6 +156,7 @@ sourceSets.test {
     if (comparisonLib.isPresent()) {
         java.srcDir '../../shared/fabric-26x/src/test/java'
         java.srcDir '../../layers/mapping/official/src/test/java/com/atom/chat/chat'
+        java.include('**/OutgoingMessagesTest.java')
         java.include('**/HistoryPartnerTest.java', '**/HistoryPrependStoreTest.java', '**/PlayerRefTest.java', '**/ContextMenuActionsTest.java')
         java.include('**/ConfiguredChatRolesTest.java', '**/MessageCaptureTest.java', '**/TemplateParserTest.java', '**/SenderAvatarPresentationTest.java', '**/MessageMergeTest.java', '**/NativeStartupRecoveryTest.java')
     }

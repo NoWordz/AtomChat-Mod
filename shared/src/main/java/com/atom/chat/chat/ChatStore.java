@@ -117,6 +117,19 @@ public final class ChatStore {
         return changed;
     }
 
+    // Only a retained, confirmed local send can establish a replay. Do not use
+    // the folded projection: distinct signed sends may share a visible row.
+    synchronized ChatMessage confirmedPublicEcho(String signature, java.util.UUID sender) {
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            ChatMessage row = messages.get(i);
+            if (row.deliveryState() == OutgoingMessages.State.CONFIRMED && row.isOwn()
+                    && !row.isSystem() && !row.isDeleted() && sender.equals(row.getSenderUuid())
+                    && row.nativeMeta().session() == NativeMessageSync.session()
+                    && signature.equals(row.nativeMeta().signature())) return row;
+        }
+        return null;
+    }
+
     public synchronized boolean replace(long id, ChatMessage corrected) {
         for (int i = 0; i < messages.size(); i++) if (messages.get(i).getId() == id) {
             messages.set(i, corrected);

@@ -50,6 +50,27 @@ public final class OutgoingMessages {
         }
         evicted.addLast(new Evicted(lost.key(), lost.sentAt()));
     }
+    public enum PublicResult { INSERT, CONFIRMED, REPLAY }
+
+    public static PublicResult publicEcho(ChatMessage received, boolean provenSender, String originalBody) {
+        NativeMessageMeta meta = received.nativeMeta();
+        if (provenSender && received.isOwn() && !received.isSystem() && !received.isDeleted()
+                && received.getSenderUuid() != null && meta.captured() && meta.signature() != null
+                && meta.session() == NativeMessageSync.session()) {
+            ChatMessage prior = ChatStore.get().confirmedPublicEcho(meta.signature(), received.getSenderUuid());
+            if (prior != null) {
+                // A changed presentation must stay visible, but this signature
+                // can never acknowledge a second pending send of the same text.
+                boolean same = !prior.hasCard() && !received.hasCard()
+                        && Objects.equals(prior.nativeMeta().tag(), meta.tag())
+                        && Objects.equals(prior.getContentText(), received.getContentText())
+                        && Objects.equals(prior.getComponent(), received.getComponent());
+                return same ? PublicResult.REPLAY : PublicResult.INSERT;
+            }
+        }
+        return reconcile(received, null, provenSender, originalBody) ? PublicResult.CONFIRMED : PublicResult.INSERT;
+    }
+
     public static synchronized boolean reconcile(ChatMessage received, PlayerRef partner, boolean provenSender, String originalBody) {
         long now = System.currentTimeMillis();
         expire(now);

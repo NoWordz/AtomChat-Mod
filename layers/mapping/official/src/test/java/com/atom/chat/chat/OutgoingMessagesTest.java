@@ -10,6 +10,70 @@ class OutgoingMessagesTest {
     private ChatMessage msg(UUID uuid,String name,String body) {
         return new ChatMessage(Component.literal(name+": "+body),true,false,null,null,uuid,name,"Self",body);
     }
+    @Test void signedPublicReplayCannotAddAnotherBubbleOrConfirmTheNextSend() {
+        var first = msg(SELF, "Self", "hello");
+        OutgoingMessages.sent(first, null, "hello");
+        ChatStore.get().add(first);
+        byte[] bytes = new byte[256];
+        var meta = new NativeMessageMeta(NativeMessageMeta.signature(bytes), true, null, false, 10, NativeMessageSync.session());
+        var echo = msg(SELF, "[VIP] Self", "hello").withNativeMeta(meta);
+        assertEquals(OutgoingMessages.PublicResult.CONFIRMED, OutgoingMessages.publicEcho(echo, true, "hello"));
+        var replay = msg(SELF, "[VIP] Self", "hello").withNativeMeta(meta.inSession(11, meta.session()));
+        assertEquals(OutgoingMessages.PublicResult.REPLAY, OutgoingMessages.publicEcho(replay, true, "hello"));
+        assertEquals(1, ChatStore.get().rawSnapshot().size());
+        assertEquals(OutgoingMessages.PublicResult.INSERT, OutgoingMessages.publicEcho(replay, false, "hello"));
+        assertEquals(OutgoingMessages.PublicResult.INSERT, OutgoingMessages.publicEcho(msg(SELF, "Self", "hello"), true, "hello"));
+        assertEquals(OutgoingMessages.PublicResult.INSERT, OutgoingMessages.publicEcho(msg(SELF, "Self", "edited").withNativeMeta(meta), true, "hello"));
+        assertEquals(OutgoingMessages.PublicResult.INSERT, OutgoingMessages.publicEcho(msg(SELF, "[VIP] Self", "hello").withNativeMeta(
+                meta.inSession(12, meta.session() + 1)), true, "hello"));
+        var next = msg(SELF, "Self", "hello");
+        OutgoingMessages.sent(next, null, "hello");
+        ChatStore.get().add(next);
+        var changed = msg(SELF, "[VIP] Self", "edited").withNativeMeta(meta);
+        assertEquals(OutgoingMessages.PublicResult.INSERT, OutgoingMessages.publicEcho(changed, true, "hello"));
+        var tagged = new NativeMessageMeta(meta.signature(), true, NativeMessageMeta.DELETED_TAG, false, 12, meta.session());
+        assertEquals(OutgoingMessages.PublicResult.INSERT, OutgoingMessages.publicEcho(
+                msg(SELF, "[VIP] Self", "hello").withNativeMeta(tagged), true, "hello"));
+        assertEquals(OutgoingMessages.PublicResult.INSERT, OutgoingMessages.publicEcho(
+                msg(UUID.randomUUID(), "[VIP] Self", "hello").withNativeMeta(meta), true, "hello"));
+        assertEquals(OutgoingMessages.PublicResult.REPLAY, OutgoingMessages.publicEcho(replay, true, "hello"));
+        assertEquals(OutgoingMessages.State.PENDING, next.deliveryState());
+        bytes[0] = 1;
+        var distinct = new NativeMessageMeta(NativeMessageMeta.signature(bytes), true, null, false, 13, meta.session());
+        assertEquals(OutgoingMessages.PublicResult.CONFIRMED, OutgoingMessages.publicEcho(msg(SELF, "[VIP] Self", "hello").withNativeMeta(distinct), true, "hello"));
+        assertEquals(2, ChatStore.get().rawSnapshot().size());
+        assertEquals(distinct, ChatStore.get().rawSnapshot().get(1).nativeMeta());
+    }
+    @Test void repeatedNativeDeliveryHidesOnlyTheReplayInHudHistory() {
+        var local = msg(SELF, "Self", "hello");
+        OutgoingMessages.sent(local, null, "hello");
+        ChatStore.get().add(local);
+        var hud = new com.atom.chat.render.ChatHudHistory<Object, Object, ChatMessage>();
+        var entries = new ArrayList<Object>();
+        var signature = NativeMessageMeta.signature(new byte[256]);
+        var sender = new SenderMeta(SELF, "Self", "Self", "hello", false)
+                .withEvidence(IdentityEvidence.NATIVE).withPublicEchoEligible(true);
+        for (int i = 0; i < 2; i++) {
+            var row = msg(SELF, "Self", "hello").withNativeMeta(
+                    new NativeMessageMeta(signature, true, null, false, i, NativeMessageSync.session()));
+            var component = row.getComponent();
+            MessageCapture.deliver(Object.class, component, signature, ignored -> sender, () -> {
+                var captured = MessageCapture.consume(component, signature);
+                assertTrue(captured.publicEchoEligible());
+                var result = OutgoingMessages.publicEcho(row, captured.evidence().confirmsIdentity(), "hello");
+                assertNotEquals(OutgoingMessages.PublicResult.INSERT, result);
+                hud.stage(component, result == OutgoingMessages.PublicResult.REPLAY ? null : row);
+                assertNull(MessageCapture.consume(component, signature));
+            });
+            entries.add(0, new Object());
+            hud.bind(entries.get(0), component, entries);
+        }
+        var visible = new ArrayList<ChatMessage>();
+        hud.copyRecent(entries, 10, ignored -> fail("lost HUD binding"), visible);
+        assertEquals(1, visible.size());
+        assertEquals(0, visible.get(0).nativeMeta().addedTick());
+        assertEquals(1, ChatStore.get().rawSnapshot().size());
+    }
     @Test void serverEchoReplacesOriginalBubbleAndKeepsIdAndTimestamp() {
         var local=msg(SELF,"Self","hello"); OutgoingMessages.sent(local,null,"hello"); ChatStore.get().add(local);
         long generation=ChatStore.generation();

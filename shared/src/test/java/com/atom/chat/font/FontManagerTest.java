@@ -29,6 +29,10 @@ class FontManagerTest {
     }
     @Test
     void managerUsesMediumRegularAndRealBoldWithChinese() {
+        var message = FontManager.messageFont(18);
+        assertSame(message, FontManager.messageFont(18));
+        assertEquals(400, message.getTypeface().getFontStyle().getWeight());
+        assertNotEquals(0, message.getTypeface().getUTF32Glyph('聊'));
         var regular = FontManager.getDefaultTypeface();
         assertEquals(500, regular.getFontStyle().getWeight());
         assertNotEquals(0, regular.getUTF32Glyph('聊'));

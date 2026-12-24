@@ -122,6 +122,7 @@ sourceSets.test {
         '**/PlayerRefTest.java',
         '**/ContextMenuActionsTest.java',
         '**/MessageCaptureTest.java',
+        '**/OutgoingMessagesTest.java',
         '**/TemplateParserTest.java',
         '**/NativeStartupRecoveryTest.java',
         '**/MessageMergeTest.java',

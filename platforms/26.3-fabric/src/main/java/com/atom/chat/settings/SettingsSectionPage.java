@@ -3489,16 +3489,6 @@ public final class SettingsSectionPage {
                 CornerGeometry.drawRoundedRect(canvas, rect.x() + UiTokens.SETTINGS_ROW_PAD, avatarY,
                         avatar, avatar, avatar / 2.0F, Color.makeARGB(255, 120, 130, 145));
             }
-            // Hairline rim concentric with the bitmap (face or placeholder):
-            // AvatarRing centres the stroke ON the bitmap edge, so half covers
-            // the avatar and half sits past it, and the separator's outer edge
-            // lands on the stroke's outer edge — nothing of the row card shows
-            // through. Not pixel-nudged on purpose: that moves the ring and
-            // opens a one-side seam. Polarity-adaptive UiTokens.rim separates
-            // the circle from the row card behind. Same ring language as the
-            // color controls.
-            com.atom.chat.render.AvatarRing.draw(canvas, rect.x() + UiTokens.SETTINGS_ROW_PAD + avatar / 2.0F, avatarY + avatar / 2.0F,
-                    avatar / 2.0F, UiTokens.rim(AtomChatAppearance.theme()));
         }
 
         String name = row.player() != null ? row.player().realName() : "";
