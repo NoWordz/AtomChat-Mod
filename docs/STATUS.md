@@ -1,6 +1,8 @@
 # AtomChat 当前状态
 
-## 2026-12-24 · 1.2.5 八端已构建并部署到本机
+## 2026-12-24 · [1.2.5 已发布](https://github.com/NoWordz/AtomChat-Mod/releases/tag/v1.2.5)，八端已部署到本机
+
+- 标签指向 2d3b48a8。[正式工作流](https://github.com/NoWordz/AtomChat-Mod/actions/runs/51527744135) 14 项成功，GitHub 八个附件回读与 SHA-256 校验通过。CurseForge 接收 10569187–10569194，14:57 公开列表尚未显示；Modrinth 未配置完成，工作流跳过。未发布 AtomLib。
 
 - 仅个人档案保留默认头像描边，保留扩展框。内置字体气泡和消息胶囊正文改用 400，其他常规文字和粗体保持 500/700。
 - 只拦截本次会话中已确认的本人公聊、签名和展示内容均相同的重放。事发服务器未复测，无签名的系统消息不合并。[回显方案](plans/2026-12-23-atomchat-public-echo.md) · [AtomLib 手机端独立方案](plans/2026-12-23-atomlib-mobileglues.md)
