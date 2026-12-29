@@ -10,6 +10,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MessagePresentationTest {
     @Test
+    void flattenedNativeEnvelopeRequiresExactVisibleWireAndBody() {
+        assertEquals(7, MessagePresentation.flattenedNativeBodyStart("<Peer> 23", "<Peer> 23", "Peer", "23", "Peer"));
+        assertEquals(7, MessagePresentation.flattenedNativeBodyStart("<Peer> <Peer> hi", "<Peer> <Peer> hi", "Peer", "<Peer> hi", "Peer"));
+        assertEquals(-1, MessagePresentation.flattenedNativeBodyStart("<Peer> secret", "<Peer> ###", "Peer", "secret", "Peer"));
+        assertEquals(-1, MessagePresentation.flattenedNativeBodyStart("<Peer> hi", "<Peer> hi", "Peer", "<Peer> hi", "Peer"));
+        assertEquals(-1, MessagePresentation.flattenedNativeBodyStart("<Peer> hi", "<Peer> hi", "Peer", "hi", "Other"));
+    }
+
+    @Test
     void trChatServerTagCannotWinTheLongestNameSearch() {
         for (String tag : List.of("「 lobby_01 」", "《 lobby_01 》", "[ lobby_01 ]")) {
             String label = tag + "[ 万年鸽王服主 ] xll_x66";

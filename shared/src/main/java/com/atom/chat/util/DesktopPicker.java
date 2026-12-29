@@ -79,8 +79,11 @@ public final class DesktopPicker {
 
     static synchronized Path choose(Window window, Request request, String invalidTitle,
                                     Runnable before, Runnable after, Runnable headless) {
+        boolean debug = debugEnabled();
         try {
+            traceWindow(window, "before", debug);
             if (before != null) before.run();
+            traceWindow(window, "protected", debug);
             try {
                 var backends = new ArrayList<Backend>();
                 if (!android()) {
@@ -99,13 +102,34 @@ public final class DesktopPicker {
                     }
                     return SwingPicker.choose(r, invalidTitle);
                 }));
-                return select(request, invalidTitle, backends);
+                return select(request, invalidTitle, backends, debug);
             } finally {
+                traceWindow(window, "dialog_closed", debug);
                 if (after != null) after.run();
+                traceWindow(window, "restored", debug);
             }
         } catch (RuntimeException | LinkageError | AWTError failure) {
             AtomChat.LOGGER.warn(AtomChatLog.message("compat", "File picker failed"), failure);
             return null;
+        }
+    }
+
+    private static boolean debugEnabled() {
+        try {
+            return com.atom.chat.config.AtomChatConfig.get().debug;
+        } catch (RuntimeException | LinkageError unavailable) {
+            // Diagnostic access must never prevent a picker from opening.
+            return false;
+        }
+    }
+
+    private static void traceWindow(Window window, String stage, boolean debug) {
+        if (!debug || android()) return;
+        try {
+            String state = window.onRender(() -> NativeWindowOwner.snapshot(window.current()));
+            AtomChatLog.diagnostic("picker", stage + " " + state);
+        } catch (RuntimeException | LinkageError failure) {
+            AtomChatLog.diagnostic("picker", stage + " snapshot_failed=" + failure.getClass().getSimpleName());
         }
     }
 
@@ -121,12 +145,24 @@ public final class DesktopPicker {
     }
 
     static Path select(Request request, String invalidTitle, List<Backend> backends) {
+        return select(request, invalidTitle, backends, false);
+    }
+
+    private static Path select(Request request, String invalidTitle, List<Backend> backends, boolean debug) {
         List<String> failures = new ArrayList<>();
         for (Backend backend : backends) {
             try {
                 last = backend.name() + (failures.isEmpty() ? "" : " after " + failures);
                 while (true) {
-                    Path path = backend.dialog().show(request);
+                    long started = System.nanoTime();
+                    if (debug) AtomChatLog.diagnostic("picker", "backend=" + backend.name() + " open");
+                    Path path;
+                    try {
+                        path = backend.dialog().show(request);
+                    } finally {
+                        if (debug) AtomChatLog.diagnostic("picker", "backend=" + backend.name()
+                                + " returned elapsed_ms=" + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
+                    }
                     if (path == null || request.valid(path)) return path;
                     // A filter is only a hint to some desktops. Stay with the same native UI.
                     request = new Request(request.directory(), invalidTitle, null, request.label(), request.accept());

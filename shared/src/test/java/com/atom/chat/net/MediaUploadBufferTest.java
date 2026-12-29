@@ -12,6 +12,7 @@ class MediaUploadBufferTest {
     @Test
     void assemblesOrderedChunks() {
         MediaUploadBuffer buffer = new MediaUploadBuffer(6, 1024);
+        org.junit.jupiter.api.Assertions.assertEquals(6, buffer.capacity());
         assertTrue(buffer.write(0, new byte[]{1, 2, 3}));
         assertTrue(buffer.write(3, new byte[]{4, 5, 6}));
         assertTrue(buffer.isComplete());

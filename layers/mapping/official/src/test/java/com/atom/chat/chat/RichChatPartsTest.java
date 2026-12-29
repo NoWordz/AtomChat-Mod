@@ -12,6 +12,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RichChatPartsTest {
     @Test
+    void flattenedNativeEnvelopePreservesVisibleBodyAndLiteralAngleBrackets() {
+        var name = Component.literal("Peer");
+        var body = Component.literal("<Peer> hi");
+        var expected = Component.literal("<Peer> <Peer> hi");
+        var delivered = Component.literal("<Peer> ").append(Component.literal("<Peer> hi")
+                .setStyle(net.minecraft.network.chat.Style.EMPTY.withInsertion("visible")));
+        var meta = ChatPipeline.deliveredPlayerLine(expected, delivered, name, body,
+                java.util.UUID.randomUUID(), "Peer", null);
+        assertEquals("Peer", meta.senderName());
+        assertEquals("<Peer> hi", meta.contentText());
+        assertEquals("visible", com.atom.chat.text.RichText.of(meta.contentComponent()).runs().get(0).style().getInsertion());
+    }
+
+    @Test
     void fallbackBodyPreservesInteractionWhenSenderCannotBeSliced() {
         var line = Component.literal("Notice: ").append(Component.literal("Accept").setStyle(
                 Style.EMPTY.withColor(0x00ff00).withUnderlined(true)

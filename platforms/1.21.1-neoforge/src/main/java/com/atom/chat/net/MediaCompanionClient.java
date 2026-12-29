@@ -95,6 +95,15 @@ public final class MediaCompanionClient {
         return state != null || !serverSupportsMedia();
     }
 
+    /** Unknown hosting state on a capable server must not send media to a public host. */
+    public static boolean preferHostedUpload() {
+        State current = state;
+        if (current != null) return current.enabled();
+        if (!serverSupportsMedia()) return false;
+        requestState();
+        return true;
+    }
+
     public static boolean hostingEnabled() {
         State current = state;
         if (current != null) return current.enabled();
@@ -122,10 +131,14 @@ public final class MediaCompanionClient {
             }
             State current = state;
             if (current == null || !current.enabled()) {
-                onError.accept("hosting_disabled");
+                onError.accept(current == null ? "hosting_pending" : "hosting_disabled");
                 return;
             }
-            UPLOADS.upload(epoch, file, current.maxBytes(), onSuccess, onError, sticker);
+            UPLOADS.upload(epoch, file, current.maxBytes(), onSuccess, reason -> {
+                com.atom.chat.AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("media",
+                        "Hosted upload failed: limit={} reason={}"), current.maxBytes(), reason);
+                onError.accept(reason);
+            }, sticker);
         }
     }
 

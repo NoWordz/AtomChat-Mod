@@ -176,6 +176,16 @@ class ImageUploaderTest {
         assertEquals(1, success.size());
     }
 
+    @Test void connectionFailureWithoutMessageHasAStableNetworkReason() throws Exception {
+        FakeClient client = new FakeClient();
+        client.connectionFailure = true;
+        var uploader = new ImageUploader(client, Runnable::run);
+        Path file = Files.writeString(temp.resolve("offline.png"), "image-bytes");
+        List<String> errors = new ArrayList<>();
+        uploader.upload(file, url -> fail("Unexpected upload success"), errors::add);
+        assertEquals(List.of("network"), errors);
+    }
+
     private static String readBody(HttpRequest request) {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         request.bodyPublisher().orElseThrow().subscribe(new Flow.Subscriber<>() {
@@ -199,12 +209,14 @@ class ImageUploaderTest {
         int status = 200;
         String body = "{\"files\":[{\"url\":\"https://example.invalid/upload.png\"}]}";
         boolean failure;
+        boolean connectionFailure;
         CountDownLatch started, release;
         public <T> HttpResponse<T> send(HttpRequest request, HttpResponse.BodyHandler<T> handler) throws IOException, InterruptedException {
             this.request = request;
             calls.incrementAndGet();
             if (started != null) started.countDown();
             if (release != null && !release.await(5, TimeUnit.SECONDS)) throw new IOException("probe timed out");
+            if (connectionFailure) throw new java.net.ConnectException();
             if (failure) throw new IOException("offline probe");
             return new HttpResponse<>() {
                 public int statusCode() { return status; }

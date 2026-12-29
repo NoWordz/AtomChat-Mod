@@ -13,6 +13,16 @@ import java.util.List;
 final class NativeWindowOwner {
     private NativeWindowOwner() {}
 
+    static String snapshot(long window) {
+        int[] width = new int[1], height = new int[1];
+        GLFW.glfwGetWindowSize(window, width, height);
+        return "fullscreen=" + (GLFW.glfwGetWindowMonitor(window) != 0)
+                + " focus=" + GLFW.glfwGetWindowAttrib(window, GLFW.GLFW_FOCUSED)
+                + " minimized=" + GLFW.glfwGetWindowAttrib(window, GLFW.GLFW_ICONIFIED)
+                + " autoIconify=" + GLFW.glfwGetWindowAttrib(window, GLFW.GLFW_AUTO_ICONIFY)
+                + " size=" + width[0] + "x" + height[0];
+    }
+
     static void register(DesktopPicker.Window window, List<DesktopPicker.Backend> backends) {
         if (Platform.isWindows()) {
             WindowsFileDialog.register(backends, () -> window.onRender(() ->

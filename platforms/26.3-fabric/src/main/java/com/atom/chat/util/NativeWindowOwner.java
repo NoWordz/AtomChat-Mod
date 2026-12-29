@@ -9,6 +9,15 @@ import java.util.List;
 final class NativeWindowOwner {
     private NativeWindowOwner() {}
 
+    static String snapshot(long window) {
+        long flags = SDLVideo.SDL_GetWindowFlags(window);
+        return "fullscreen=" + ((flags & SDLVideo.SDL_WINDOW_FULLSCREEN) != 0)
+                + " focus=" + ((flags & SDLVideo.SDL_WINDOW_INPUT_FOCUS) != 0)
+                + " minimized=" + ((flags & SDLVideo.SDL_WINDOW_MINIMIZED) != 0)
+                + " autoIconify=" + org.lwjgl.sdl.SDLHints.SDL_GetHintBoolean(
+                        org.lwjgl.sdl.SDLHints.SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, true);
+    }
+
     static void register(DesktopPicker.Window window, List<DesktopPicker.Backend> backends) {
         if (Platform.isWindows()) {
             WindowsFileDialog.register(backends, () -> window.onRender(() -> SDLProperties.SDL_GetPointerProperty(

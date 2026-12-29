@@ -1,5 +1,17 @@
 # Release Notes
 
+## v1.2.6
+
+- 修复原生玩家聊天正文被客户端格式化模组转换成纯文字后可能残留玩家名前缀的问题
+- 新服务器默认单张图片托管上限提高至 8 MiB，保留 16 MiB 硬上限；托管失败时提示原因，不再自动上传到公共图床
+- 增加文件选择器的窗口焦点、全屏状态及后端诊断信息，完善 SDL 全屏焦点保护
+
+----
+
+- Fixed a duplicated player-name prefix when a client formatter flattens native player chat
+- Raised the default hosted-image limit for new servers to 8 MiB, retaining the 16 MiB hard limit. Hosted upload failures now report the reason rather than automatically uploading to a public image host
+- Added file-picker diagnostics for window focus, fullscreen state, and backend selection, and improved SDL fullscreen focus protection
+
 ## v1.2.5
 
 - 仅个人档案保留默认头像描边，扩展头像框仍可使用。

@@ -30,6 +30,20 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ConfiguredChatRolesTest {
+    @Test
+    void flattenedNativeEnvelopePreservesVisibleBodyAndLiteralAngleBrackets() {
+        var name = Component.literal("Peer");
+        var body = Component.literal("<Peer> hi");
+        var expected = Component.literal("<Peer> <Peer> hi");
+        var delivered = Component.literal("<Peer> ").append(Component.literal("<Peer> hi")
+                .setStyle(net.minecraft.network.chat.Style.EMPTY.withInsertion("visible")));
+        var meta = ChatPipeline.deliveredPlayerLine(expected, delivered, name, body,
+                java.util.UUID.randomUUID(), "Peer", null);
+        assertEquals("Peer", meta.senderName());
+        assertEquals("<Peer> hi", meta.contentText());
+        assertEquals("visible", com.atom.chat.text.RichText.of(meta.contentComponent()).runs().get(0).style().getInsertion());
+    }
+
     @Test void trChatGlobalSenderAndArrowCanShareOneActionWithoutLosingBody() {
         String prefix = "「 登陆大厅 」[ 万年鸽王服主 ] ";
         for (String separator : List.of(" ➤ ", " : ")) {

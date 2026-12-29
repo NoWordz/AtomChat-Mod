@@ -43,6 +43,11 @@ public final class NativeDialogBridge {
                         & SDLVideo.SDL_WINDOW_INPUT_FOCUS) != 0;
             }
 
+            @Override
+            public boolean autoIconify() {
+                return SDLHints.SDL_GetHintBoolean(MINIMIZE_HINT, true);
+            }
+
             private boolean suspended;
             private String previousHint;
 

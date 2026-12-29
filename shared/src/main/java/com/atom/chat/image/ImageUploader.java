@@ -126,7 +126,13 @@ public final class ImageUploader {
                 if(done.get() || !valid.getAsBoolean() || failure instanceof InterruptedException) finish(null,"cancelled");
                 else {
                     AtomChat.LOGGER.error(com.atom.chat.diagnostics.AtomChatLog.message("resource","Failed to upload image"),failure);
-                    finish(null,"ERROR: "+failure.getMessage());
+                    boolean network = failure instanceof java.net.ConnectException
+                            || failure instanceof java.net.http.HttpTimeoutException
+                            || failure instanceof java.net.UnknownHostException
+                            || failure instanceof javax.net.ssl.SSLException;
+                    String detail = failure.getMessage();
+                    finish(null, network ? "network" : "ERROR: "
+                            + (detail == null || detail.isBlank() ? failure.getClass().getSimpleName() : detail));
                 }
             } finally { synchronized(this) {running=null;} }
         }

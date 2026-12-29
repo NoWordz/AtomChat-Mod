@@ -190,8 +190,8 @@ class ImageUploadPipelineTest {
         host.calls.clear();
         hosted.failure = "busy";
         pipeline.uploadSticker(sticker);
-        assertEquals(List.of(sticker, sticker), received);
-        assertEquals(List.of("composerEmpty", "append:[[CICode,url=https://example.invalid/s.png,name=shot.png,w=23,h=17]]"), host.calls);
+        assertEquals(List.of(sticker), received, "hosted rejection must not disclose the image to an external host");
+        assertEquals(List.of("toast:atomchat.input.image_busy:false"), host.calls);
         assertFalse(pipeline.uploading());
     }
 

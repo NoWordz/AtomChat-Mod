@@ -49,6 +49,12 @@ public final class MediaCompanionServer {
     }
 
     private static final int MAX_PENDING_PER_PLAYER = 4;
+    private static final long MAX_PENDING_BYTES = 128L * 1024 * 1024;
+
+    private static long pendingBytes() {
+        return uploads.values().stream().flatMap(map -> map.values().stream())
+                .mapToLong(pending -> pending.buffer.capacity()).sum();
+    }
 
     private static final Map<UUID, Long> lastUploadMs = new ConcurrentHashMap<>();
     private static final Map<UUID, Map<UUID, Pending>> uploads = new ConcurrentHashMap<>();
@@ -135,6 +141,10 @@ public final class MediaCompanionServer {
         }
         if (payload.totalBytes() <= 0 || payload.totalBytes() > config.maxFileBytes()) {
             result(player, payload.uploadId(), "", "too_large");
+            return;
+        }
+        if (pendingBytes() + payload.totalBytes() > MAX_PENDING_BYTES) {
+            result(player, payload.uploadId(), "", "busy");
             return;
         }
         lastUploadMs.put(player.getUUID(), now);

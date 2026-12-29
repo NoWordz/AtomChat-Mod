@@ -16,6 +16,13 @@ public final class MessagePresentation {
     private MessagePresentation() {
     }
 
+    /** Exact vanilla envelope only: never guess from a player's literal angle-bracket text. */
+    public static int flattenedNativeBodyStart(String expected, String delivered, String sender, String body, String account) {
+        if (account == null || account.isEmpty() || !account.equals(sender) || body == null) return -1;
+        String prefix = "<" + account + "> ";
+        return expected.equals(prefix + body) && expected.equals(delivered) ? prefix.length() : -1;
+    }
+
     public record PlayerLine(String playerName, String displayLabel, String content,
                              int nameStart, int nameEnd, int labelEnd, int contentStart) {
     }

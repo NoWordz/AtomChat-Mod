@@ -133,7 +133,7 @@ public final class ImageUploadPipeline {
     ImageUploadPipeline(Host host, ActionToast.Translator translator, Uploader imageUploader,
                         Consumer<Runnable> renderHop) {
         this(host, translator, imageUploader, renderHop,
-                MediaCompanionClient::hostingEnabled, new Uploader() {
+                MediaCompanionClient::preferHostedUpload, new Uploader() {
                     public void upload(Path file, Consumer<String> ok, Consumer<String> error) {
                         MediaCompanionClient.uploadFile(file, ok, error);
                     }
@@ -218,7 +218,19 @@ public final class ImageUploadPipeline {
             Consumer<String> failure = error -> {
                 if (cancelled(error) || !request.current()) fail(request, "atomchat.input.image_cancelled");
                 else if ("sticker_changed".equals(error)) fail(request, "atomchat.input.image_invalid");
-                else if (request.fallback.compareAndSet(false, true)) uploadToUguu(request, file, size);
+                else {
+                    AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("media",
+                            "Hosted image upload rejected: request={} reason={}"), request.id, error);
+                    fail(request, switch (error == null ? "" : error) {
+                        case "too_large" -> "atomchat.input.image_host_limit";
+                        case "rate_limited" -> "atomchat.input.image_rate_limited";
+                        case "busy" -> "atomchat.input.image_busy";
+                        case "hosting_pending", "hosting_disabled", "disabled" -> "atomchat.input.image_host_unavailable";
+                        case "invalid", "empty" -> "atomchat.input.image_invalid";
+                        case "too_many_pixels" -> "atomchat.input.image_too_many_pixels";
+                        default -> "atomchat.input.image_failed";
+                    });
+                }
             };
             if (sticker == null) hostedUploader.upload(file, success, failure);
             else hostedUploader.uploadSticker(sticker, success, failure, request::current);
@@ -254,7 +266,7 @@ public final class ImageUploadPipeline {
         Consumer<String> success = url -> appendImageCode(request, url, file, size);
         Consumer<String> failure = error -> {
             AtomChat.LOGGER.warn(com.atom.chat.diagnostics.AtomChatLog.message("resource", "Image upload failed: {}"), error);
-            fail(request, "busy".equals(error) ? "atomchat.input.image_busy" : "atomchat.input.image_failed");
+            fail(request, "busy".equals(error) ? "atomchat.input.image_busy" : "network".equals(error) ? "atomchat.input.image_network_failed" : "atomchat.input.image_failed");
         };
         if (request.sticker == null) imageUploader.upload(file, success, failure, request::current);
         else imageUploader.uploadSticker(request.sticker, success, failure, request::current);
@@ -291,7 +303,6 @@ public final class ImageUploadPipeline {
         final DraftTarget destination;
         final long epoch;
         final java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
-        final java.util.concurrent.atomic.AtomicBoolean fallback = new java.util.concurrent.atomic.AtomicBoolean();
         final Sticker sticker;
         UploadRequest(DraftTarget destination, long epoch, Sticker sticker) {
             this.destination = destination;

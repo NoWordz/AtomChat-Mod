@@ -4,6 +4,10 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HostedImageLimitTest {
+    @Test void newServersDefaultToEightMiB() {
+        assertEquals(8 * 1024 * 1024, new AtomChatServerConfig().maxFileBytes());
+    }
+
     @Test void legacyAndHugeFileSettingsAreClampedWithoutIntegerOverflow() {
         AtomChatServerConfig config = new AtomChatServerConfig();
         config.maxFileKb = 65536;

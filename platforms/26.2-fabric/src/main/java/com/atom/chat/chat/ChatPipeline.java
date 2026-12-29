@@ -74,6 +74,16 @@ public final class ChatPipeline {
         SenderMeta original = PrivateChatParser.tryParse(expected);
         if (original == null) {
             if (expected.equals(delivered)) return nativePublicLine(delivered, sender, body, author, account);
+            // A client formatter may flatten the exact native envelope into literal text.
+            // Prove the envelope from the native body, then slice only the visible component.
+            int bodyStart = MessagePresentation.flattenedNativeBodyStart(expected.getString(),
+                    delivered.getString(), sender == null ? null : sender.getString(), body.getString(), account);
+            if (bodyStart >= 0) {
+                Component label = ComponentIdentity.slice(delivered, 1, bodyStart - 2);
+                Component visible = ComponentIdentity.slice(delivered, bodyStart, delivered.getString().length());
+                return new SenderMeta(author, label.getString(), account, visible.getString(), false, label, visible)
+                        .withEvidence(IdentityEvidence.NATIVE);
+            }
             SenderMeta parsed = structuredPlayerLine(delivered);
             Component visible = parsed != null && !parsed.system() ? parsed.contentComponent() : delivered;
             // In Paper RAW the name argument can be the entire pre-filter line.

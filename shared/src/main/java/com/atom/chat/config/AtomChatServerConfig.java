@@ -34,7 +34,7 @@ public class AtomChatServerConfig {
     public int historyLimit = 10_000;
     public int historyCount = 100;
     /** Largest single hosted file, in KB. */
-    public int maxFileKb = 2048;
+    public int maxFileKb = 8192;
     /** Total bytes kept in the media store, in MB. */
     public int maxTotalMb = 512;
     /** Total bytes kept in the avatar store, in MB. */

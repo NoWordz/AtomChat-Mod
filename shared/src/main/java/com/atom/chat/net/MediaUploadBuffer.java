@@ -45,6 +45,9 @@ public final class MediaUploadBuffer {
         return failed;
     }
 
+    /** Bytes allocated even before a sender has transmitted its first chunk. */
+    public int capacity() { return data.length; }
+
     public int size() {
         return written;
     }
