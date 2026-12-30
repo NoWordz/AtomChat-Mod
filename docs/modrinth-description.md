@@ -55,7 +55,7 @@ width="250">
 
 - Send images and looping GIFs; browse emoji, kaomoji and stickers; react to messages with standard emoji.
 - Pick, paste or drag images into chat. Messages use the `[[CICode]]` protocol shared by the E33Chat / ChatImage family.
-- Images use server hosting when enabled; otherwise AtomChat falls back to an external image host. Shared reactions require AtomChat on the server.
+- Images use server hosting when available and enabled. Since 1.2.6, a failed hosted upload reports the reason without automatically sending the file to a public image host. External hosting remains available when server hosting is confirmed unavailable or disabled. Shared reactions require AtomChat on the server.
 
 </td>
 
@@ -177,7 +177,7 @@ The server creates `config/atomchat/atomchat-server.json` on first launch. Edit 
 <h3>🗂️ Media & Profile Hosting</h3>
 
 - `hostingEnabled` is on by default.
-- Defaults: 2 MB per file, 512 MB media storage, and 7-day media retention. Set `retentionDays` to `0` to keep hosted media indefinitely.
+- New server configurations since 1.2.6 default to 8 MiB per hosted image, with a hard limit of 16 MiB. Existing configured limits are preserved; set `maxFileKb` to `8192` to use the new default. Media storage defaults to 512 MB and retention to 7 days. Set `retentionDays` to `0` to keep hosted media indefinitely.
 - Custom profile images have a separate 64 MB per-world limit and are not removed by temporary media cleanup.
 - Hosted files travel over the Minecraft connection; AtomChat opens no HTTP port.
 
@@ -197,7 +197,7 @@ The server creates `config/atomchat/atomchat-server.json` on first launch. Edit 
 
 - **Is the server mod required?** No. The client mod works on its own. A server install enables hosted media, profile sync, shared reactions and server packs.
 
-- **Where do images go?** With server hosting enabled, images are stored on that server and kept according to its retention settings. Otherwise uploads use uguu.se; those links expire after roughly three hours. Images upload only when you choose, paste or drag a file, but recipients may save or forward them. Chat history may also be saved locally by players who enable it. Do not send sensitive content.
+- **Where do images go?** With server hosting enabled, images are stored on that server and kept according to its retention settings. Since 1.2.6, failed hosted uploads report the reason instead of automatically uploading to a public image host. When server hosting is confirmed unavailable or disabled, uploads use uguu.se; those links expire after roughly three hours. Images upload only when you choose, paste or drag a file, but recipients may save or forward them. Chat history may also be saved locally by players who enable it. Do not send sensitive content.
 
 - **Can I include AtomChat in a modpack?** Yes, under the MIT license. Keep the [third-party notices](https://github.com/NoWordz/AtomChat-Mod/blob/main/THIRD_PARTY_NOTICES.md) with the distributed files.
 
